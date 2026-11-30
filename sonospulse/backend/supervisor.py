@@ -2,7 +2,7 @@
 """
 SonosPulse process supervisor (runs under tini as the container's main process).
 
-Start order:  FIFOs -> audio muxer (:8090) -> go-librespot, yt-bridge, FastAPI (:8095)
+Start order:  FIFOs -> audio muxer (:8090) -> go-librespot, yt-bridge, FastAPI (:8077)
 Every child is restarted with exponential backoff (1 s .. 30 s, reset after 60 s uptime).
 SIGTERM stops all children gracefully (SIGTERM, then SIGKILL after 8 s).
 """

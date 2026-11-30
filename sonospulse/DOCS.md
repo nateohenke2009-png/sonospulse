@@ -19,12 +19,12 @@ native Hardware-Gruppierung und ein Dashboard für Tablet und Smartphone.
 
 ## Zugriff
 
-- Home Assistant Seitenleiste (Ingress) **oder** direkt `http://<HA-IP>:8095` (Wohnzimmer-Tablet, `?kiosk=1`).
+- Home Assistant Seitenleiste (Ingress) **oder** direkt `http://<HA-IP>:8077` (Wohnzimmer-Tablet, `?kiosk=1`).
 - Stream: `http://<HA-IP>:8090/stream.mp3`.
 
 ## Ports (Host-Netzwerk)
 
-8090/tcp (Audio-Stream), 8095/tcp (UI/API), 8099/tcp (YouTube DIAL), 1900/udp (SSDP), 5353/udp (mDNS),
+8090/tcp (Audio-Stream), 8077/tcp (UI/API), 8099/tcp (YouTube DIAL), 1900/udp (SSDP), 5353/udp (mDNS),
 dazu ein zufälliger Zeroconf-Port von go-librespot. 3678 und 8098 lauschen nur auf localhost.
 
 ## Persistente Daten (`/data`)

@@ -5,7 +5,7 @@ export const config = {
   fifo: process.env.YT_FIFO || '/tmp/fifo_youtube',
   dataDir: process.env.YT_DATA_DIR || '/data/yt-cast',
   cookies: process.env.YT_COOKIES || '',
-  backendUrl: process.env.YT_BACKEND_URL || 'http://127.0.0.1:8095/internal/youtube',
+  backendUrl: process.env.YT_BACKEND_URL || 'http://127.0.0.1:8077/internal/youtube',
   muxerUrl: process.env.YT_MUXER_URL || 'http://127.0.0.1:8090',
   logLevel: (process.env.YT_LOG_LEVEL || 'info').toLowerCase(),
 };

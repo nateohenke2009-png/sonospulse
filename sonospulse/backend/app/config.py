@@ -29,7 +29,7 @@ class Settings:
     sync_source_volume: bool = False
     log_level: str = "info"
     # ports / paths (not exposed in the add-on UI)
-    http_port: int = 8095
+    http_port: int = 8077
     stream_port: int = 8090
     librespot_api_port: int = 3678
     yt_control_port: int = 8098

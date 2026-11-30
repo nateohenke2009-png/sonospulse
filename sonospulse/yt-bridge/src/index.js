@@ -3,7 +3,7 @@
 //  phone (YouTube / YT Music app) ──DIAL/SSDP + Lounge──> yt-cast-receiver ──> SonosPulsePlayer
 //        yt-dlp (best audio URL) ──> ffmpeg ──PCM──> /tmp/fifo_youtube ──> muxer ──> Sonos
 //
-//  * events  -> POST http://127.0.0.1:8095/internal/youtube  (fire-and-forget)
+//  * events  -> POST http://127.0.0.1:8077/internal/youtube  (fire-and-forget)
 //  * control <- http://127.0.0.1:8098/control/{play|pause|next|previous|seek|stop}
 import http from 'node:http';
 import YouTubeCastReceiver, * as ytcr from 'yt-cast-receiver';

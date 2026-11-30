@@ -2,7 +2,7 @@
 SonosPulse API (FastAPI).
 
 All routes are relative to the app root so they work behind Home Assistant ingress
-(/api/hassio_ingress/<token>/...) as well as directly on http://<ip>:8095/.
+(/api/hassio_ingress/<token>/...) as well as directly on http://<ip>:8077/.
 """
 from __future__ import annotations
 

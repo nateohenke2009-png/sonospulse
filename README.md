@@ -23,14 +23,14 @@ Self-hosted Ersatz für die Sonos S1 App – als **Home Assistant OS Add-on (amd
                                                                                   ▼  (libmp3lame 320k CBR)
                                                      HTTP :8090/stream.mp3  ──>  Sonos Group Coordinator
                                                                                   ▲  play_uri(x-rincon-mp3radio://…)
- Browser/Tablet/PWA ──./api + ./ws──> FastAPI :8095 ──SoCo (UPnP/SOAP)───────────┘  join/unjoin, Volume, Favoriten
+ Browser/Tablet/PWA ──./api + ./ws──> FastAPI :8077 ──SoCo (UPnP/SOAP)───────────┘  join/unjoin, Volume, Favoriten
 ```
 
 | Prozess | Port | Aufgabe |
 |---|---|---|
 | `supervisor.py` | – | legt FIFOs an, startet/überwacht alle Prozesse (Backoff-Restart) |
 | `audio_streamer.py` | 8090 (LAN) | PCM-Muxer + persistenter ffmpeg + Icecast-kompatibler HTTP-Stream |
-| `uvicorn app.main` | 8095 (LAN, Ingress) | REST `./api/*`, WebSocket `./ws`, Frontend |
+| `uvicorn app.main` | 8077 (LAN, Ingress) | REST `./api/*`, WebSocket `./ws`, Frontend |
 | `go-librespot` | 3678 (localhost), Zeroconf | Spotify Connect, Events per WebSocket |
 | `yt-bridge` | 8099 (DIAL), 8098 (localhost) | YouTube-Cast-Receiver |
 
@@ -73,7 +73,7 @@ Alles läuft in **einem** Container – identisch fürs HAOS-Add-on und für com
    log_level: info
    ```
 5. **Starten**, „In Seitenleiste anzeigen“ aktivieren → Panel **SonosPulse** (Ingress).
-6. Wohnzimmer-Tablet: `http://<HA-IP>:8095/?kiosk=1` öffnen (oder als App zum Startbildschirm hinzufügen).
+6. Wohnzimmer-Tablet: `http://<HA-IP>:8077/?kiosk=1` öffnen (oder als App zum Startbildschirm hinzufügen).
 
 ## Variante B: docker compose (Test auf einem Linux-PC)
 
@@ -86,9 +86,9 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-Dann `http://<PC-IP>:8095` öffnen. Stream direkt testen: `ffplay http://<PC-IP>:8090/stream.mp3` (Stille, solange nichts spielt).
+Dann `http://<PC-IP>:8077` öffnen. Stream direkt testen: `ffplay http://<PC-IP>:8090/stream.mp3` (Stille, solange nichts spielt).
 
-Firewall: eingehend TCP 8090, 8095, 8099 und UDP 1900 (SSDP), UDP 5353 (mDNS) sowie den von go-librespot gewählten
+Firewall: eingehend TCP 8090, 8077, 8099 und UDP 1900 (SSDP), UDP 5353 (mDNS) sowie den von go-librespot gewählten
 Zeroconf-TCP-Port erlauben (`ufw allow from 192.168.1.0/24`).
 
 ---
@@ -122,7 +122,7 @@ Zeroconf-TCP-Port erlauben (`ufw allow from 192.168.1.0/24`).
 | GET/POST | `./api/favorites` / `./api/favorites/play` | `{"id": "FV:2/3"}` |
 | WS | `./ws` | Server → `{"type":"state","data":{…}}`; Client → `{"type":"command","id":1,"action":"group_volume","args":{…}}` |
 
-OpenAPI-Doku: `http://<ip>:8095/api/docs`.
+OpenAPI-Doku: `http://<ip>:8077/api/docs`.
 
 ## Fehlersuche
 

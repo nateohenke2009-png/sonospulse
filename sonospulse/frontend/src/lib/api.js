@@ -1,5 +1,5 @@
 // Ingress-safe URL helpers: NEVER absolute root paths or hard-coded ports.
-// Works under /api/hassio_ingress/<token>/ (Home Assistant) and http://<ip>:8095/ (tablet).
+// Works under /api/hassio_ingress/<token>/ (Home Assistant) and http://<ip>:8077/ (tablet).
 
 function baseDir() {
   const p = window.location.pathname;
