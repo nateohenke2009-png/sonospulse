@@ -62,7 +62,9 @@ async def _volume_scaling():
     t = mgr.scale_volume("verbund:x", ["A", "B"], 80, "start")
     assert t == {"A": 80, "B": 40}, t
     await asyncio.sleep(0.5)  # let the coalescer flush
-    assert sent and sent[-1][0] in "AB"
+    # coalescing: A went 40 -> 0 -> 40 -> 80 within one tick, only the final value reaches the speaker
+    assert [v for u, v in sent if u == "A"] == [80], sent
+    assert ("B", 40) in sent and ("C", 0) in sent, sent
     mgr.executor.shutdown(wait=False)
 
 
