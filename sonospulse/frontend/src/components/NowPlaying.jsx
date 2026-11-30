@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { artUrl } from '../lib/api.js';
 import { Disc, Next, Pause, Play, Prev } from './Icons.jsx';
 import ProgressBar from './ProgressBar.jsx';
@@ -27,6 +28,7 @@ export function SourceBadge({ np }) {
 export default function NowPlaying({ np, groupName, deviceName, clockOffset, command, onError, compact = false }) {
   const has = Boolean(np?.title);
   const cover = artUrl(np?.cover);
+  const [brokenCover, setBrokenCover] = useState(null); // remembers a cover URL that failed to load
   const run = (action, extra = {}) => command('transport', { action, ...extra }).catch(onError);
 
   return (
@@ -36,8 +38,9 @@ export default function NowPlaying({ np, groupName, deviceName, clockOffset, com
           compact ? 'max-w-[min(78vw,360px)]' : 'max-w-[min(42vh,460px)]'
         }`}
       >
-        {cover ? (
-          <img key={cover} src={cover} alt="" className="animate-in h-full w-full object-cover" draggable={false} />
+        {cover && cover !== brokenCover ? (
+          <img key={cover} src={cover} alt="" className="animate-in h-full w-full object-cover" draggable={false}
+            onError={() => setBrokenCover(cover)} />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-white/20">
             <Disc size={96} />

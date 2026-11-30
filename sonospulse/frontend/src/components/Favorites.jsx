@@ -4,6 +4,7 @@ import { Close, Star } from './Icons.jsx';
 
 export function FavoritesGrid({ favorites, command, onError, onPlayed }) {
   const [starting, setStarting] = useState(null);
+  const [broken, setBroken] = useState({}); // covers whose URL is dead (e.g. expired YouTube thumbnails)
 
   const play = async (fav) => {
     setStarting(fav.id);
@@ -35,8 +36,9 @@ export function FavoritesGrid({ favorites, command, onError, onPlayed }) {
           className="group flex flex-col gap-2 rounded-2xl p-2 text-left transition hover:bg-white/5 active:scale-[.97]"
         >
           <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-white/5 ring-1 ring-white/10">
-            {fav.cover ? (
-              <img src={artUrl(fav.cover)} alt="" loading="lazy" className="h-full w-full object-cover" draggable={false} />
+            {fav.cover && !broken[fav.id] ? (
+              <img src={artUrl(fav.cover)} alt="" loading="lazy" className="h-full w-full object-cover" draggable={false}
+                onError={() => setBroken((b) => ({ ...b, [fav.id]: true }))} />
             ) : (
               <div className="flex h-full w-full items-center justify-center text-white/25"><Star size={40} /></div>
             )}

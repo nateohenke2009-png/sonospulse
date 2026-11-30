@@ -5,6 +5,8 @@
   statt `--config_dir`) und beendete sich sofort. Behoben.
 - Neue automatische Gesamtprüfung: das komplette Add-on wird gebaut, gestartet und geprüft, ob
   Spotify, YouTube, Audio-Stream und Oberfläche wirklich laufen.
+- Abgelaufene Cover-Links (z. B. alte YouTube-Vorschaubilder in Sonos-Favoriten) zeigen ein Symbol
+  statt eines kaputten Bildes.
 
 ## 1.1.2
 - Neues Icon und Logo, Info-Seite mit Screenshots, ausführliche Anleitung im Reiter „Dokumentation“.
