@@ -1,0 +1,183 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Backdrop from './components/Backdrop.jsx';
+import FavoritesDrawer, { FavoritesGrid } from './components/Favorites.jsx';
+import { Chevron, Disc, Expand, Info, Rooms, Star } from './components/Icons.jsx';
+import InfoSheet from './components/InfoSheet.jsx';
+import NowPlaying from './components/NowPlaying.jsx';
+import RoomsPanel from './components/RoomsPanel.jsx';
+import { useSonosPulse } from './hooks/useSonosPulse.js';
+import { artUrl } from './lib/api.js';
+import { dominantColor } from './lib/color.js';
+
+function useIsDesktop() {
+  const q = '(min-width: 1024px)';
+  const [match, setMatch] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setMatch(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return match;
+}
+
+function useKioskWakeLock() {
+  useEffect(() => {
+    const kiosk = new URLSearchParams(window.location.search).has('kiosk')
+      || window.matchMedia('(display-mode: standalone)').matches;
+    if (!kiosk || !('wakeLock' in navigator)) return undefined;
+    let lock = null;
+    const req = async () => {
+      try { lock = await navigator.wakeLock.request('screen'); } catch { /* needs https */ }
+    };
+    const onVis = () => document.visibilityState === 'visible' && req();
+    req();
+    document.addEventListener('visibilitychange', onVis);
+    return () => { document.removeEventListener('visibilitychange', onVis); lock?.release?.(); };
+  }, []);
+}
+
+function GroupPicker({ state, command, onError }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const groups = state?.groups ?? [];
+  const active = groups.find((g) => g.id === state?.active_group);
+  useEffect(() => {
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, []);
+  if (!groups.length) return null;
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen((o) => !o)}
+        className="chip glass max-w-[52vw] py-2 text-sm text-white/90 transition active:scale-95">
+        <span className="truncate">{active?.name ?? 'Gruppe wählen'}</span><Chevron />
+      </button>
+      {open && (
+        <div className="glass-strong animate-in absolute left-0 top-full z-30 mt-2 w-64 overflow-hidden rounded-2xl p-1.5">
+          {groups.map((g) => (
+            <button key={g.id} type="button"
+              onClick={() => { setOpen(false); command('activate_group', { uid: g.id }).catch(onError); }}
+              className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition hover:bg-white/10 ${g.id === active?.id ? 'bg-white/10' : ''}`}>
+              <span className="truncate font-medium">{g.name}</span>
+              {g.transport === 'PLAYING' && <span className="ml-2 h-2 w-2 shrink-0 rounded-full bg-accent" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  const { state, connected, command, clockOffset } = useSonosPulse();
+  const desktop = useIsDesktop();
+  const [tab, setTab] = useState('now');
+  const [favOpen, setFavOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+  useKioskWakeLock();
+
+  const np = state?.now_playing ?? {};
+  const cover = artUrl(np.cover);
+  const activeGroup = state?.groups?.find((g) => g.id === state?.active_group);
+
+  useEffect(() => {
+    let alive = true;
+    dominantColor(cover).then((rgb) => {
+      if (alive) document.documentElement.style.setProperty('--accent', rgb);
+    });
+    return () => { alive = false; };
+  }, [cover]);
+
+  const toastTimer = useRef(null);
+  const onError = useCallback((e) => {
+    setToast(e?.message || String(e));
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3500);
+  }, []);
+
+  const fullscreen = () => {
+    const el = document.documentElement;
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else el.requestFullscreen?.().catch(() => {});
+  };
+
+  const header = (
+    <header className="pt-safe flex items-center justify-between gap-3 px-4 pb-2 sm:px-6">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex items-center gap-2">
+          <img src="./icon.svg" alt="" className="h-8 w-8 rounded-lg" />
+          <span className="hidden text-lg font-bold tracking-tight sm:inline">SonosPulse</span>
+        </div>
+        <GroupPicker state={state} command={command} onError={onError} />
+      </div>
+      <div className="flex items-center gap-1">
+        <span title={connected ? 'Live verbunden' : 'Verbinde …'}
+          className={`mr-2 h-2.5 w-2.5 rounded-full ${connected ? 'bg-emerald-400 shadow-[0_0_10px] shadow-emerald-400/70' : 'animate-pulse bg-amber-400'}`} />
+        {desktop && (
+          <button type="button" aria-label="Favoriten" onClick={() => setFavOpen(true)} className="btn-icon h-11 gap-2 px-4 text-sm font-semibold">
+            <Star /> Favoriten
+          </button>
+        )}
+        <button type="button" aria-label="Vollbild" onClick={fullscreen} className="btn-icon h-11 w-11"><Expand /></button>
+        <button type="button" aria-label="System" onClick={() => setInfoOpen(true)} className="btn-icon h-11 w-11"><Info /></button>
+      </div>
+    </header>
+  );
+
+  const nowPlaying = (compact) => (
+    <NowPlaying np={np} groupName={activeGroup?.name} deviceName={state?.bridges?.spotify?.device_name}
+      clockOffset={clockOffset} command={command} onError={onError} compact={compact} />
+  );
+
+  return (
+    <div className="flex h-full flex-col">
+      <Backdrop cover={cover} />
+      {header}
+
+      {desktop ? (
+        <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.15fr)_minmax(420px,1fr)] gap-6 px-6 pb-6">
+          <div className="flex min-h-0 items-center justify-center">{nowPlaying(false)}</div>
+          <div className="scroll-thin min-h-0 overflow-y-auto pr-1">
+            <RoomsPanel state={state} command={command} onError={onError} />
+          </div>
+        </main>
+      ) : (
+        <>
+          <main className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+            {tab === 'now' && <div className="flex min-h-full items-center py-4">{nowPlaying(true)}</div>}
+            {tab === 'rooms' && <RoomsPanel state={state} command={command} onError={onError} />}
+            {tab === 'favs' && (
+              <FavoritesGrid favorites={state?.favorites} command={command} onError={onError} onPlayed={() => setTab('now')} />
+            )}
+          </main>
+          <nav className="glass-strong pb-safe grid grid-cols-3 border-x-0 border-b-0">
+            {[
+              ['now', 'Wiedergabe', Disc],
+              ['rooms', 'Räume', Rooms],
+              ['favs', 'Favoriten', Star],
+            ].map(([id, label, Icon]) => (
+              <button key={id} type="button" onClick={() => setTab(id)}
+                className={`flex flex-col items-center gap-1 py-2.5 text-xs font-semibold transition ${tab === id ? 'text-white' : 'text-white/45'}`}>
+                <Icon size={22} />
+                {label}
+              </button>
+            ))}
+          </nav>
+        </>
+      )}
+
+      <FavoritesDrawer open={favOpen} onClose={() => setFavOpen(false)}
+        favorites={state?.favorites} command={command} onError={onError} />
+      <InfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} state={state} connected={connected} />
+
+      {toast && (
+        <div className="animate-in fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-red-500/90 px-5 py-2.5 text-sm font-medium shadow-xl lg:bottom-8">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

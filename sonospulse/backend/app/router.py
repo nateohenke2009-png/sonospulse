@@ -1,0 +1,386 @@
+"""
+Playback router: decides which source is active and where audio goes.
+
+* Spotify / YouTube start  -> muxer switches to that FIFO, the *current* group coordinator
+  gets x-rincon-mp3radio://<LAN_IP>:8090/stream.mp3 (only if it is not already on it).
+* Bridge paused            -> muxer injects silence, Sonos keeps the TCP stream open.
+* Native Sonos playback    -> bridges are paused, muxer idles.
+* Idle for N minutes       -> stream is stopped on the Sonos.
+* All UI commands (REST + WebSocket) end up here.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+
+from .bridges import MuxerClient, SpotifyBridge, YouTubeBridge
+from .config import Settings, detect_lan_ip
+from .sonos import SonosManager
+
+log = logging.getLogger("sonospulse.router")
+
+BRIDGES = ("spotify", "youtube")
+TAKEOVER_GRACE_S = 10.0
+SOURCE_VOLUME_GRACE_S = 4.0
+
+
+class PlaybackRouter:
+    def __init__(self, settings: Settings, sonos: SonosManager, muxer: MuxerClient,
+                 spotify: SpotifyBridge, youtube: YouTubeBridge, notify) -> None:
+        self.settings = settings
+        self.sonos = sonos
+        self.muxer = muxer
+        self.bridges = {"spotify": spotify, "youtube": youtube}
+        self.notify = notify
+        self.source: str | None = None
+        self.active_speaker: str | None = None
+        self._streaming_on: str | None = None
+        self._stream_started = 0.0
+        self._idle_since: float | None = None
+        self._activated_at: dict[str, float] = {}
+        self._lock = asyncio.Lock()
+        self._lan_ip: str | None = None
+        self._sonos_anchor: tuple[str, float, float] | None = None  # (track key, pos, ts)
+        self._task: asyncio.Task | None = None
+        self._takeover_running = False
+
+    # ------------------------------------------------------------------ basics
+    @property
+    def lan_ip(self) -> str:
+        if self.settings.lan_ip:
+            return self.settings.lan_ip
+        if not self._lan_ip or self._lan_ip == "127.0.0.1":
+            self._lan_ip = detect_lan_ip(self.sonos.any_ip())
+        return self._lan_ip
+
+    @property
+    def stream_marker(self) -> str:
+        return f":{self.settings.stream_port}{self.settings.stream_path}"
+
+    @property
+    def stream_uri(self) -> str:
+        return self.settings.stream_uri(self.lan_ip)
+
+    @property
+    def active_group(self) -> str | None:
+        sp = self.sonos.speakers.get(self.active_speaker or "")
+        if sp and sp.group in self.sonos.groups:
+            return sp.group
+        return None
+
+    def start(self) -> None:
+        self._task = asyncio.create_task(self._idle_loop())
+
+    # ------------------------------------------------------------------ sonos changes
+    def on_sonos_change(self) -> None:
+        self._resolve_active_speaker()
+        coord = self.active_group
+        g = self.sonos.groups.get(coord or "")
+        if not g:
+            return
+        ours = self.stream_marker in (g.uri or "")
+        # someone started native playback (old app, favorite, line-in) while a bridge owned the group
+        if (
+            self.source in BRIDGES and not ours and g.uri and g.transport == "PLAYING"
+            and time.monotonic() - self._stream_started > TAKEOVER_GRACE_S
+        ):
+            log.info("native Sonos playback took over from %s", self.source)
+            asyncio.create_task(self._takeover_by_sonos())
+        elif self.source is None and not ours and g.transport in ("PLAYING", "PAUSED_PLAYBACK"):
+            self.source = "sonos"
+        elif self.source == "sonos" and g.transport == "STOPPED" and not g.track.get("title"):
+            self.source = None
+        # moving the stream when the target group changed under us
+        if self.source in BRIDGES and self._streaming_on and self._streaming_on != coord:
+            asyncio.create_task(self._move_stream(self._streaming_on, coord))
+        self._update_sonos_anchor(g)
+
+    def _resolve_active_speaker(self) -> None:
+        if self.active_speaker in self.sonos.speakers:
+            return
+        pref = self.sonos.resolve_speaker(self.settings.default_coordinator)
+        if pref:
+            self.active_speaker = pref
+            return
+        playing = [g.id for g in self.sonos.groups.values() if g.transport == "PLAYING"]
+        if playing:
+            self.active_speaker = playing[0]
+        elif self.sonos.groups:
+            self.active_speaker = sorted(
+                self.sonos.groups, key=lambda u: self.sonos.speakers[u].name.lower() if u in self.sonos.speakers else u
+            )[0]
+
+    def _update_sonos_anchor(self, g) -> None:
+        tr = g.track or {}
+        key = f"{tr.get('title')}|{tr.get('artist')}|{g.uri}"
+        pos = tr.get("position")
+        if pos is None:
+            self._sonos_anchor = (key, 0.0, time.time())
+            return
+        now = time.time()
+        if self._sonos_anchor and self._sonos_anchor[0] == key:
+            _, apos, ats = self._sonos_anchor
+            expected = apos + (now - ats if g.transport == "PLAYING" else 0)
+            if abs(expected - pos) < 2.0:
+                return
+        self._sonos_anchor = (key, float(pos), now)
+
+    async def _pause_bridge(self, name: str) -> None:
+        bridge = self.bridges[name]
+        if not (bridge.state.playing or bridge.state.loading):
+            return
+        try:
+            await bridge.command("pause")
+            # mark locally right away so a late metadata event cannot re-route to it
+            bridge.state.playing = bridge.state.loading = False
+        except Exception as exc:  # noqa: BLE001
+            log.debug("pause %s failed: %s", name, exc)
+
+    async def _takeover_by_sonos(self) -> None:
+        if self._takeover_running:
+            return
+        self._takeover_running = True
+        try:
+            async with self._lock:
+                prev = self.source
+                self.source = "sonos"
+                self._streaming_on = None
+                await self.muxer.set_state(None, False)
+                if prev in BRIDGES:
+                    await self._pause_bridge(prev)
+        finally:
+            self._takeover_running = False
+        self.notify()
+
+    async def _move_stream(self, old: str, new: str | None) -> None:
+        async with self._lock:
+            if self._streaming_on != old:
+                return
+            if old in self.sonos.groups:
+                try:
+                    await self.sonos.stop_if_uri(old, self.stream_marker)
+                except Exception as exc:  # noqa: BLE001
+                    log.debug("stop old stream failed: %s", exc)
+            self._streaming_on = None
+            if new and self.source in BRIDGES:
+                await self._start_stream(new)
+
+    # ------------------------------------------------------------------ bridges
+    async def on_bridge_event(self, source: str, event: str) -> None:
+        bridge = self.bridges[source]
+        st = bridge.state
+        if event in ("active", "senderConnect", "playing", "online"):
+            self._activated_at.setdefault(source, time.monotonic())
+        if event in ("inactive", "senderDisconnect", "offline"):
+            self._activated_at.pop(source, None)
+
+        if st.playing or st.loading:
+            await self._route_to_bridge(source, start_event=event in ("playing", "loading", "will_play"))
+        elif self.source == source:
+            await self.muxer.set_state(source, False)
+            if self._idle_since is None:
+                self._idle_since = time.monotonic()
+
+        if event == "volume" and self.settings.sync_source_volume and self.source == source and st.volume is not None:
+            since = time.monotonic() - self._activated_at.get(source, time.monotonic())
+            coord = self.active_group
+            if since > SOURCE_VOLUME_GRACE_S and coord:
+                self.sonos.set_group_volume(coord, st.volume)
+        self.notify()
+
+    async def _route_to_bridge(self, source: str, start_event: bool) -> None:
+        async with self._lock:
+            if self.source != source:
+                prev = self.source
+                self.source = source
+                log.info("source -> %s", source)
+                if prev in BRIDGES:
+                    await self._pause_bridge(prev)
+                start_event = True
+            self._idle_since = None
+            await self.muxer.set_state(source, True)
+            coord = self.active_group
+            if not coord:
+                log.warning("no Sonos group available to play %s", source)
+                return
+            g = self.sonos.groups.get(coord)
+            on_stream = bool(g and self.stream_marker in (g.uri or "") and g.transport == "PLAYING")
+            if start_event or not on_stream or self._streaming_on != coord:
+                await self._start_stream(coord)
+
+    async def _start_stream(self, coord: str) -> None:
+        try:
+            self._stream_started = time.monotonic()
+            await self.sonos.play_stream(coord, self.stream_uri, self.stream_marker)
+            self._streaming_on = coord
+        except Exception as exc:  # noqa: BLE001
+            log.error("could not start stream on %s: %s", coord, exc)
+
+    async def _idle_loop(self) -> None:
+        while True:
+            await asyncio.sleep(10)
+            limit = self.settings.idle_stop_minutes * 60
+            if not limit or self.source not in BRIDGES or self._idle_since is None:
+                continue
+            if self.bridges[self.source].state.playing:
+                self._idle_since = None
+                continue
+            if time.monotonic() - self._idle_since < limit:
+                continue
+            log.info("idle for %d min – stopping Sonos stream", self.settings.idle_stop_minutes)
+            async with self._lock:
+                if self._streaming_on and self._streaming_on in self.sonos.groups:
+                    try:
+                        await self.sonos.stop_if_uri(self._streaming_on, self.stream_marker)
+                    except Exception as exc:  # noqa: BLE001
+                        log.warning("idle stop failed: %s", exc)
+                self._streaming_on = None
+                self.source = None
+                self._idle_since = None
+                await self.muxer.set_state(None, False)
+            self.notify()
+
+    # ------------------------------------------------------------------ commands
+    def _require_group(self) -> str:
+        coord = self.active_group
+        if not coord:
+            raise KeyError("no active Sonos group")
+        return coord
+
+    async def transport(self, action: str, position: float | None = None) -> None:
+        if action not in ("play", "pause", "toggle", "next", "previous", "seek", "stop"):
+            raise ValueError(f"unknown action {action}")
+        src = self.source
+        if src in BRIDGES and self.bridges[src].state.online:
+            bridge = self.bridges[src]
+            if action == "toggle":
+                action = "pause" if bridge.state.playing else "play"
+            if action == "play":
+                await self._route_to_bridge(src, start_event=False)
+            await bridge.command(action, position)
+            if action in ("pause", "stop"):
+                await self.muxer.set_state(src, False)
+                self._idle_since = time.monotonic()
+            self.notify()
+            return
+        coord = self._require_group()
+        if action == "toggle":
+            g = self.sonos.groups[coord]
+            action = "pause" if g.transport == "PLAYING" else "play"
+        await self.sonos.transport(coord, action, position)
+
+    async def speaker_volume(self, uid: str, volume: int) -> None:
+        self.sonos.set_volume(uid, volume)
+
+    async def speaker_mute(self, uid: str, mute: bool | None = None) -> bool:
+        return await self.sonos.set_mute(uid, mute)
+
+    async def group_volume(self, coord: str, volume: int, phase: str | None = None) -> dict:
+        return self.sonos.set_group_volume(coord, volume, phase)
+
+    async def group_mute(self, coord: str, mute: bool | None = None) -> bool:
+        return await self.sonos.set_group_mute(coord, mute)
+
+    async def activate_group(self, uid: str) -> None:
+        if uid not in self.sonos.speakers:
+            raise KeyError(f"unknown speaker {uid}")
+        old = self.active_group
+        self.active_speaker = uid
+        new = self.active_group
+        if self.source in BRIDGES and old != new and self._streaming_on:
+            await self._move_stream(self._streaming_on, new)
+        self.notify()
+
+    async def set_member(self, coord: str, uid: str, member: bool | None = None) -> None:
+        g = self.sonos.groups.get(coord)
+        if not g:
+            raise KeyError(f"unknown group {coord}")
+        is_member = uid in g.members
+        want = (not is_member) if member is None else bool(member)
+        if want == is_member:
+            return
+        if want:
+            await self.sonos.join(uid, coord)
+            return
+        if len(g.members) <= 1:
+            raise ValueError("a group needs at least one room")
+        new_coord = await self.sonos.unjoin(uid)
+        if new_coord:
+            if self._streaming_on == coord:
+                self._streaming_on = new_coord
+            if self.active_speaker == uid:
+                self.active_speaker = new_coord
+
+    async def group_all(self) -> None:
+        await self.sonos.group_all(self._require_group())
+
+    async def ungroup_all(self) -> None:
+        keep = self._require_group()
+        await self.sonos.ungroup_all()
+        self.active_speaker = keep
+
+    async def play_favorite(self, fav_id: str) -> None:
+        coord = self._require_group()
+        async with self._lock:
+            for name in BRIDGES:
+                await self._pause_bridge(name)
+            await self.muxer.set_state(None, False)
+            self.source = "sonos"
+            self._streaming_on = None
+            self._stream_started = time.monotonic()
+            await self.sonos.play_favorite(coord, fav_id)
+        self.notify()
+
+    # ------------------------------------------------------------------ state
+    def now_playing(self) -> dict:
+        src = self.source
+        if src in BRIDGES:
+            st = self.bridges[src].state
+            d = st.track_dict()
+            d.update(source=src, can_seek=bool(st.duration), can_skip=True)
+            if src == "youtube" and (st.extra or {}).get("client") == "YTMUSIC":
+                d["source_label"] = "YouTube Music"
+            else:
+                d["source_label"] = "Spotify" if src == "spotify" else "YouTube"
+            return d
+        g = self.sonos.groups.get(self.active_group or "")
+        if src == "sonos" and g:
+            tr = g.track or {}
+            anchor = self._sonos_anchor
+            dur = tr.get("duration") or None
+            return {
+                "source": "sonos", "source_label": tr.get("station") or "Sonos",
+                "title": tr.get("title", ""), "artist": tr.get("artist", ""), "album": tr.get("album", ""),
+                "cover": tr.get("cover", ""), "duration": dur,
+                "position": round(anchor[1], 2) if anchor else 0,
+                "position_ts": int((anchor[2] if anchor else time.time()) * 1000),
+                "playing": g.transport == "PLAYING", "loading": g.transport == "TRANSITIONING",
+                "can_seek": bool(dur), "can_skip": bool(dur),
+            }
+        return {"source": None, "source_label": "", "title": "", "artist": "", "album": "", "cover": "",
+                "duration": None, "position": 0, "position_ts": 0, "playing": False, "loading": False,
+                "can_seek": False, "can_skip": False}
+
+    def snapshot(self) -> dict:
+        sp, yt = self.bridges["spotify"], self.bridges["youtube"]
+        data = self.sonos.snapshot()
+        data.update(
+            active_group=self.active_group,
+            active_speaker=self.active_speaker,
+            source=self.source,
+            now_playing=self.now_playing(),
+            bridges={
+                "spotify": {"online": sp.state.online, "active": sp.state.active, "playing": sp.state.playing,
+                            "device_name": self.settings.device_name},
+                "youtube": {"online": yt.state.online, "active": yt.state.active, "playing": yt.state.playing,
+                            "senders": yt.senders, "pairing_code": yt.pairing_code,
+                            "device_name": self.settings.device_name},
+            },
+            server={"lan_ip": self.lan_ip, "stream_url": f"http://{self.lan_ip}:{self.settings.stream_port}"
+                                                         f"{self.settings.stream_path}",
+                    "streaming_on": self._streaming_on},
+            health={"speakers": len(self.sonos.speakers), "sonos_error": self.sonos.last_error,
+                    "last_poll": int(self.sonos.last_poll_ok)},
+        )
+        return data

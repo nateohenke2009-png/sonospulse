@@ -1,0 +1,41 @@
+name: SonosPulse
+version: "1.0.0"
+slug: sonospulse
+description: >-
+  Ersetzt die Sonos S1 App: Spotify Connect, YouTube / YouTube Music Cast,
+  native S1-Gruppierung und ein Wohnzimmer-Dashboard.
+url: https://github.com/nateohenke2009-png/sonospulse
+arch:
+  - amd64
+init: false
+startup: application
+boot: auto
+host_network: true
+ingress: true
+ingress_port: 8095
+panel_icon: mdi:speaker-multiple
+panel_title: SonosPulse
+map:
+  - type: share
+    read_only: true
+options:
+  device_name: "Wohnzimmer Sonos"
+  default_coordinator: ""
+  static_speaker_ips: []
+  spotify_bitrate: "320"
+  youtube_cookies_path: ""
+  lan_ip: ""
+  idle_stop_minutes: 15
+  sync_source_volume: false
+  log_level: info
+schema:
+  device_name: str
+  default_coordinator: str?
+  static_speaker_ips:
+    - str
+  spotify_bitrate: list(96|160|320)
+  youtube_cookies_path: str?
+  lan_ip: str?
+  idle_stop_minutes: int(0,240)
+  sync_source_volume: bool
+  log_level: list(debug|info|warning|error)

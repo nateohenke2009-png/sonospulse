@@ -1,0 +1,17 @@
+{
+  "name": "sonospulse-yt-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "YouTube / YouTube Music cast receiver (DIAL + Lounge) that writes PCM into the SonosPulse muxer FIFO",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "yt-cast-receiver": "^2.1.0"
+  }
+}

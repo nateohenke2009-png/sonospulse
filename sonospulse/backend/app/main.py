@@ -1,0 +1,291 @@
+"""
+SonosPulse API (FastAPI).
+
+All routes are relative to the app root so they work behind Home Assistant ingress
+(/api/hassio_ingress/<token>/...) as well as directly on http://<ip>:8095/.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import httpx
+from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from soco.exceptions import SoCoException
+
+from .art import ArtProxy
+from .bridges import MuxerClient, SpotifyBridge, YouTubeBridge
+from .config import load_settings, setup_logging
+from .hub import Hub
+from .router import PlaybackRouter
+from .sonos import SonosManager
+
+settings = load_settings()
+setup_logging(settings.log_level)
+log = logging.getLogger("sonospulse.api")
+
+
+class Ctx:
+    sonos: SonosManager
+    router: PlaybackRouter
+    hub: Hub
+    muxer: MuxerClient
+    spotify: SpotifyBridge
+    youtube: YouTubeBridge
+    art: ArtProxy
+
+
+ctx = Ctx()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    def on_sonos_change() -> None:
+        ctx.router.on_sonos_change()
+        ctx.hub.notify()
+
+    async def on_bridge_event(source: str, event: str) -> None:
+        try:
+            await ctx.router.on_bridge_event(source, event)
+        except Exception:  # noqa: BLE001
+            log.exception("bridge event %s/%s failed", source, event)
+
+    ctx.hub = Hub(lambda: ctx.router.snapshot())
+    ctx.sonos = SonosManager(settings, on_sonos_change)
+    ctx.muxer = MuxerClient(settings)
+    ctx.spotify = SpotifyBridge(settings, on_bridge_event)
+    ctx.youtube = YouTubeBridge(settings, on_bridge_event)
+    ctx.router = PlaybackRouter(settings, ctx.sonos, ctx.muxer, ctx.spotify, ctx.youtube, ctx.hub.notify)
+    ctx.art = ArtProxy(lambda: {sp.ip for sp in ctx.sonos.speakers.values()})
+
+    await ctx.muxer.set_state(None, False, force=True)
+    ctx.hub.start()
+    ctx.sonos.start()
+    ctx.spotify.start()
+    ctx.youtube.start()
+    ctx.router.start()
+    log.info("SonosPulse API ready on :%d", settings.http_port)
+    yield
+    await ctx.sonos.stop()
+
+
+app = FastAPI(title="SonosPulse", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+
+
+# ---------------------------------------------------------------------- errors
+@app.exception_handler(KeyError)
+async def _key_error(_req: Request, exc: KeyError):
+    return JSONResponse({"error": str(exc).strip("'\"")}, status_code=404)
+
+
+@app.exception_handler(ValueError)
+async def _value_error(_req: Request, exc: ValueError):
+    return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@app.exception_handler(SoCoException)
+async def _soco_error(_req: Request, exc: SoCoException):
+    log.warning("Sonos error: %s", exc)
+    return JSONResponse({"error": f"Sonos: {exc}"}, status_code=502)
+
+
+@app.exception_handler(httpx.HTTPError)
+async def _bridge_http_error(_req: Request, exc: httpx.HTTPError):
+    return JSONResponse({"error": f"bridge unreachable: {exc}"}, status_code=503)
+
+
+@app.exception_handler(RuntimeError)
+async def _runtime_error(_req: Request, exc: RuntimeError):
+    return JSONResponse({"error": str(exc)}, status_code=502)
+
+
+def _local_only(request: Request) -> None:
+    host = request.client.host if request.client else ""
+    if host not in ("127.0.0.1", "::1"):
+        raise HTTPException(403, "internal endpoint")
+
+
+# ---------------------------------------------------------------------- state
+@app.get("/api/state")
+async def get_state():
+    return ctx.hub.state_message()["data"]
+
+
+@app.get("/api/health")
+async def health():
+    mux = await ctx.muxer.status()
+    return {
+        "ok": bool(ctx.sonos.speakers) and mux is not None,
+        "speakers": len(ctx.sonos.speakers),
+        "sonos_error": ctx.sonos.last_error,
+        "muxer": mux,
+        "spotify_online": ctx.spotify.state.online,
+        "youtube_online": ctx.youtube.state.online,
+    }
+
+
+# ---------------------------------------------------------------------- commands
+async def _dispatch(action: str, args: dict[str, Any]) -> Any:
+    r = ctx.router
+    if action == "transport":
+        return await r.transport(args["action"], args.get("position"))
+    if action == "speaker_volume":
+        return await r.speaker_volume(args["uid"], int(args["volume"]))
+    if action == "speaker_mute":
+        return await r.speaker_mute(args["uid"], args.get("mute"))
+    if action == "group_volume":
+        return await r.group_volume(args["coordinator"], int(args["volume"]), args.get("phase"))
+    if action == "group_mute":
+        return await r.group_mute(args["coordinator"], args.get("mute"))
+    if action == "set_member":
+        return await r.set_member(args["coordinator"], args["uid"], args.get("member"))
+    if action == "activate_group":
+        return await r.activate_group(args["uid"])
+    if action == "group_all":
+        return await r.group_all()
+    if action == "ungroup_all":
+        return await r.ungroup_all()
+    if action == "play_favorite":
+        return await r.play_favorite(args["id"])
+    raise ValueError(f"unknown command {action}")
+
+
+def _ok(result: Any = None) -> dict:
+    return {"ok": True, "result": result}
+
+
+@app.post("/api/transport/{action}")
+async def api_transport(action: str, body: dict | None = Body(default=None)):
+    return _ok(await _dispatch("transport", {"action": action, "position": (body or {}).get("position")}))
+
+
+@app.post("/api/speakers/{uid}/volume")
+async def api_speaker_volume(uid: str, body: dict = Body(...)):
+    return _ok(await _dispatch("speaker_volume", {"uid": uid, "volume": body["volume"]}))
+
+
+@app.post("/api/speakers/{uid}/mute")
+async def api_speaker_mute(uid: str, body: dict | None = Body(default=None)):
+    return _ok(await _dispatch("speaker_mute", {"uid": uid, "mute": (body or {}).get("mute")}))
+
+
+@app.post("/api/groups/all")
+async def api_group_all():
+    return _ok(await _dispatch("group_all", {}))
+
+
+@app.post("/api/groups/none")
+async def api_ungroup_all():
+    return _ok(await _dispatch("ungroup_all", {}))
+
+
+@app.post("/api/groups/active")
+async def api_activate(body: dict = Body(...)):
+    return _ok(await _dispatch("activate_group", {"uid": body["uid"]}))
+
+
+@app.post("/api/groups/{coordinator_uid}/volume")
+async def api_group_volume(coordinator_uid: str, body: dict = Body(...)):
+    return _ok(await _dispatch("group_volume", {"coordinator": coordinator_uid, "volume": body["volume"],
+                                                "phase": (body or {}).get("phase")}))
+
+
+@app.post("/api/groups/{coordinator_uid}/mute")
+async def api_group_mute(coordinator_uid: str, body: dict | None = Body(default=None)):
+    return _ok(await _dispatch("group_mute", {"coordinator": coordinator_uid, "mute": (body or {}).get("mute")}))
+
+
+@app.post("/api/groups/{coordinator_uid}/members/{uid}")
+async def api_set_member(coordinator_uid: str, uid: str, body: dict | None = Body(default=None)):
+    return _ok(await _dispatch("set_member", {"coordinator": coordinator_uid, "uid": uid,
+                                              "member": (body or {}).get("member")}))
+
+
+@app.get("/api/favorites")
+async def api_favorites():
+    return ctx.sonos.favorites
+
+
+@app.post("/api/favorites/play")
+async def api_play_favorite(body: dict = Body(...)):
+    return _ok(await _dispatch("play_favorite", {"id": body["id"]}))
+
+
+@app.get("/api/art")
+async def api_art(url: str):
+    return await ctx.art.fetch(url)
+
+
+# ---------------------------------------------------------------------- internal webhooks
+@app.post("/internal/youtube")
+async def internal_youtube(request: Request):
+    _local_only(request)
+    payload = await request.json()
+    asyncio.create_task(ctx.youtube.handle_webhook(payload))
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------- websocket
+async def _ws_command(ws: WebSocket, msg: dict) -> None:
+    req_id = msg.get("id")
+    try:
+        result = await _dispatch(msg.get("action", ""), msg.get("args") or {})
+        reply = {"type": "ack", "id": req_id, "ok": True, "result": result}
+    except Exception as exc:  # noqa: BLE001
+        log.info("ws command %s failed: %s", msg.get("action"), exc)
+        reply = {"type": "ack", "id": req_id, "ok": False, "error": str(exc)}
+    if req_id is not None:
+        try:
+            await ctx.hub.send(ws, reply)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+@app.websocket("/ws")
+async def websocket(ws: WebSocket):
+    await ws.accept()
+    ctx.hub.clients.add(ws)
+    try:
+        await ctx.hub.send(ws, ctx.hub.state_message())
+        while True:
+            raw = await ws.receive_text()
+            try:
+                msg = json.loads(raw)
+            except ValueError:
+                continue
+            if msg.get("type") == "ping":
+                await ctx.hub.send(ws, {"type": "pong"})
+            elif msg.get("type") == "command":
+                # run concurrently: a slow SOAP call (join) must not block volume drags.
+                # Volume commands apply their optimistic state synchronously, so order is kept.
+                asyncio.create_task(_ws_command(ws, msg))
+    except WebSocketDisconnect:
+        pass
+    except Exception as exc:  # noqa: BLE001
+        log.debug("websocket closed: %s", exc)
+    finally:
+        ctx.hub.clients.discard(ws)
+
+
+# ---------------------------------------------------------------------- frontend
+FRONTEND = Path(settings.frontend_dir)
+NO_CACHE = {"Cache-Control": "no-cache, no-store, must-revalidate"}
+
+if FRONTEND.is_dir():
+    @app.get("/", include_in_schema=False)
+    async def index():
+        return FileResponse(FRONTEND / "index.html", headers=NO_CACHE)
+
+    @app.get("/sw.js", include_in_schema=False)
+    async def service_worker():
+        return FileResponse(FRONTEND / "sw.js", media_type="application/javascript", headers=NO_CACHE)
+
+    app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")
+else:
+    log.warning("frontend directory %s missing – API only", FRONTEND)

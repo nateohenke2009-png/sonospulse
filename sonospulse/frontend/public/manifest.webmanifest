@@ -1,0 +1,15 @@
+{
+  "name": "SonosPulse",
+  "short_name": "SonosPulse",
+  "description": "Sonos S1 Steuerung mit Spotify Connect & YouTube Cast",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07070a",
+  "theme_color": "#07070a",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

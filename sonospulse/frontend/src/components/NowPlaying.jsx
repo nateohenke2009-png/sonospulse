@@ -1,0 +1,89 @@
+import { artUrl } from '../lib/api.js';
+import { Disc, Next, Pause, Play, Prev } from './Icons.jsx';
+import ProgressBar from './ProgressBar.jsx';
+
+const BADGE = {
+  spotify: 'bg-[#1db954]/20 text-[#5ef08f] ring-[#1db954]/40',
+  youtube: 'bg-[#ff0033]/20 text-[#ff6b84] ring-[#ff0033]/40',
+  sonos: 'bg-white/10 text-white/80 ring-white/20',
+};
+
+export function SourceBadge({ np }) {
+  if (!np?.source) return null;
+  return (
+    <span className={`chip ring-1 ${BADGE[np.source] ?? BADGE.sonos}`}>
+      {np.playing && (
+        <span className="flex h-3 items-end gap-[2px]">
+          {[0, 0.2, 0.4].map((d) => (
+            <span key={d} className="eq-bar block h-3 w-[3px] rounded-sm bg-current" style={{ animationDelay: `${d}s` }} />
+          ))}
+        </span>
+      )}
+      {np.source_label || np.source}
+    </span>
+  );
+}
+
+export default function NowPlaying({ np, groupName, deviceName, clockOffset, command, onError, compact = false }) {
+  const has = Boolean(np?.title);
+  const cover = artUrl(np?.cover);
+  const run = (action, extra = {}) => command('transport', { action, ...extra }).catch(onError);
+
+  return (
+    <section className={`flex w-full flex-col items-center ${compact ? 'gap-5' : 'gap-7'}`}>
+      <div
+        className={`relative aspect-square w-full overflow-hidden rounded-[28px] bg-white/5 shadow-cover ring-1 ring-white/10 ${
+          compact ? 'max-w-[min(78vw,360px)]' : 'max-w-[min(42vh,460px)]'
+        }`}
+      >
+        {cover ? (
+          <img key={cover} src={cover} alt="" className="animate-in h-full w-full object-cover" draggable={false} />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center text-white/20">
+            <Disc size={96} />
+          </div>
+        )}
+      </div>
+
+      <div className="flex w-full max-w-xl flex-col items-center gap-2 text-center">
+        <div className="flex items-center gap-2">
+          <SourceBadge np={np} />
+          {groupName && <span className="chip bg-white/5 text-white/60 ring-1 ring-white/10">{groupName}</span>}
+        </div>
+        <h1 className={`line-clamp-2 font-bold tracking-tight ${compact ? 'text-2xl' : 'text-3xl xl:text-4xl'}`}>
+          {has ? np.title : 'Nichts läuft gerade'}
+        </h1>
+        <p className="line-clamp-1 text-lg text-white/70">
+          {has ? [np.artist, np.album].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ')
+            : `Wähle „${deviceName || 'SonosPulse'}“ in Spotify oder YouTube Music – oder starte einen Favoriten.`}
+        </p>
+      </div>
+
+      <div className="w-full max-w-xl">
+        <ProgressBar np={np} clockOffset={clockOffset} onSeek={(position) => run('seek', { position })} />
+      </div>
+
+      <div className="flex items-center gap-6 sm:gap-10">
+        <button type="button" aria-label="Zurück" className="btn-icon h-16 w-16 text-white/90"
+          disabled={!np?.can_skip} onClick={() => run('previous')}>
+          <Prev size={34} />
+        </button>
+        <button
+          type="button"
+          aria-label={np?.playing ? 'Pause' : 'Wiedergabe'}
+          disabled={!np?.source}
+          onClick={() => run(np?.playing ? 'pause' : 'play')}
+          className="inline-flex h-[84px] w-[84px] items-center justify-center rounded-full bg-white text-black shadow-xl shadow-black/40 transition active:scale-95 disabled:opacity-30"
+        >
+          {np?.loading ? (
+            <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-black/20 border-t-black" />
+          ) : np?.playing ? <Pause size={38} /> : <Play size={38} className="translate-x-[2px]" />}
+        </button>
+        <button type="button" aria-label="Weiter" className="btn-icon h-16 w-16 text-white/90"
+          disabled={!np?.can_skip} onClick={() => run('next')}>
+          <Next size={34} />
+        </button>
+      </div>
+    </section>
+  );
+}

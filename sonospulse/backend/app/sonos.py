@@ -1,0 +1,607 @@
+"""
+Sonos S1 controller on top of SoCo.
+
+* Discovery via SSDP (soco.discover) + static IPs, expanded with `visible_zones`.
+* Poll loop (1.5 s): topology, per-speaker volume/mute, per-coordinator transport & track.
+* Favorites refreshed every 60 s.
+* All SoCo calls are blocking -> run in a dedicated thread pool.
+* SetVolume coalescing: max. one SOAP call per speaker every 120 ms, only the latest
+  target is sent (old S1 firmware answers bursts with UPnP 500).
+* Proportional group volume with a base-ratio snapshot kept for the duration of a drag.
+"""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from functools import partial
+from typing import Any, Callable
+
+import soco
+import soco.config
+from soco.exceptions import SoCoException, SoCoUPnPException
+
+from .config import Settings
+
+log = logging.getLogger("sonospulse.sonos")
+
+soco.config.REQUEST_TIMEOUT = 4.0
+
+POLL_INTERVAL = 1.5
+DISCOVERY_INTERVAL = 60.0
+FAVORITES_INTERVAL = 60.0
+VOLUME_MIN_INTERVAL = 0.12
+VOLUME_HOLD_S = 2.0  # ignore polled volume this long after we wrote one
+GROUP_DRAG_TIMEOUT = 1.5
+
+QUEUE_PREFIXES = (
+    "x-rincon-cpcontainer:",
+    "x-rincon-playlist:",
+    "file:///jffs/settings/savedqueues",
+    "x-rincon-container:",
+)
+
+
+def hms_to_seconds(value: str | None) -> float | None:
+    if not value or value in ("NOT_IMPLEMENTED", ""):
+        return None
+    try:
+        parts = [float(p) for p in value.split(":")]
+    except ValueError:
+        return None
+    total = 0.0
+    for p in parts:
+        total = total * 60 + p
+    return total
+
+
+def seconds_to_hms(sec: float) -> str:
+    sec = max(0, int(sec))
+    return f"{sec // 3600}:{(sec % 3600) // 60:02d}:{sec % 60:02d}"
+
+
+@dataclass
+class SpeakerState:
+    uid: str
+    name: str
+    ip: str
+    model: str = ""
+    volume: int = 0
+    muted: bool = False
+    group: str = ""  # coordinator uid
+    is_coordinator: bool = False
+    reachable: bool = True
+
+    def as_dict(self) -> dict:
+        return {
+            "uid": self.uid, "name": self.name, "ip": self.ip, "model": self.model,
+            "volume": self.volume, "muted": self.muted, "group": self.group,
+            "is_coordinator": self.is_coordinator, "reachable": self.reachable,
+        }
+
+
+@dataclass
+class GroupState:
+    id: str  # coordinator uid
+    members: list[str] = field(default_factory=list)
+    transport: str = "STOPPED"
+    track: dict = field(default_factory=dict)
+    uri: str = ""
+
+
+@dataclass
+class _GroupDrag:
+    base: dict[str, int]
+    base_master: int
+    last: float
+
+
+class VolumeCoalescer:
+    def __init__(self, sender: Callable[[str, int], Any], interval: float = VOLUME_MIN_INTERVAL) -> None:
+        self._sender = sender
+        self._interval = interval
+        self._pending: dict[str, int] = {}
+        self._tasks: dict[str, asyncio.Task] = {}
+        self.last_write: dict[str, float] = {}
+
+    def submit(self, uid: str, value: int) -> None:
+        self._pending[uid] = max(0, min(100, int(value)))
+        self.last_write[uid] = time.monotonic()
+        task = self._tasks.get(uid)
+        if task is None or task.done():
+            self._tasks[uid] = asyncio.create_task(self._run(uid))
+
+    def busy(self, uid: str) -> bool:
+        return uid in self._pending or (time.monotonic() - self.last_write.get(uid, 0)) < VOLUME_HOLD_S
+
+    async def _run(self, uid: str) -> None:
+        loop = asyncio.get_running_loop()
+        retried: int | None = None
+        while uid in self._pending:
+            value = self._pending.pop(uid)
+            started = loop.time()
+            try:
+                await self._sender(uid, value)
+                retried = None
+            except (SoCoUPnPException, SoCoException, OSError) as exc:
+                log.warning("SetVolume %s=%s failed: %s", uid, value, exc)
+                if retried != value and uid not in self._pending:
+                    retried = value
+                    self._pending[uid] = value  # one retry with the same target
+                    await asyncio.sleep(0.25)
+            self.last_write[uid] = time.monotonic()
+            await asyncio.sleep(max(0.0, self._interval - (loop.time() - started)))
+
+
+class SonosManager:
+    def __init__(self, settings: Settings, on_change: Callable[[], None]) -> None:
+        self.settings = settings
+        self.on_change = on_change
+        self.executor = ThreadPoolExecutor(max_workers=16, thread_name_prefix="soco")
+        self.zones: dict[str, soco.SoCo] = {}
+        self.speakers: dict[str, SpeakerState] = {}
+        self.groups: dict[str, GroupState] = {}
+        self.favorites: list[dict] = []
+        self._fav_objects: dict[str, Any] = {}
+        self._last_discovery = 0.0
+        self._last_favorites = 0.0
+        self._drags: dict[str, _GroupDrag] = {}
+        self.volume = VolumeCoalescer(self._send_volume)
+        self.last_error: str | None = None
+        self.last_poll_ok = 0.0
+        self._poll_now = asyncio.Event()
+        self._task: asyncio.Task | None = None
+
+    # ------------------------------------------------------------------ helpers
+    async def call(self, fn: Callable, *args, **kwargs):
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(self.executor, partial(fn, *args, **kwargs))
+
+    def zone(self, uid: str) -> soco.SoCo:
+        z = self.zones.get(uid)
+        if z is None:
+            raise KeyError(f"unknown speaker {uid}")
+        return z
+
+    def group_of(self, uid: str) -> GroupState | None:
+        sp = self.speakers.get(uid)
+        return self.groups.get(sp.group) if sp else None
+
+    def any_ip(self) -> str | None:
+        for sp in self.speakers.values():
+            return sp.ip
+        return self.settings.static_speaker_ips[0] if self.settings.static_speaker_ips else None
+
+    def resolve_speaker(self, ref: str) -> str | None:
+        """Room name, IP or uid -> uid."""
+        if not ref:
+            return None
+        ref_l = ref.strip().lower()
+        for sp in self.speakers.values():
+            if ref_l in (sp.uid.lower(), sp.ip, sp.name.lower()):
+                return sp.uid
+        return None
+
+    def request_poll(self) -> None:
+        self._poll_now.set()
+
+    # ------------------------------------------------------------------ lifecycle
+    def start(self) -> None:
+        self._task = asyncio.create_task(self._loop())
+
+    async def stop(self) -> None:
+        if self._task:
+            self._task.cancel()
+        self.executor.shutdown(wait=False, cancel_futures=True)
+
+    async def _loop(self) -> None:
+        while True:
+            try:
+                now = time.monotonic()
+                if not self.zones or now - self._last_discovery > DISCOVERY_INTERVAL:
+                    await self.discover()
+                if self.zones:
+                    await self.poll()
+                    if now - self._last_favorites > FAVORITES_INTERVAL:
+                        await self.refresh_favorites()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 – the loop must survive anything
+                self.last_error = str(exc)
+                log.exception("poll loop error")
+            self._poll_now.clear()
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self._poll_now.wait(), POLL_INTERVAL)
+
+    # ------------------------------------------------------------------ discovery
+    async def discover(self) -> None:
+        self._last_discovery = time.monotonic()
+        found: dict[str, soco.SoCo] = {}
+        try:
+            disc = await self.call(
+                soco.discover, timeout=5, allow_network_scan=False,
+                interface_addr=self.settings.lan_ip or None,
+            )
+            for z in disc or ():
+                found[z.ip_address] = z
+        except Exception as exc:  # noqa: BLE001
+            log.warning("SSDP discovery failed: %s", exc)
+        for ip in self.settings.static_speaker_ips:
+            if ip not in found:
+                found[ip] = soco.SoCo(ip)
+
+        zones: dict[str, soco.SoCo] = {}
+        for z in list(found.values()):
+            try:
+                uid = await self.call(lambda z=z: z.uid)
+                zones[uid] = z
+            except Exception as exc:  # noqa: BLE001
+                log.warning("speaker %s unreachable: %s", z.ip_address, exc)
+        # complete the list with every visible zone known to the household
+        if zones:
+            any_zone = next(iter(zones.values()))
+            try:
+                visible = await self.call(lambda: any_zone.visible_zones)
+                for z in visible or ():
+                    zones.setdefault(z.uid, z)
+            except Exception as exc:  # noqa: BLE001
+                log.debug("visible_zones failed: %s", exc)
+        if set(zones) != set(self.zones):
+            log.info("speakers: %s", ", ".join(sorted(z.ip_address for z in zones.values())) or "none")
+        self.zones = zones
+        for uid, z in zones.items():
+            if uid not in self.speakers:
+                try:
+                    name = await self.call(lambda z=z: z.player_name)
+                    info = await self.call(lambda z=z: z.get_speaker_info())
+                    model = info.get("model_name", "")
+                except Exception:  # noqa: BLE001
+                    name, model = z.ip_address, ""
+                self.speakers[uid] = SpeakerState(uid=uid, name=name, ip=z.ip_address, model=model)
+        for uid in list(self.speakers):
+            if uid not in zones:
+                del self.speakers[uid]
+        self.on_change()
+
+    # ------------------------------------------------------------------ polling
+    async def poll(self) -> None:
+        any_zone = next(iter(self.zones.values()))
+        groups_raw = await self.call(lambda: list(any_zone.all_groups))
+        groups: dict[str, GroupState] = {}
+        for g in groups_raw:
+            coord = g.coordinator
+            if coord is None or coord.uid not in self.zones:
+                continue
+            members = [m.uid for m in g.members if m.uid in self.zones]
+            if not members:
+                continue
+            members.sort(key=lambda u: (u != coord.uid, self.speakers.get(u, SpeakerState(u, u, "")).name.lower()))
+            groups[coord.uid] = GroupState(id=coord.uid, members=members)
+            for uid in members:
+                sp = self.speakers.get(uid)
+                if sp:
+                    sp.group = coord.uid
+                    sp.is_coordinator = uid == coord.uid
+
+        async def read_speaker(uid: str) -> None:
+            z = self.zones[uid]
+            sp = self.speakers[uid]
+            try:
+                vol, mute = await self.call(lambda: (z.volume, z.mute))
+                if not self.volume.busy(uid):
+                    sp.volume = int(vol)
+                sp.muted = bool(mute)
+                sp.reachable = True
+            except Exception as exc:  # noqa: BLE001
+                sp.reachable = False
+                log.debug("poll %s failed: %s", sp.name, exc)
+
+        async def read_group(gs: GroupState) -> None:
+            z = self.zones[gs.id]
+            try:
+                tr, ti, mi = await self.call(
+                    lambda: (z.get_current_transport_info(), z.get_current_track_info(), z.get_current_media_info())
+                )
+            except Exception as exc:  # noqa: BLE001
+                log.debug("transport poll %s failed: %s", gs.id, exc)
+                old = self.groups.get(gs.id)
+                if old:
+                    gs.transport, gs.track, gs.uri = old.transport, old.track, old.uri
+                return
+            gs.transport = tr.get("current_transport_state", "STOPPED")
+            gs.uri = ti.get("uri") or mi.get("uri") or ""
+            art = ti.get("album_art") or ""
+            if art.startswith("/"):
+                art = f"http://{z.ip_address}:1400{art}"
+            title = ti.get("title") or ""
+            artist = ti.get("artist") or ""
+            channel = mi.get("channel") or ""
+            # radio: "Artist - Title" in the stream content, station name in media info
+            if not artist and " - " in title and channel:
+                artist, title = title.split(" - ", 1)
+            gs.track = {
+                "title": title or channel,
+                "artist": artist,
+                "album": ti.get("album") or channel,
+                "cover": art,
+                "position": hms_to_seconds(ti.get("position")),
+                "duration": hms_to_seconds(ti.get("duration")),
+                "station": channel,
+            }
+
+        await asyncio.gather(
+            *(read_speaker(uid) for uid in self.zones if uid in self.speakers),
+            *(read_group(gs) for gs in groups.values()),
+        )
+        self.groups = groups
+        self.last_poll_ok = time.time()
+        self.last_error = None
+        self.on_change()
+
+    async def refresh_favorites(self) -> None:
+        self._last_favorites = time.monotonic()
+        z = next(iter(self.zones.values()))
+        try:
+            favs = await self.call(lambda: list(z.music_library.get_sonos_favorites(complete_result=True)))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("favorites failed: %s", exc)
+            return
+        out, objs = [], {}
+        for fav in favs:
+            fid = getattr(fav, "item_id", None) or fav.title
+            try:
+                uri = fav.get_uri() or ""
+            except Exception:  # noqa: BLE001
+                uri = ""
+            cover = getattr(fav, "album_art_uri", "") or ""
+            if cover.startswith("/"):
+                cover = f"http://{z.ip_address}:1400{cover}"
+            out.append({
+                "id": fid,
+                "title": fav.title,
+                "cover": cover,
+                "kind": "queue" if uri.startswith(QUEUE_PREFIXES) else "radio",
+            })
+            objs[fid] = fav
+        self.favorites, self._fav_objects = out, objs
+        self.on_change()
+
+    # ------------------------------------------------------------------ transport
+    async def transport(self, coord_uid: str, action: str, position: float | None = None) -> None:
+        z = self.zone(coord_uid)
+        if action == "play":
+            await self.call(z.play)
+        elif action == "pause":
+            try:
+                await self.call(z.pause)
+            except SoCoUPnPException:
+                await self.call(z.stop)  # radio streams cannot pause on S1
+        elif action == "stop":
+            await self.call(z.stop)
+        elif action == "next":
+            await self.call(z.next)
+        elif action == "previous":
+            await self.call(z.previous)
+        elif action == "seek" and position is not None:
+            await self.call(z.seek, seconds_to_hms(position))
+        else:
+            raise ValueError(f"unsupported action {action}")
+        self.request_poll()
+
+    async def play_stream(self, coord_uid: str, stream_uri: str, marker: str) -> str:
+        """Start our MP3 stream on the coordinator unless it is already playing it."""
+        z = self.zone(coord_uid)
+
+        def _do() -> str:
+            ti = z.get_current_track_info()
+            uri = ti.get("uri") or z.get_current_media_info().get("uri") or ""
+            state = z.get_current_transport_info().get("current_transport_state")
+            if marker in uri:
+                if state != "PLAYING":
+                    z.play()
+                    return "resumed"
+                return "already"
+            z.play_uri(stream_uri, title="SonosPulse")
+            return "started"
+
+        result = await self.call(_do)
+        log.info("stream on %s: %s", self.speakers.get(coord_uid, SpeakerState(coord_uid, coord_uid, "")).name, result)
+        self.request_poll()
+        return result
+
+    async def stop_if_uri(self, coord_uid: str, marker: str) -> bool:
+        z = self.zone(coord_uid)
+
+        def _do() -> bool:
+            uri = z.get_current_track_info().get("uri") or ""
+            if marker in uri:
+                z.stop()
+                return True
+            return False
+
+        stopped = await self.call(_do)
+        self.request_poll()
+        return stopped
+
+    async def play_favorite(self, coord_uid: str, fav_id: str) -> None:
+        fav = self._fav_objects.get(fav_id)
+        if fav is None:
+            raise KeyError(f"unknown favorite {fav_id}")
+        z = self.zone(coord_uid)
+
+        def _do() -> None:
+            uri = fav.get_uri() or ""
+            meta = getattr(fav, "resource_meta_data", "") or ""
+            if uri.startswith(QUEUE_PREFIXES):
+                z.clear_queue()
+                z.add_to_queue(fav.reference)
+                z.play_from_queue(0)
+            elif meta:
+                z.play_uri(uri, meta=meta)
+            else:
+                z.play_uri(uri, title=fav.title)
+
+        await self.call(_do)
+        self.request_poll()
+
+    # ------------------------------------------------------------------ volume
+    async def _send_volume(self, uid: str, value: int) -> None:
+        z = self.zone(uid)
+        await self.call(setattr, z, "volume", value)
+
+    def set_volume(self, uid: str, value: int) -> None:
+        self.zone(uid)
+        sp = self.speakers[uid]
+        sp.volume = max(0, min(100, int(value)))
+        self.volume.submit(uid, sp.volume)
+        self.on_change()
+
+    async def set_mute(self, uid: str, mute: bool | None = None) -> bool:
+        z = self.zone(uid)
+        sp = self.speakers[uid]
+        target = (not sp.muted) if mute is None else bool(mute)
+        await self.call(setattr, z, "mute", target)
+        sp.muted = target
+        self.on_change()
+        return target
+
+    def group_volume(self, coord_uid: str) -> int:
+        g = self.groups.get(coord_uid)
+        if not g:
+            return 0
+        vols = [self.speakers[u].volume for u in g.members if u in self.speakers]
+        return max(vols) if vols else 0
+
+    def set_group_volume(self, coord_uid: str, master: int, phase: str | None = None) -> dict[str, int]:
+        """Scale every member proportionally to its share of the loudest member.
+
+        The base ratios are snapshotted when a drag starts and reused for every move
+        until the drag ends (phase="end") or 1.5 s pass without movement – so dragging
+        down to 0 and back up restores the original balance.
+        """
+        g = self.groups.get(coord_uid)
+        if not g:
+            raise KeyError(f"unknown group {coord_uid}")
+        master = max(0, min(100, int(master)))
+        now = time.monotonic()
+        drag = self._drags.get(coord_uid)
+        members = [u for u in g.members if u in self.speakers]
+        if (
+            phase == "start" or drag is None or now - drag.last > GROUP_DRAG_TIMEOUT
+            or set(drag.base) != set(members)
+        ):
+            base = {u: self.speakers[u].volume for u in members}
+            drag = _GroupDrag(base=base, base_master=max(base.values(), default=0), last=now)
+            self._drags[coord_uid] = drag
+        drag.last = now
+        if drag.base_master <= 0:
+            targets = {u: master for u in members}
+        else:
+            factor = master / drag.base_master
+            targets = {u: max(0, min(100, round(v * factor))) for u, v in drag.base.items()}
+        for uid, vol in targets.items():
+            if self.speakers[uid].volume != vol or phase == "end":
+                self.speakers[uid].volume = vol
+                self.volume.submit(uid, vol)
+        if phase == "end":
+            self._drags.pop(coord_uid, None)
+        self.on_change()
+        return targets
+
+    async def set_group_mute(self, coord_uid: str, mute: bool | None = None) -> bool:
+        g = self.groups.get(coord_uid)
+        if not g:
+            raise KeyError(coord_uid)
+        if mute is None:
+            mute = not all(self.speakers[u].muted for u in g.members if u in self.speakers)
+        await asyncio.gather(*(self.set_mute(u, mute) for u in g.members), return_exceptions=True)
+        return mute
+
+    # ------------------------------------------------------------------ grouping
+    def _invalidate_topology(self) -> None:
+        for z in self.zones.values():
+            zgs = getattr(z, "zone_group_state", None)
+            clear = getattr(zgs, "clear_cache", None)
+            if callable(clear):
+                with contextlib.suppress(Exception):
+                    clear()
+                return
+
+    async def join(self, uid: str, coord_uid: str) -> None:
+        if uid == coord_uid:
+            return
+        await self.call(self.zone(uid).join, self.zone(coord_uid))
+        await self._after_topology_change()
+
+    async def unjoin(self, uid: str) -> str | None:
+        """Remove a speaker from its group. Returns the group's new coordinator if `uid` was it."""
+        g = self.group_of(uid)
+        new_coord: str | None = None
+        if g and g.id == uid and len(g.members) > 1:
+            new_coord = next(u for u in g.members if u != uid)
+            try:
+                await self.call(
+                    self.zone(uid).avTransport.DelegateGroupCoordinationTo,
+                    [("InstanceID", 0), ("NewCoordinator", new_coord), ("RejoinGroup", 0)],
+                )
+            except Exception as exc:  # noqa: BLE001
+                log.info("DelegateGroupCoordinationTo not supported (%s) – plain unjoin", exc)
+                await self.call(self.zone(uid).unjoin)
+        else:
+            await self.call(self.zone(uid).unjoin)
+        await self._after_topology_change()
+        return new_coord
+
+    async def group_all(self, coord_uid: str) -> None:
+        coord = self.zone(coord_uid)
+        results = await asyncio.gather(
+            *(self.call(z.join, coord) for uid, z in self.zones.items()
+              if uid != coord_uid and self.speakers.get(uid) and self.speakers[uid].group != coord_uid),
+            return_exceptions=True,
+        )
+        for r in results:
+            if isinstance(r, Exception):
+                log.warning("group all: %s", r)
+        await self._after_topology_change()
+
+    async def ungroup_all(self) -> None:
+        tasks = []
+        for g in self.groups.values():
+            for uid in g.members:
+                if uid != g.id:
+                    tasks.append(self.call(self.zone(uid).unjoin))
+        for r in await asyncio.gather(*tasks, return_exceptions=True):
+            if isinstance(r, Exception):
+                log.warning("ungroup all: %s", r)
+        await self._after_topology_change()
+
+    async def _after_topology_change(self) -> None:
+        self._invalidate_topology()
+        self._drags.clear()
+        await asyncio.sleep(0.4)
+        self.request_poll()
+
+    # ------------------------------------------------------------------ state
+    def snapshot(self) -> dict:
+        speakers = sorted((sp.as_dict() for sp in self.speakers.values()), key=lambda s: s["name"].lower())
+        groups = []
+        for g in self.groups.values():
+            names = [self.speakers[u].name for u in g.members if u in self.speakers]
+            label = names[0] if names else g.id
+            if len(names) > 1:
+                label += f" + {len(names) - 1}"
+            groups.append({
+                "id": g.id,
+                "name": label,
+                "members": g.members,
+                "volume": self.group_volume(g.id),
+                "muted": all(self.speakers[u].muted for u in g.members if u in self.speakers),
+                "transport": g.transport,
+                "uri": g.uri,
+                "track": g.track,
+            })
+        groups.sort(key=lambda x: x["name"].lower())
+        return {"speakers": speakers, "groups": groups, "favorites": self.favorites}

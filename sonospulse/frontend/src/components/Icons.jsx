@@ -1,0 +1,64 @@
+const base = (size, props) => ({
+  width: size, height: size, viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': true, ...props,
+});
+const stroke = (size, props) => ({
+  ...base(size, props), fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round',
+});
+
+export const Play = ({ size = 24, ...p }) => (
+  <svg {...base(size, p)}><path d="M7 4.8v14.4a1 1 0 0 0 1.52.85l11.5-7.2a1 1 0 0 0 0-1.7L8.52 3.95A1 1 0 0 0 7 4.8Z" /></svg>
+);
+export const Pause = ({ size = 24, ...p }) => (
+  <svg {...base(size, p)}><rect x="5.5" y="4" width="4.5" height="16" rx="1.4" /><rect x="14" y="4" width="4.5" height="16" rx="1.4" /></svg>
+);
+export const Next = ({ size = 24, ...p }) => (
+  <svg {...base(size, p)}><path d="M4 5.6v12.8a1 1 0 0 0 1.55.83L15 12.83a1 1 0 0 0 0-1.66L5.55 4.77A1 1 0 0 0 4 5.6Z" /><rect x="17" y="4.5" width="3" height="15" rx="1.2" /></svg>
+);
+export const Prev = ({ size = 24, ...p }) => (
+  <svg {...base(size, p)}><path d="M20 5.6v12.8a1 1 0 0 1-1.55.83L9 12.83a1 1 0 0 1 0-1.66l9.45-6.4A1 1 0 0 1 20 5.6Z" /><rect x="4" y="4.5" width="3" height="15" rx="1.2" /></svg>
+);
+export const Volume = ({ size = 20, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M18.5 5.5a9 9 0 0 1 0 13" /></svg>
+);
+export const Muted = ({ size = 20, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="m22 9-6 6" /><path d="m16 9 6 6" /></svg>
+);
+export const Plus = ({ size = 18, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M12 5v14M5 12h14" /></svg>
+);
+export const Check = ({ size = 18, ...p }) => (
+  <svg {...stroke(size, { strokeWidth: 2.6, ...p })}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+);
+export const Star = ({ size = 20, ...p }) => (
+  <svg {...stroke(size, p)}><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" /></svg>
+);
+export const Info = ({ size = 20, ...p }) => (
+  <svg {...stroke(size, p)}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+);
+export const Close = ({ size = 20, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M6 6l12 12M18 6 6 18" /></svg>
+);
+export const Speaker = ({ size = 20, ...p }) => (
+  <svg {...stroke(size, p)}><rect x="5" y="2.5" width="14" height="19" rx="3" /><circle cx="12" cy="14" r="3.5" /><path d="M12 6.5h.01" /></svg>
+);
+export const Rooms = ({ size = 22, ...p }) => (
+  <svg {...stroke(size, p)}><rect x="3" y="3" width="7.5" height="7.5" rx="2" /><rect x="13.5" y="3" width="7.5" height="7.5" rx="2" /><rect x="3" y="13.5" width="7.5" height="7.5" rx="2" /><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" /></svg>
+);
+export const Disc = ({ size = 22, ...p }) => (
+  <svg {...stroke(size, p)}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" /></svg>
+);
+export const Link = ({ size = 18, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></svg>
+);
+export const Unlink = ({ size = 18, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4" /><path d="M3 3l18 18" /></svg>
+);
+export const Expand = ({ size = 20, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+);
+export const Chevron = ({ size = 16, ...p }) => (
+  <svg {...stroke(size, p)}><path d="m6 9 6 6 6-6" /></svg>
+);
+export const Target = ({ size = 16, ...p }) => (
+  <svg {...stroke(size, p)}><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></svg>
+);

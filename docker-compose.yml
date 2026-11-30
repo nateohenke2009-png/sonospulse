@@ -1,0 +1,15 @@
+# Local test run on a Linux PC/server – same image as the HAOS add-on.
+# network_mode: host is mandatory (SSDP/DIAL, mDNS/zeroconf, Sonos UPnP).
+services:
+  sonospulse:
+    build:
+      context: ./sonospulse
+    image: sonospulse:local
+    container_name: sonospulse
+    network_mode: host
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data          # pairing, Spotify credentials, state
+      - ./share:/share:ro     # optional: cookies.txt for yt-dlp
+    stop_grace_period: 15s

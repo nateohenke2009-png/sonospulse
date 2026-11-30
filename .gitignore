@@ -1,0 +1,8 @@
+.env
+data/
+share/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+*.tar.gz
