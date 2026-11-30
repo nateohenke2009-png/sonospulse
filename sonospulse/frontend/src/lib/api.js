@@ -35,9 +35,36 @@ export async function apiPost(path, body) {
 
 const enc = encodeURIComponent;
 
-// REST fallback for every WebSocket command (used while the socket reconnects)
-export function restCommand(action, a = {}) {
+async function apiSend(method, path, body) {
+  const r = await fetch(`./api/${path}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+
+// REST fallback for every WebSocket command (used while the socket reconnects).
+// Resolves to the same value as the WebSocket ack ("result").
+export async function restCommand(action, a = {}) {
+  const data = await restCall(action, a);
+  return data && typeof data === 'object' && 'ok' in data ? data.result : data;
+}
+
+function restCall(action, a) {
   switch (action) {
+    case 'rename_speaker': return apiPost(`speakers/${enc(a.uid)}/name`, { name: a.name });
+    case 'speaker_settings': return apiGet(`speakers/${enc(a.uid)}/settings`);
+    case 'set_speaker_setting': return apiPost(`speakers/${enc(a.uid)}/settings`, { key: a.key, value: a.value });
+    case 'save_scene': return apiPost('scenes', a.data || {});
+    case 'update_scene': return apiSend('PUT', `scenes/${enc(a.id)}`, a.data || {});
+    case 'delete_scene': return apiSend('DELETE', `scenes/${enc(a.id)}`);
+    case 'apply_scene': return apiPost(`scenes/${enc(a.id)}/apply`);
+    case 'attach_scene': return apiPost(`scenes/${enc(a.id)}/attach`);
+    case 'detach_scene': return apiPost(`scenes/${enc(a.id)}/detach`);
+    case 'scene_volume': return apiPost(`scenes/${enc(a.id)}/volume`, { volume: a.volume, phase: a.phase });
     case 'transport': return apiPost(`transport/${a.action}`, { position: a.position });
     case 'speaker_volume': return apiPost(`speakers/${enc(a.uid)}/volume`, { volume: a.volume });
     case 'speaker_mute': return apiPost(`speakers/${enc(a.uid)}/mute`, { mute: a.mute });

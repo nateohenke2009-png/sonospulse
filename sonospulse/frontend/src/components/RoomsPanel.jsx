@@ -1,20 +1,31 @@
 import { useState } from 'react';
-import { Link, Muted, Unlink, Volume } from './Icons.jsx';
+import { Link, Muted, Plus, Unlink, Volume } from './Icons.jsx';
 import RoomCard from './RoomCard.jsx';
+import RoomSheet from './RoomSheet.jsx';
+import ScenesBar from './ScenesBar.jsx';
+import VerbundCard from './VerbundCard.jsx';
+import VerbundEditor from './VerbundEditor.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 
 export default function RoomsPanel({ state, command, onError }) {
   const [busy, setBusy] = useState(null);
+  const [settingsFor, setSettingsFor] = useState(null); // speaker uid
+  const [editor, setEditor] = useState(null); // null | 'new' | verbund object
   const groups = state?.groups ?? [];
   const speakers = state?.speakers ?? [];
+  const scenes = state?.scenes ?? [];
+  const verbuende = scenes.filter((s) => s.verbund);
+  const inVerbund = new Set(verbuende.flatMap((v) => v.members));
   const active = groups.find((g) => g.id === state?.active_group);
   const byId = Object.fromEntries(groups.map((g) => [g.id, g]));
 
-  const ordered = [...speakers].sort((a, b) => {
-    const ia = active?.members.includes(a.uid) ? 0 : 1;
-    const ib = active?.members.includes(b.uid) ? 0 : 1;
-    return ia - ib || a.name.localeCompare(b.name, 'de');
-  });
+  const singles = speakers
+    .filter((s) => !inVerbund.has(s.uid))
+    .sort((a, b) => {
+      const ia = active?.members.includes(a.uid) ? 0 : 1;
+      const ib = active?.members.includes(b.uid) ? 0 : 1;
+      return ia - ib || a.name.localeCompare(b.name, 'de');
+    });
 
   const bulk = async (action) => {
     setBusy(action);
@@ -37,7 +48,7 @@ export default function RoomsPanel({ state, command, onError }) {
         <div className="glass-strong rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Gruppen-Lautstärke</div>
+              <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Aktive Gruppe · Lautstärke</div>
               <div className="truncate text-xl font-bold">{active.name}</div>
             </div>
             <span className="text-2xl font-semibold tabular-nums text-white/80">{active.volume}</span>
@@ -71,8 +82,15 @@ export default function RoomsPanel({ state, command, onError }) {
         </div>
       )}
 
+      <ScenesBar scenes={scenes} speakers={speakers} hasActive={!!active} command={command} onError={onError} />
+
+      {verbuende.map((v) => (
+        <VerbundCard key={v.id} verbund={v} speakers={speakers} groups={groups} active={active}
+          command={command} onError={onError} onEdit={setEditor} onSettings={(sp) => setSettingsFor(sp.uid)} />
+      ))}
+
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-        {ordered.map((sp) => (
+        {singles.map((sp) => (
           <RoomCard
             key={sp.uid}
             speaker={sp}
@@ -82,9 +100,21 @@ export default function RoomsPanel({ state, command, onError }) {
             activeGroupId={active?.id}
             command={command}
             onError={onError}
+            onSettings={(s) => setSettingsFor(s.uid)}
           />
         ))}
       </div>
+
+      <button type="button" onClick={() => setEditor('new')}
+        className="chip justify-center border border-dashed border-white/20 py-3 text-sm text-white/60 transition hover:bg-white/5">
+        <Plus size={16} /> Verbund erstellen (mehrere Räume = ein fester Raum)
+      </button>
+
+      <RoomSheet open={!!settingsFor} speaker={speakers.find((s) => s.uid === settingsFor)}
+        onClose={() => setSettingsFor(null)} command={command} onError={onError} />
+      <VerbundEditor open={!!editor} verbund={editor && editor !== 'new' ? editor : null}
+        onClose={() => setEditor(null)} speakers={[...speakers].sort((a, b) => a.name.localeCompare(b.name, 'de'))}
+        scenes={scenes} command={command} onError={onError} />
     </div>
   );
 }

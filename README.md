@@ -104,6 +104,16 @@ Zeroconf-TCP-Port erlauben (`ufw allow from 192.168.1.0/24`).
   verschiebt den Stream automatisch.
 - **Zielgruppe:** Gruppen-Auswahl oben links. Läuft gerade Spotify/YouTube, zieht der Stream mit um.
 - **Favoriten/Radio:** werden aus den Sonos-Favoriten gelesen; ein Tipp startet sie nativ (Bridges werden pausiert).
+- **Verbund (ab 1.1.0):** „Verbund erstellen“ unten im Räume-Bereich. Mehrere Sonos-Räume (z. B. zwei Stereopaare
+  und zwei Amps) werden zu einem festen Raum mit einem Lautstärkeregler. Das Chef-Gerät (am besten das mit
+  Netzwerkkabel) verteilt die Musik. Startet Spotify/YouTube, wird der Verbund automatisch zusammengeschaltet;
+  fällt ein Gerät während der Wiedergabe raus, wird es zurückgeholt (abschaltbar). Ein Raum, den du selbst
+  herausnimmst, bleibt 10 Minuten draußen. Gespeichert in `/data/scenes.json`.
+- **Szenen:** Gruppe zusammenstellen → „Aktuelle Gruppe speichern“ → später ein Tipp. Lautstärken werden mitgespeichert.
+- **Raum-Einstellungen:** Tipp auf den Raumnamen (Zahnrad). Umbenennen wirkt direkt im Sonos-System.
+  Sub-Einstellungen erscheinen nur bei Räumen mit gekoppeltem Sub, Nachtmodus/Sprache nur bei Soundbars.
+- **Neue Lautsprecher** und das erstmalige Koppeln von Stereopaaren/Sub gehen weiterhin nur mit der Sonos-S1-App;
+  SonosPulse findet neue Geräte danach automatisch innerhalb einer Minute.
 
 ## API (Kurzreferenz)
 

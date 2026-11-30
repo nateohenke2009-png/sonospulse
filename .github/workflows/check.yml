@@ -1,0 +1,36 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Backend – install, compile, import, smoke tests
+        working-directory: sonospulse/backend
+        run: |
+          pip install -r requirements.txt
+          python -m compileall -q .
+          python -c "import audio_streamer, supervisor, app.main; print('imports OK')"
+          python tests/smoke_test.py
+
+      - name: YouTube bridge – syntax
+        run: for f in sonospulse/yt-bridge/src/*.js; do node --check "$f"; done
+
+      - name: Frontend – build
+        working-directory: sonospulse/frontend
+        run: |
+          npm install --no-audit --no-fund
+          npm run build

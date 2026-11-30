@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { Check, Muted, Plus, Target, Volume } from './Icons.jsx';
+import { bondChips } from './Controls.jsx';
+import { Check, Gear, Muted, Plus, Target, Volume } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 
-export default function RoomCard({ speaker, group, inActive, activeGroupId, soloActive, command, onError }) {
+export default function RoomCard({
+  speaker, group, inActive, activeGroupId, soloActive, command, onError, onSettings, compact = false,
+}) {
   const [busy, setBusy] = useState(false);
 
   const toggle = async () => {
@@ -19,21 +22,33 @@ export default function RoomCard({ speaker, group, inActive, activeGroupId, solo
 
   const playingElsewhere = !inActive && group?.transport === 'PLAYING' && group?.track?.title;
   let status = 'Frei';
-  if (inActive) status = speaker.is_coordinator ? 'Koordinator der Gruppe' : 'In der aktiven Gruppe';
+  if (inActive) status = speaker.is_coordinator ? 'Chef-Gerät der Gruppe' : 'In der aktiven Gruppe';
   else if (group && group.members.length > 1) status = `Gruppe „${group.name}“`;
   if (playingElsewhere) status = `Spielt: ${group.track.title}`;
+  const chips = bondChips(speaker);
+
+  const shell = compact
+    ? `rounded-2xl p-3 ${inActive ? 'bg-white/[0.07]' : 'bg-black/20'}`
+    : `rounded-3xl p-4 transition-all duration-300 ease-soft ${
+      inActive ? 'bg-white/[0.11] ring-1 ring-accent/50 shadow-lg shadow-black/20' : 'glass'}`;
 
   return (
-    <div
-      className={`rounded-3xl p-4 transition-all duration-300 ease-soft ${
-        inActive ? 'bg-white/[0.11] ring-1 ring-accent/50 shadow-lg shadow-black/20' : 'glass'
-      } ${speaker.reachable ? '' : 'opacity-50'}`}
-    >
+    <div className={`${shell} ${speaker.reachable ? '' : 'opacity-50'}`}>
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="truncate text-lg font-semibold">{speaker.name}</div>
+        <button type="button" onClick={() => onSettings?.(speaker)} className="group min-w-0 text-left">
+          <div className="flex items-center gap-1.5">
+            <span className={`truncate font-semibold ${compact ? 'text-base' : 'text-lg'}`}>{speaker.name}</span>
+            <Gear size={15} className="shrink-0 text-white/35 transition group-hover:text-white/80" />
+          </div>
           <div className={`truncate text-sm ${inActive ? 'text-accent' : 'text-white/50'}`}>{status}</div>
-        </div>
+          {chips.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {chips.map((c) => (
+                <span key={c} className="chip bg-white/10 px-2 py-0.5 text-[10px] text-white/65">{c}</span>
+              ))}
+            </div>
+          )}
+        </button>
         <button
           type="button"
           onClick={toggle}
@@ -66,7 +81,7 @@ export default function RoomCard({ speaker, group, inActive, activeGroupId, solo
         <span className="w-9 shrink-0 text-right text-sm tabular-nums text-white/60">{speaker.volume}</span>
       </div>
 
-      {!inActive && group && (
+      {!inActive && group && !compact && (
         <button
           type="button"
           onClick={() => command('activate_group', { uid: speaker.uid }).catch(onError)}

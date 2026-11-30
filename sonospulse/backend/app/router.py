@@ -16,6 +16,7 @@ import time
 
 from .bridges import MuxerClient, SpotifyBridge, YouTubeBridge
 from .config import Settings, detect_lan_ip
+from .scenes import SceneStore
 from .sonos import SonosManager
 
 log = logging.getLogger("sonospulse.router")
@@ -23,6 +24,9 @@ log = logging.getLogger("sonospulse.router")
 BRIDGES = ("spotify", "youtube")
 TAKEOVER_GRACE_S = 10.0
 SOURCE_VOLUME_GRACE_S = 4.0
+HEAL_INTERVAL_S = 5.0
+HEAL_RETRY_S = 30.0
+MANUAL_REMOVE_RESPECT_S = 600.0  # a room the user removed on purpose is not pulled back for 10 min
 
 
 class PlaybackRouter:
@@ -44,6 +48,11 @@ class PlaybackRouter:
         self._sonos_anchor: tuple[str, float, float] | None = None  # (track key, pos, ts)
         self._task: asyncio.Task | None = None
         self._takeover_running = False
+        self.scenes = SceneStore(settings.data_dir)
+        self._manual_removed: dict[str, float] = {}
+        self._heal_tried: dict[str, float] = {}
+        self._last_heal = 0.0
+        self._healing = False
 
     # ------------------------------------------------------------------ basics
     @property
@@ -95,6 +104,87 @@ class PlaybackRouter:
         if self.source in BRIDGES and self._streaming_on and self._streaming_on != coord:
             asyncio.create_task(self._move_stream(self._streaming_on, coord))
         self._update_sonos_anchor(g)
+        if not self._healing and time.monotonic() - self._last_heal > HEAL_INTERVAL_S:
+            self._last_heal = time.monotonic()
+            asyncio.create_task(self._heal_verbuende())
+
+    # ------------------------------------------------------------------ Verbund logic
+    def _ratio_volume(self, v: dict, uid: str) -> int | None:
+        """Volume for `uid` that restores the saved balance relative to the Verbund coordinator."""
+        vols = v.get("volumes") or {}
+        vc = v["coordinator"]
+        anchor = self.sonos.speakers.get(vc)
+        if uid not in vols or not vols.get(vc) or not anchor:
+            return None
+        return max(0, min(100, round(vols[uid] * anchor.volume / vols[vc])))
+
+    async def _join_verbund_members(self, v: dict, target: str, exact: bool = False) -> None:
+        newly = await self.sonos.set_group_members(target, v["members"], exact=exact)
+        await self.sonos.poll()  # fresh topology before anything routes audio to the new coordinator
+        for uid in newly:
+            vol = self._ratio_volume(v, uid)
+            if vol is not None:
+                self.sonos.set_volume(uid, vol)
+
+    async def _assemble_verbund_for_playback(self) -> None:
+        """Called right before a bridge starts streaming: complete the Verbund of the target room."""
+        coord = self.active_group
+        v = self.scenes.verbund_of(self.active_speaker or "") or self.scenes.verbund_of(coord or "")
+        if not v:
+            return
+        speakers = self.sonos.speakers
+        vc = v["coordinator"] if v["coordinator"] in speakers else next(
+            (u for u in v["members"] if u in speakers), None)
+        if not vc:
+            return
+        g = self.sonos.groups.get(coord or "")
+        foreign_rooms = bool(g and any(u not in v["members"] for u in g.members))
+        # keep a mixed group's coordinator; otherwise prefer the Verbund's (wired) coordinator
+        target = coord if (coord and foreign_rooms) else vc
+        missing = [u for u in v["members"] if u in speakers and speakers[u].group != target]
+        if not missing and (not g or g.id == target):
+            return
+        log.info("Verbund %s: assembling for playback", v["name"])
+        try:
+            await self._join_verbund_members(v, target)
+            self.active_speaker = target
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Verbund %s: assemble failed: %s", v["name"], exc)
+
+    async def _heal_verbuende(self) -> None:
+        """Re-join Verbund members that dropped out while the Verbund is playing."""
+        self._healing = True
+        try:
+            now = time.monotonic()
+            for v in self.scenes.verbuende():
+                if not v["keep_together"]:
+                    continue
+                anchor = self.sonos.speakers.get(v["coordinator"])
+                g = self.sonos.groups.get(anchor.group) if anchor else None
+                if not g or g.transport != "PLAYING":
+                    continue
+                for uid in v["members"]:
+                    sp = self.sonos.speakers.get(uid)
+                    if not sp or not sp.reachable or sp.group == g.id:
+                        continue
+                    if now - self._manual_removed.get(uid, 0) < MANUAL_REMOVE_RESPECT_S:
+                        continue
+                    if now - self._heal_tried.get(uid, 0) < HEAL_RETRY_S:
+                        continue
+                    own = self.sonos.groups.get(sp.group)
+                    if own and (len(own.members) > 1 or own.transport == "PLAYING"):
+                        continue  # busy with something else – leave it alone
+                    self._heal_tried[uid] = now
+                    log.info("Verbund %s: re-joining %s", v["name"], sp.name)
+                    try:
+                        await self.sonos.join(uid, g.id)
+                        vol = self._ratio_volume(v, uid)
+                        if vol is not None:
+                            self.sonos.set_volume(uid, vol)
+                    except Exception as exc:  # noqa: BLE001
+                        log.warning("re-join %s failed: %s", sp.name, exc)
+        finally:
+            self._healing = False
 
     def _resolve_active_speaker(self) -> None:
         if self.active_speaker in self.sonos.speakers:
@@ -200,6 +290,8 @@ class PlaybackRouter:
                 start_event = True
             self._idle_since = None
             await self.muxer.set_state(source, True)
+            if start_event:
+                await self._assemble_verbund_for_playback()
             coord = self.active_group
             if not coord:
                 log.warning("no Sonos group available to play %s", source)
@@ -305,12 +397,93 @@ class PlaybackRouter:
             return
         if len(g.members) <= 1:
             raise ValueError("a group needs at least one room")
+        self._manual_removed[uid] = time.monotonic()
         new_coord = await self.sonos.unjoin(uid)
         if new_coord:
             if self._streaming_on == coord:
                 self._streaming_on = new_coord
             if self.active_speaker == uid:
                 self.active_speaker = new_coord
+
+    # ------------------------------------------------------------------ rooms: names & sound
+    async def rename_speaker(self, uid: str, name: str) -> str:
+        return await self.sonos.rename(uid, name)
+
+    async def speaker_settings(self, uid: str) -> dict:
+        return await self.sonos.get_settings(uid)
+
+    async def set_speaker_setting(self, uid: str, key: str, value) -> object:
+        return await self.sonos.set_setting(uid, key, value)
+
+    # ------------------------------------------------------------------ scenes & Verbünde
+    def _capture_volumes(self, members) -> dict[str, int]:
+        return {u: self.sonos.speakers[u].volume for u in members if u in self.sonos.speakers}
+
+    async def save_scene(self, data: dict) -> dict:
+        data = dict(data or {})
+        if not data.get("members"):
+            coord = self._require_group()
+            g = self.sonos.groups[coord]
+            data["members"] = list(g.members)
+            data.setdefault("coordinator", coord)
+        if data.pop("with_volumes", True):
+            data["volumes"] = self._capture_volumes(data["members"])
+        item = self.scenes.create(data)
+        self.notify()
+        return item
+
+    async def update_scene(self, scene_id: str, data: dict) -> dict:
+        data = dict(data or {})
+        if data.pop("capture_volumes", False):
+            members = data.get("members") or self.scenes.get(scene_id)["members"]
+            data["volumes"] = self._capture_volumes(members)
+        item = self.scenes.update(scene_id, data)
+        self.notify()
+        return item
+
+    async def delete_scene(self, scene_id: str) -> None:
+        self.scenes.delete(scene_id)
+        self.notify()
+
+    async def apply_scene(self, scene_id: str) -> None:
+        sc = self.scenes.get(scene_id)
+        speakers = self.sonos.speakers
+        members = [u for u in sc["members"] if u in speakers]
+        if not members:
+            raise KeyError("keiner der Räume dieser Szene ist erreichbar")
+        coord = sc["coordinator"] if sc["coordinator"] in speakers else members[0]
+        if sc["verbund"]:
+            # Verbund: assemble (rooms added on top stay), then control it
+            await self._join_verbund_members(sc, coord, exact=False)
+        else:
+            await self.sonos.set_group_members(coord, members, exact=True)
+            await self.sonos.poll()
+            for uid, vol in sc["volumes"].items():
+                if uid in speakers:
+                    self.sonos.set_volume(uid, vol)
+        for uid in members:
+            self._manual_removed.pop(uid, None)
+        await self.activate_group(coord)
+
+    async def scene_volume(self, scene_id: str, volume: int, phase: str | None = None) -> dict:
+        sc = self.scenes.get(scene_id)
+        return self.sonos.scale_volume(f"scene:{scene_id}", sc["members"], volume, phase)
+
+    async def attach_scene(self, scene_id: str) -> None:
+        """Add a whole Verbund to the active group (e.g. Küche plays, add the living room)."""
+        sc = self.scenes.get(scene_id)
+        target = self._require_group()
+        await self._join_verbund_members(sc, target, exact=False)
+
+    async def detach_scene(self, scene_id: str) -> None:
+        """Take a Verbund out of a foreign group – it stays together as its own group."""
+        sc = self.scenes.get(scene_id)
+        coord = sc["coordinator"] if sc["coordinator"] in self.sonos.speakers else sc["members"][0]
+        was_active = self.active_group
+        await self.sonos.set_group_members(coord, sc["members"], exact=True)
+        await self.sonos.poll()
+        if was_active and was_active in sc["members"]:
+            self.active_speaker = coord
 
     async def group_all(self) -> None:
         await self.sonos.group_all(self._require_group())
@@ -368,6 +541,9 @@ class PlaybackRouter:
         data.update(
             active_group=self.active_group,
             active_speaker=self.active_speaker,
+            scenes=[
+                {**sc, "volume": self.sonos.members_volume(sc["members"])} for sc in self.scenes.list()
+            ],
             source=self.source,
             now_playing=self.now_playing(),
             bridges={

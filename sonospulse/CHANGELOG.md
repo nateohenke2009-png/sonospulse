@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+- **Verbund:** mehrere Sonos-Räume (z. B. 2 Stereopaare + 2 Amps) als ein fester Raum mit einem
+  Lautstärkeregler, wählbarem Chef-Gerät, automatischem Zusammenbauen beim Abspielen und
+  automatischem Zurückholen herausgefallener Geräte.
+- **Szenen:** aktuelle Gruppe speichern (inkl. Lautstärken), später mit einem Tipp wiederherstellen.
+- **Raum-Einstellungen** (Zahnrad): Raum umbenennen (direkt im Sonos-System), Bass, Höhen, Loudness,
+  Sub an/aus und Sub-Pegel, Nachtmodus und Sprachverbesserung bei Soundbars.
+- Raum-Karten zeigen gekoppelte Geräte: „Stereopaar“, „+ Sub“, „Surround“.
+- Automatische Prüfung (GitHub Actions) vor jedem Update.
+
 ## 1.0.2
 - UI/API port changed from 8095 to **8077** (8095 is used by Music Assistant).
   Tablet URL: `http://<HA-IP>:8077`

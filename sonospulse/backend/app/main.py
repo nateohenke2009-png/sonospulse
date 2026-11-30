@@ -153,6 +153,28 @@ async def _dispatch(action: str, args: dict[str, Any]) -> Any:
         return await r.ungroup_all()
     if action == "play_favorite":
         return await r.play_favorite(args["id"])
+    # rooms: names & sound (1.1.0)
+    if action == "rename_speaker":
+        return await r.rename_speaker(args["uid"], args["name"])
+    if action == "speaker_settings":
+        return await r.speaker_settings(args["uid"])
+    if action == "set_speaker_setting":
+        return await r.set_speaker_setting(args["uid"], args["key"], args["value"])
+    # scenes & Verbünde (1.1.0)
+    if action == "save_scene":
+        return await r.save_scene(args.get("data") or {})
+    if action == "update_scene":
+        return await r.update_scene(args["id"], args.get("data") or {})
+    if action == "delete_scene":
+        return await r.delete_scene(args["id"])
+    if action == "apply_scene":
+        return await r.apply_scene(args["id"])
+    if action == "scene_volume":
+        return await r.scene_volume(args["id"], int(args["volume"]), args.get("phase"))
+    if action == "attach_scene":
+        return await r.attach_scene(args["id"])
+    if action == "detach_scene":
+        return await r.detach_scene(args["id"])
     raise ValueError(f"unknown command {action}")
 
 
@@ -205,6 +227,51 @@ async def api_group_mute(coordinator_uid: str, body: dict | None = Body(default=
 async def api_set_member(coordinator_uid: str, uid: str, body: dict | None = Body(default=None)):
     return _ok(await _dispatch("set_member", {"coordinator": coordinator_uid, "uid": uid,
                                               "member": (body or {}).get("member")}))
+
+
+@app.post("/api/speakers/{uid}/name")
+async def api_rename(uid: str, body: dict = Body(...)):
+    return _ok(await _dispatch("rename_speaker", {"uid": uid, "name": body["name"]}))
+
+
+@app.get("/api/speakers/{uid}/settings")
+async def api_get_settings(uid: str):
+    return await _dispatch("speaker_settings", {"uid": uid})
+
+
+@app.post("/api/speakers/{uid}/settings")
+async def api_set_setting(uid: str, body: dict = Body(...)):
+    return _ok(await _dispatch("set_speaker_setting", {"uid": uid, "key": body["key"], "value": body["value"]}))
+
+
+@app.get("/api/scenes")
+async def api_scenes():
+    return ctx.router.scenes.list()
+
+
+@app.post("/api/scenes")
+async def api_create_scene(body: dict | None = Body(default=None)):
+    return _ok(await _dispatch("save_scene", {"data": body or {}}))
+
+
+@app.put("/api/scenes/{scene_id}")
+async def api_update_scene(scene_id: str, body: dict = Body(...)):
+    return _ok(await _dispatch("update_scene", {"id": scene_id, "data": body}))
+
+
+@app.delete("/api/scenes/{scene_id}")
+async def api_delete_scene(scene_id: str):
+    return _ok(await _dispatch("delete_scene", {"id": scene_id}))
+
+
+@app.post("/api/scenes/{scene_id}/{action}")
+async def api_scene_action(scene_id: str, action: str, body: dict | None = Body(default=None)):
+    b = body or {}
+    if action == "volume":
+        return _ok(await _dispatch("scene_volume", {"id": scene_id, "volume": b["volume"], "phase": b.get("phase")}))
+    if action in ("apply", "attach", "detach"):
+        return _ok(await _dispatch(f"{action}_scene", {"id": scene_id}))
+    raise ValueError(f"unknown scene action {action}")
 
 
 @app.get("/api/favorites")

@@ -1,0 +1,104 @@
+"""
+Persistent Verbünde and scenes (/data/scenes.json – survives add-on updates).
+
+* Verbund (verbund=True): a "fixed room" made of several Sonos rooms, e.g. the living room
+  = 2 Play:5 stereo pairs + 2 Amps. Shown as ONE card, one volume slider, a preferred
+  coordinator (ideally the wired device), auto-assembled on playback start and – if
+  keep_together – healed when a member drops out.
+* Scene (verbund=False): a saved combination of rooms (+ volumes). One tap regroups
+  exactly these rooms.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import uuid
+from pathlib import Path
+
+log = logging.getLogger("sonospulse.scenes")
+
+
+class SceneStore:
+    def __init__(self, data_dir: str) -> None:
+        self.path = Path(data_dir) / "scenes.json"
+        self.items: list[dict] = []
+        self._load()
+
+    def _load(self) -> None:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            self.items = [self._normalise(x) for x in data if isinstance(x, dict) and x.get("id")]
+        except FileNotFoundError:
+            self.items = []
+        except (OSError, ValueError) as exc:
+            log.error("cannot read %s: %s", self.path, exc)
+            self.items = []
+
+    def _save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.items, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    @staticmethod
+    def _normalise(x: dict) -> dict:
+        members = [str(u) for u in x.get("members") or []]
+        coord = str(x.get("coordinator") or (members[0] if members else ""))
+        if coord and coord not in members:
+            members.insert(0, coord)
+        return {
+            "id": str(x["id"]),
+            "name": str(x.get("name") or "Szene")[:40],
+            "verbund": bool(x.get("verbund")),
+            "keep_together": bool(x.get("keep_together", x.get("verbund"))),
+            "coordinator": coord,
+            "members": members,
+            "volumes": {str(k): int(v) for k, v in (x.get("volumes") or {}).items()},
+        }
+
+    def list(self) -> list[dict]:
+        return list(self.items)
+
+    def verbuende(self) -> list[dict]:
+        return [x for x in self.items if x["verbund"]]
+
+    def get(self, scene_id: str) -> dict:
+        for x in self.items:
+            if x["id"] == scene_id:
+                return x
+        raise KeyError(f"unknown scene {scene_id}")
+
+    def verbund_of(self, uid: str) -> dict | None:
+        for x in self.verbuende():
+            if uid in x["members"]:
+                return x
+        return None
+
+    def create(self, data: dict) -> dict:
+        if not data.get("members"):
+            raise ValueError("eine Szene braucht mindestens einen Raum")
+        item = self._normalise({**data, "id": uuid.uuid4().hex[:8]})
+        if item["verbund"]:
+            self._check_overlap(item)
+        self.items.append(item)
+        self._save()
+        return item
+
+    def update(self, scene_id: str, data: dict) -> dict:
+        old = self.get(scene_id)
+        item = self._normalise({**old, **data, "id": scene_id})
+        if item["verbund"]:
+            self._check_overlap(item)
+        self.items[self.items.index(old)] = item
+        self._save()
+        return item
+
+    def delete(self, scene_id: str) -> None:
+        self.items.remove(self.get(scene_id))
+        self._save()
+
+    def _check_overlap(self, item: dict) -> None:
+        for other in self.verbuende():
+            if other["id"] != item["id"] and set(other["members"]) & set(item["members"]):
+                raise ValueError(f"ein Raum gehört schon zum Verbund „{other['name']}“")

@@ -15,10 +15,12 @@ import asyncio
 import contextlib
 import logging
 import time
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, Callable
+from urllib.parse import urlparse
 
 import soco
 import soco.config
@@ -36,6 +38,35 @@ FAVORITES_INTERVAL = 60.0
 VOLUME_MIN_INTERVAL = 0.12
 VOLUME_HOLD_S = 2.0  # ignore polled volume this long after we wrote one
 GROUP_DRAG_TIMEOUT = 1.5
+
+BONDS_INTERVAL = 60.0
+
+# per-speaker sound settings exposed in the UI: key -> (type, min, max)
+SETTINGS = {
+    "bass": (int, -10, 10),
+    "treble": (int, -10, 10),
+    "loudness": (bool, None, None),
+    "sub_enabled": (bool, None, None),
+    "sub_gain": (int, -15, 15),
+    "night_mode": (bool, None, None),
+    "dialog_mode": (bool, None, None),
+}
+
+
+def _bond_role(channels: str) -> str | None:
+    ch = channels.split(",")
+    if "SW" in ch:
+        return "sub"
+    if "LR" in ch:
+        return "surround_left"
+    if "RR" in ch:
+        return "surround_right"
+    if "RF" in ch:
+        return "pair_right"
+    if "LF" in ch:
+        return "pair_left"
+    return None
+
 
 QUEUE_PREFIXES = (
     "x-rincon-cpcontainer:",
@@ -74,12 +105,19 @@ class SpeakerState:
     group: str = ""  # coordinator uid
     is_coordinator: bool = False
     reachable: bool = True
+    is_soundbar: bool = False
+    bonded: list = field(default_factory=list)  # [{"uid", "role", "model"}] sub / surrounds / pair partner
+
+    @property
+    def has_sub(self) -> bool:
+        return any(b["role"] == "sub" for b in self.bonded)
 
     def as_dict(self) -> dict:
         return {
             "uid": self.uid, "name": self.name, "ip": self.ip, "model": self.model,
             "volume": self.volume, "muted": self.muted, "group": self.group,
             "is_coordinator": self.is_coordinator, "reachable": self.reachable,
+            "is_soundbar": self.is_soundbar, "has_sub": self.has_sub, "bonded": self.bonded,
         }
 
 
@@ -148,6 +186,9 @@ class SonosManager:
         self._fav_objects: dict[str, Any] = {}
         self._last_discovery = 0.0
         self._last_favorites = 0.0
+        self._last_bonds = 0.0
+        self._bonds_dirty = True
+        self._models: dict[str, str] = {}
         self._drags: dict[str, _GroupDrag] = {}
         self.volume = VolumeCoalescer(self._send_volume)
         self.last_error: str | None = None
@@ -205,6 +246,8 @@ class SonosManager:
                     await self.discover()
                 if self.zones:
                     await self.poll()
+                    if self._bonds_dirty or now - self._last_bonds > BONDS_INTERVAL:
+                        await self.refresh_bonds()
                     if now - self._last_favorites > FAVORITES_INTERVAL:
                         await self.refresh_favorites()
             except asyncio.CancelledError:
@@ -260,7 +303,14 @@ class SonosManager:
                     model = info.get("model_name", "")
                 except Exception:  # noqa: BLE001
                     name, model = z.ip_address, ""
-                self.speakers[uid] = SpeakerState(uid=uid, name=name, ip=z.ip_address, model=model)
+                try:
+                    soundbar = bool(await self.call(lambda z=z: z.is_soundbar))
+                except Exception:  # noqa: BLE001
+                    soundbar = False
+                self._models[uid] = model
+                self.speakers[uid] = SpeakerState(uid=uid, name=name, ip=z.ip_address, model=model,
+                                                  is_soundbar=soundbar)
+                self._bonds_dirty = True
         for uid in list(self.speakers):
             if uid not in zones:
                 del self.speakers[uid]
@@ -368,6 +418,104 @@ class SonosManager:
             objs[fid] = fav
         self.favorites, self._fav_objects = out, objs
         self.on_change()
+
+    # ------------------------------------------------------------------ bonded devices
+    async def refresh_bonds(self) -> None:
+        """Parse the raw ZoneGroupState: which invisible devices (sub, surrounds,
+        stereo-pair partner) belong to which visible room."""
+        self._last_bonds = time.monotonic()
+        self._bonds_dirty = False
+        z = next(iter(self.zones.values()))
+        try:
+            raw = await self.call(lambda: z.zoneGroupTopology.GetZoneGroupState([])["ZoneGroupState"])
+            root = ET.fromstring(raw)
+        except Exception as exc:  # noqa: BLE001
+            log.debug("ZoneGroupState failed: %s", exc)
+            return
+        ips: dict[str, str] = {}
+        for el in list(root.iter("ZoneGroupMember")) + list(root.iter("Satellite")):
+            host = urlparse(el.get("Location", "")).hostname
+            if el.get("UUID") and host:
+                ips[el.get("UUID")] = host
+
+        async def model_of(uid: str) -> str:
+            if uid not in self._models and uid in ips:
+                try:
+                    info = await self.call(lambda: soco.SoCo(ips[uid]).get_speaker_info())
+                    self._models[uid] = info.get("model_name", "")
+                except Exception:  # noqa: BLE001
+                    self._models[uid] = ""
+            return self._models.get(uid, "")
+
+        for member in root.iter("ZoneGroupMember"):
+            uid = member.get("UUID")
+            sp = self.speakers.get(uid or "")
+            if not sp:
+                continue
+            bonded = []
+            for attr in ("HTSatChanMapSet", "ChannelMapSet"):
+                for part in (member.get(attr) or "").split(";"):
+                    if ":" not in part:
+                        continue
+                    other, channels = part.split(":", 1)
+                    role = _bond_role(channels)
+                    if other == uid or not role or any(b["uid"] == other for b in bonded):
+                        continue
+                    bonded.append({"uid": other, "role": role, "model": await model_of(other)})
+            sp.bonded = bonded
+        self.on_change()
+
+    # ------------------------------------------------------------------ settings & names
+    async def get_settings(self, uid: str) -> dict:
+        z = self.zone(uid)
+        sp = self.speakers[uid]
+        keys = ["bass", "treble", "loudness"]
+        if sp.has_sub:
+            keys += ["sub_enabled", "sub_gain"]
+        if sp.is_soundbar:
+            keys += ["night_mode", "dialog_mode"]
+
+        def _do() -> dict:
+            out = {}
+            for key in keys:
+                try:
+                    out[key] = getattr(z, key)
+                except Exception as exc:  # noqa: BLE001 – unsupported on this model/firmware
+                    log.debug("%s.%s unsupported: %s", sp.name, key, exc)
+            return out
+
+        return await self.call(_do)
+
+    async def set_setting(self, uid: str, key: str, value) -> Any:
+        if key not in SETTINGS:
+            raise ValueError(f"unknown setting {key}")
+        typ, lo, hi = SETTINGS[key]
+        if typ is bool:
+            value = bool(value)
+        else:
+            value = max(lo, min(hi, int(value)))
+        await self.call(setattr, self.zone(uid), key, value)
+        return value
+
+    async def rename(self, uid: str, name: str) -> str:
+        name = (name or "").strip()
+        if not 1 <= len(name) <= 40:
+            raise ValueError("Name muss 1–40 Zeichen lang sein")
+        z = self.zone(uid)
+
+        def _do() -> None:
+            # keep the current icon/configuration, only change the name
+            cur = z.deviceProperties.GetZoneAttributes()
+            z.deviceProperties.SetZoneAttributes([
+                ("DesiredZoneName", name),
+                ("DesiredIcon", cur.get("CurrentIcon", "")),
+                ("DesiredConfiguration", cur.get("CurrentConfiguration", "")),
+            ])
+
+        await self.call(_do)
+        self.speakers[uid].name = name
+        self.on_change()
+        return name
 
     # ------------------------------------------------------------------ transport
     async def transport(self, coord_uid: str, action: str, position: float | None = None) -> None:
@@ -485,17 +633,27 @@ class SonosManager:
         g = self.groups.get(coord_uid)
         if not g:
             raise KeyError(f"unknown group {coord_uid}")
+        return self.scale_volume(f"group:{coord_uid}", g.members, master, phase)
+
+    def members_volume(self, members) -> int:
+        vols = [self.speakers[u].volume for u in members if u in self.speakers]
+        return max(vols) if vols else 0
+
+    def scale_volume(self, key: str, members, master: int, phase: str | None = None) -> dict[str, int]:
+        """Proportional volume for an arbitrary set of speakers (group or Verbund)."""
         master = max(0, min(100, int(master)))
         now = time.monotonic()
-        drag = self._drags.get(coord_uid)
-        members = [u for u in g.members if u in self.speakers]
+        drag = self._drags.get(key)
+        members = [u for u in members if u in self.speakers]
+        if not members:
+            raise KeyError("no reachable speakers")
         if (
             phase == "start" or drag is None or now - drag.last > GROUP_DRAG_TIMEOUT
             or set(drag.base) != set(members)
         ):
             base = {u: self.speakers[u].volume for u in members}
             drag = _GroupDrag(base=base, base_master=max(base.values(), default=0), last=now)
-            self._drags[coord_uid] = drag
+            self._drags[key] = drag
         drag.last = now
         if drag.base_master <= 0:
             targets = {u: master for u in members}
@@ -507,7 +665,7 @@ class SonosManager:
                 self.speakers[uid].volume = vol
                 self.volume.submit(uid, vol)
         if phase == "end":
-            self._drags.pop(coord_uid, None)
+            self._drags.pop(key, None)
         self.on_change()
         return targets
 
@@ -578,8 +736,39 @@ class SonosManager:
                 log.warning("ungroup all: %s", r)
         await self._after_topology_change()
 
+    async def set_group_members(self, coord_uid: str, members, exact: bool = True) -> list[str]:
+        """Make `coord_uid` the coordinator of a group containing `members`.
+
+        exact=True  -> rooms currently in that group but not in `members` are removed (scenes)
+        exact=False -> only missing rooms are added (Verbund: keep rooms the user added on top)
+        Returns the uids that were newly joined.
+        """
+        coord = self.zone(coord_uid)
+        wanted = {u for u in members if u in self.zones} | {coord_uid}
+        sp = self.speakers[coord_uid]
+        if sp.group and sp.group != coord_uid:
+            await self.call(coord.unjoin)  # leave a foreign group first, become standalone
+            current: list[str] = []
+        else:
+            g = self.groups.get(coord_uid)
+            current = list(g.members) if g else []
+        errors = []
+        if exact:
+            extras = [u for u in current if u not in wanted]
+            errors += await asyncio.gather(*(self.call(self.zone(u).unjoin) for u in extras),
+                                           return_exceptions=True)
+        to_join = [u for u in wanted if u != coord_uid and u not in current]
+        errors += await asyncio.gather(*(self.call(self.zone(u).join, coord) for u in to_join),
+                                       return_exceptions=True)
+        for err in errors:
+            if isinstance(err, Exception):
+                log.warning("regroup: %s", err)
+        await self._after_topology_change()
+        return to_join
+
     async def _after_topology_change(self) -> None:
         self._invalidate_topology()
+        self._bonds_dirty = True
         self._drags.clear()
         await asyncio.sleep(0.4)
         self.request_poll()
