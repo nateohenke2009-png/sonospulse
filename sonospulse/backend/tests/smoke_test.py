@@ -109,7 +109,7 @@ async def _sleep_timer():
     # 2) cancel during the fade restores immediately, no pause
     sonos, paused = FakeSonos(), []
     timers = SleepTimers(sonos, pause, notify=lambda: None, fade_step=0.05)
-    timers.start("A", minutes=1, fade_minutes=1)
+    timers.start("A", minutes=0.1, fade_minutes=0.1)  # 6 s fade -> visible drop after 0.3 s
     await asyncio.sleep(0.3)
     assert sonos.speakers["A"].volume < 40
     assert timers.cancel("A") is True
@@ -119,7 +119,7 @@ async def _sleep_timer():
     # 3) user moves a slider during the fade -> timer stops, keeps the user's volume
     sonos, paused = FakeSonos(), []
     timers = SleepTimers(sonos, pause, notify=lambda: None, fade_step=0.05)
-    timers.start("A", minutes=1, fade_minutes=1)
+    timers.start("A", minutes=0.1, fade_minutes=0.1)  # 6 s fade -> visible drop after 0.3 s
     await asyncio.sleep(0.3)
     sonos.speakers["A"].volume = 90
     await asyncio.sleep(0.3)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+- **Sleep-Timer** (Mond-Symbol): 10–90 Minuten, am Ende langsam leiser, dann Pause; die Lautstärke
+  wird danach wiederhergestellt. Countdown im Dashboard.
+- **Steuerung aus Home Assistant:** Das Add-on installiert die SonosPulse-Integration automatisch.
+  Medien-Geräte pro Raum und Verbund, Knöpfe pro Szene, Aktionen *Sleep-Timer*, *Favorit abspielen*,
+  *Szene anwenden*. Vorlage „Einschlafen mit Musik“ in der Dokumentation.
+- Befehle lassen sich gezielt an einen Raum schicken; Favoriten und Szenen auch per Name.
+
 ## 1.1.4
 - Raum-Einstellungen (⚙) und Verbund-Editor wurden auf dem Laptop abgeschnitten – Fenster öffnen sich
   jetzt immer vollständig in der Bildschirmmitte.

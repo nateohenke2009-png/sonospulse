@@ -60,6 +60,94 @@ falls vorhanden – Sub und Soundbar-Funktionen ein. Der neue Name gilt im ganze
 **Neue Lautsprecher**, Stereopaare und Subs richtest du einmalig in der Sonos-S1-App ein.
 SonosPulse findet sie danach automatisch.
 
+## Sleep-Timer
+
+Tippe neben den Wiedergabe-Knöpfen auf den **Mond** und wähle 10–90 Minuten. Die Musik läuft normal
+weiter, wird in den letzten Minuten (einstellbar, Standard 3) langsam leiser und pausiert dann.
+Danach wird die Lautstärke jeder Box wieder auf den alten Wert gesetzt. Ein Countdown zeigt die
+restliche Zeit; ein Tipp darauf bricht ab. Schiebst du während des Leiserwerdens selbst an der
+Lautstärke, stoppt der Timer und deine neue Lautstärke bleibt.
+
+## Steuerung aus Home Assistant
+
+Beim ersten Start installiert das Add-on die **SonosPulse-Integration** automatisch und zeigt eine
+Benachrichtigung. Einmalig:
+
+1. **Home Assistant neu starten** (Einstellungen → System → oben rechts ⏻ → Home Assistant neu starten).
+2. **Einstellungen → Geräte & Dienste → Integration hinzufügen** → nach **SonosPulse** suchen.
+3. Die vorgegebenen Werte (`127.0.0.1`, Port `8077`) bestätigen.
+
+Danach gibt es:
+
+| Was | Name in Home Assistant |
+|---|---|
+| Ein Medien-Gerät pro Raum | z. B. `media_player.sonospulse_bedroom_nate` |
+| Ein Medien-Gerät pro Verbund | z. B. `media_player.sonospulse_wohnzimmer` |
+| Ein Knopf pro Szene | z. B. `button.sonospulse_szene_party` |
+| Aktion **Sleep-Timer starten** | `sonospulse.sleep_timer` |
+| Aktion **Sleep-Timer abbrechen** | `sonospulse.cancel_sleep_timer` |
+| Aktion **Sonos-Favorit abspielen** | `sonospulse.play_favorite` |
+| Aktion **Szene anwenden** | `sonospulse.apply_scene` |
+
+Die Medien-Geräte können Play/Pause, Weiter, Lautstärke, Stumm und Gruppieren
+(`media_player.join`). Die **Quelle** ist die Liste deiner Sonos-Favoriten – „Quelle wählen“
+startet also einen Favoriten.
+
+### Vorlage: Einschlafen mit Musik
+
+Einstellungen → Automationen → **Neue Automation** → ⋮ → **In YAML bearbeiten**, einfügen,
+Raum und Favorit anpassen, speichern:
+
+```yaml
+alias: Einschlafen mit Musik
+description: Spielt „Hey You“ im Schlafzimmer, nach 10 Minuten langsam leiser, dann aus.
+triggers:
+  - trigger: time
+    at: "22:30:00"
+actions:
+  - action: sonospulse.play_favorite
+    target:
+      entity_id: media_player.sonospulse_bedroom_nate
+    data:
+      favorite: Hey You
+  - action: media_player.volume_set
+    target:
+      entity_id: media_player.sonospulse_bedroom_nate
+    data:
+      volume_level: 0.15
+  - action: sonospulse.sleep_timer
+    target:
+      entity_id: media_player.sonospulse_bedroom_nate
+    data:
+      minutes: 13        # 10 Minuten normal + 3 Minuten leiser werden
+      fade_minutes: 3
+mode: single
+```
+
+Statt der Uhrzeit kannst du als Auslöser z. B. einen Knopf auf dem Dashboard, einen Schalter am
+Bett oder „Handy wird geladen“ nehmen.
+
+### Spotify aus Home Assistant starten
+
+Mit der offiziellen **Spotify-Integration** von Home Assistant kann eine Automation eine Playlist
+direkt auf SonosPulse starten (Spotify Premium nötig, und SonosPulse muss einmal aus der
+Spotify-App ausgewählt worden sein):
+
+```yaml
+actions:
+  - action: media_player.select_source
+    target:
+      entity_id: media_player.spotify_DEIN_NAME
+    data:
+      source: Wohnzimmer Sonos
+  - action: media_player.play_media
+    target:
+      entity_id: media_player.spotify_DEIN_NAME
+    data:
+      media_content_type: playlist
+      media_content_id: spotify:playlist:DEINE_PLAYLIST_ID
+```
+
 ## Optionen
 
 | Option | Beschreibung |

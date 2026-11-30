@@ -20,6 +20,8 @@ alle Räume über ein schönes Dashboard auf Tablet, Handy oder in der Home-Assi
 - ✨ **Szenen** – „Party“ oder „Abendessen“ speichern und mit einem Tipp wiederherstellen.
 - 🎚️ **Klang** – Bass, Höhen, Loudness, Sub-Pegel und Raumnamen direkt einstellen.
 - ⭐ **Favoriten & Radio** – deine Sonos-Favoriten mit einem Tipp starten.
+- 🌙 **Sleep-Timer** – Musik wird am Ende sanft leiser und geht aus.
+- 🏡 **Home-Assistant-Automationen** – Räume, Szenen, Favoriten und Sleep-Timer als Geräte und Aktionen.
 - 📱 **Tablet & Handy** – als App installierbar, mit Kiosk-Modus fürs Wohnzimmer-Tablet.
 - ⚡ **Ohne Aussetzer** – ein durchgehender Stream, damit die S1-Lautsprecher bei Pause oder
   Songwechsel nicht neu verbinden müssen.
