@@ -2,7 +2,10 @@
 # SonosPulse – one image for the HAOS add-on and for docker compose.
 # Debian bookworm: python3 == 3.11, ffmpeg with libmp3lame, glibc for go-librespot.
 
-ARG BUILD_FROM=node:22-bookworm-slim
+# NOTE: Home Assistant passes BUILD_FROM=ghcr.io/home-assistant/base (Alpine) and ignores
+# build.yaml on current Supervisor versions. The runtime image is therefore pinned below
+# instead of using ${BUILD_FROM}.
+ARG BUILD_FROM
 ARG GO_LIBRESPOT_VERSION=v0.10.7
 
 # ---------------------------------------------------------------- go-librespot
@@ -26,7 +29,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------------------------------------------------------------- runtime
-FROM ${BUILD_FROM}
+FROM node:22-bookworm-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
