@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.3
+- **Spotify Connect startet jetzt:** go-librespot bekam einen falschen Startparameter (`-config_dir`
+  statt `--config_dir`) und beendete sich sofort. Behoben.
+- Neue automatische Gesamtprüfung: das komplette Add-on wird gebaut, gestartet und geprüft, ob
+  Spotify, YouTube, Audio-Stream und Oberfläche wirklich laufen.
+
 ## 1.1.2
 - Neues Icon und Logo, Info-Seite mit Screenshots, ausführliche Anleitung im Reiter „Dokumentation“.
 - Systemeinstellung „Bewegungen reduzieren“ wird beachtet (keine Einblend-Animationen).

@@ -164,7 +164,9 @@ async def main() -> None:
         cwd=str(BACKEND_DIR),
     )
     cfg_dir = write_librespot_config(s)
-    spotify = Service("spotify", ["go-librespot", "-config_dir", str(cfg_dir)])
+    # go-librespot uses spf13/pflag: long flags need TWO dashes. "-config_dir" would be parsed as
+    # "-c onfig_dir" (config override) and the daemon exits with "invalid config override format".
+    spotify = Service("spotify", ["go-librespot", "--config_dir", str(cfg_dir)])
     cookies = prepare_cookies(s)
     yt_env = {
         "YT_DEVICE_NAME": s.device_name,

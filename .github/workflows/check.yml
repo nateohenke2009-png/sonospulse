@@ -34,3 +34,44 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm run build
+
+  # Builds the real add-on image, starts it and checks that every service comes up
+  # (API, audio muxer, Spotify/go-librespot, YouTube bridge) – no Sonos needed.
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build add-on image
+        run: docker build -t sonospulse:ci sonospulse
+
+      - name: Start add-on
+        run: |
+          mkdir -p "$RUNNER_TEMP/data"
+          docker run -d --name sonospulse --network host -v "$RUNNER_TEMP/data:/data" \
+            -e SONOSPULSE_LOG_LEVEL=info sonospulse:ci
+
+      - name: All services online (API, muxer, Spotify, YouTube)
+        run: |
+          for i in $(seq 1 60); do
+            h=$(curl -s -m 3 http://127.0.0.1:8077/api/health || true)
+            if echo "$h" | grep -q '"spotify_online":true' && echo "$h" | grep -q '"youtube_online":true' \
+               && echo "$h" | grep -q '"encoder_running":true'; then
+              echo "OK after $((i * 2)) s: $h"; exit 0
+            fi
+            sleep 2
+          done
+          echo "last health: $h"; exit 1
+
+      - name: Audio stream delivers MP3
+        run: |
+          curl -s -m 5 -o "$RUNNER_TEMP/stream.mp3" http://127.0.0.1:8090/stream.mp3 || true
+          size=$(stat -c %s "$RUNNER_TEMP/stream.mp3"); echo "received $size bytes in 5 s"
+          test "$size" -gt 100000
+
+      - name: Dashboard is served
+        run: curl -sf -m 5 http://127.0.0.1:8077/ | grep -q '<div id="root">'
+
+      - name: Container log
+        if: always()
+        run: docker logs sonospulse 2>&1 | tail -120
