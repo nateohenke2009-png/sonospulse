@@ -1,5 +1,5 @@
 name: SonosPulse
-version: "1.1.4"
+version: "1.2.0"
 slug: sonospulse
 description: >-
   Die moderne Steuerung für Sonos S1 – Spotify Connect, YouTube Music Cast,
@@ -15,9 +15,14 @@ ingress: true
 ingress_port: 8077
 panel_icon: mdi:speaker-multiple
 panel_title: SonosPulse
+# installs the bundled Home Assistant integration into /homeassistant/custom_components
+# and shows a notification when Home Assistant needs a restart
+homeassistant_api: true
 map:
   - type: share
     read_only: true
+  - type: homeassistant_config
+    read_only: false
 options:
   device_name: "Wohnzimmer Sonos"
   default_coordinator: ""

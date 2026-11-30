@@ -1,0 +1,60 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "SonosPulse verbinden",
+        "description": "Verbindet Home Assistant mit dem SonosPulse-Add-on. Die Standardwerte passen, wenn das Add-on auf diesem Home Assistant läuft.",
+        "data": {
+          "host": "Adresse",
+          "port": "Port"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "SonosPulse ist nicht erreichbar. Läuft das Add-on?"
+    },
+    "abort": {
+      "already_configured": "SonosPulse ist bereits eingerichtet."
+    }
+  },
+  "services": {
+    "sleep_timer": {
+      "name": "Sleep-Timer starten",
+      "description": "Spielt weiter, wird am Ende langsam leiser und pausiert dann. Danach ist die Lautstärke wieder wie vorher.",
+      "fields": {
+        "minutes": {
+          "name": "Dauer bis Aus",
+          "description": "Gesamtdauer in Minuten, inklusive Ausblenden."
+        },
+        "fade_minutes": {
+          "name": "Ausblenden",
+          "description": "So viele Minuten vor dem Ende wird langsam leiser."
+        }
+      }
+    },
+    "cancel_sleep_timer": {
+      "name": "Sleep-Timer abbrechen",
+      "description": "Bricht einen laufenden Sleep-Timer ab und stellt die Lautstärke wieder her."
+    },
+    "play_favorite": {
+      "name": "Sonos-Favorit abspielen",
+      "description": "Startet einen gespeicherten Sonos-Favoriten (Radio, Playlist) in diesem Raum.",
+      "fields": {
+        "favorite": {
+          "name": "Favorit",
+          "description": "Name des Favoriten, z. B. „Hey You“."
+        }
+      }
+    },
+    "apply_scene": {
+      "name": "Szene anwenden",
+      "description": "Schaltet die Räume einer gespeicherten Szene oder eines Verbunds zusammen.",
+      "fields": {
+        "scene": {
+          "name": "Szene",
+          "description": "Name der Szene, z. B. „Party“."
+        }
+      }
+    }
+  }
+}

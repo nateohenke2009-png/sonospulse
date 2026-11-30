@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { artUrl } from '../lib/api.js';
 import { Disc, Next, Pause, Play, Prev } from './Icons.jsx';
 import ProgressBar from './ProgressBar.jsx';
+import SleepTimer, { SleepBadge } from './SleepTimer.jsx';
 
 const BADGE = {
   spotify: 'bg-[#1db954]/20 text-[#5ef08f] ring-[#1db954]/40',
@@ -25,7 +26,10 @@ export function SourceBadge({ np }) {
   );
 }
 
-export default function NowPlaying({ np, groupName, deviceName, clockOffset, command, onError, compact = false }) {
+export default function NowPlaying({
+  np, groupName, deviceName, clockOffset, command, onError, sleepTimer, compact = false,
+}) {
+  const [sleepOpenTick, setSleepOpenTick] = useState(0);
   const has = Boolean(np?.title);
   const cover = artUrl(np?.cover);
   const [brokenCover, setBrokenCover] = useState(null); // remembers a cover URL that failed to load
@@ -49,9 +53,10 @@ export default function NowPlaying({ np, groupName, deviceName, clockOffset, com
       </div>
 
       <div className="flex w-full max-w-xl flex-col items-center gap-2 text-center">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <SourceBadge np={np} />
           {groupName && <span className="chip bg-white/5 text-white/60 ring-1 ring-white/10">{groupName}</span>}
+          <SleepBadge timer={sleepTimer} clockOffset={clockOffset} onClick={() => setSleepOpenTick((t) => t + 1)} />
         </div>
         <h1 className={`line-clamp-2 font-bold tracking-tight ${compact ? 'text-2xl' : 'text-3xl xl:text-4xl'}`}>
           {has ? np.title : 'Nichts läuft gerade'}
@@ -66,7 +71,8 @@ export default function NowPlaying({ np, groupName, deviceName, clockOffset, com
         <ProgressBar np={np} clockOffset={clockOffset} onSeek={(position) => run('seek', { position })} />
       </div>
 
-      <div className="flex items-center gap-6 sm:gap-10">
+      <div className="flex items-center gap-4 sm:gap-8">
+        <span className="h-12 w-12" aria-hidden /> {/* keeps play centred opposite the moon */}
         <button type="button" aria-label="Zurück" className="btn-icon h-16 w-16 text-white/90"
           disabled={!np?.can_skip} onClick={() => run('previous')}>
           <Prev size={34} />
@@ -86,6 +92,8 @@ export default function NowPlaying({ np, groupName, deviceName, clockOffset, com
           disabled={!np?.can_skip} onClick={() => run('next')}>
           <Next size={34} />
         </button>
+        <SleepTimer key={sleepOpenTick} openInitially={sleepOpenTick > 0} timer={sleepTimer} clockOffset={clockOffset}
+          groupName={groupName} command={command} onError={onError} disabled={!groupName} />
       </div>
     </section>
   );

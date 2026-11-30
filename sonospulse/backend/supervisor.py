@@ -138,6 +138,60 @@ def prepare_cookies(s: Settings) -> str:
     return dst
 
 
+HA_CONFIG_DIR = Path(os.environ.get("SONOSPULSE_HA_CONFIG", "/homeassistant"))
+INTEGRATION_SRC = Path(os.environ.get("SONOSPULSE_INTEGRATION_SRC", "/app/ha-integration/sonospulse"))
+
+
+def _manifest_version(path: Path) -> str | None:
+    try:
+        return json.loads((path / "manifest.json").read_text(encoding="utf-8")).get("version")
+    except (OSError, ValueError):
+        return None
+
+
+def install_ha_integration() -> str | None:
+    """Copy the bundled integration into Home Assistant's custom_components (HAOS only).
+
+    Returns the installed version if something was installed/updated, else None.
+    """
+    if not HA_CONFIG_DIR.is_dir() or not INTEGRATION_SRC.is_dir():
+        return None  # docker compose / tests: no Home Assistant config mapped
+    dst = HA_CONFIG_DIR / "custom_components" / "sonospulse"
+    new = _manifest_version(INTEGRATION_SRC)
+    if dst.is_dir() and _manifest_version(dst) == new:
+        return None
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dst.with_name("sonospulse.tmp")
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.copytree(INTEGRATION_SRC, tmp, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.rmtree(dst, ignore_errors=True)
+        tmp.rename(dst)
+    except OSError as exc:
+        log.error("could not install the Home Assistant integration: %s", exc)
+        return None
+    log.info("Home Assistant integration %s installed to %s – restart Home Assistant once", new, dst)
+    return new
+
+
+def notify_ha(title: str, message: str) -> None:
+    """Persistent notification in Home Assistant (needs homeassistant_api: true)."""
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        return
+    import urllib.request
+    req = urllib.request.Request(
+        "http://supervisor/core/api/services/persistent_notification/create",
+        data=json.dumps({"title": title, "message": message, "notification_id": "sonospulse_integration"}).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        urllib.request.urlopen(req, timeout=5).close()
+    except OSError as exc:
+        log.debug("notification failed: %s", exc)
+
+
 async def wait_port(port: int, timeout: float = 10.0) -> bool:
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -155,6 +209,16 @@ async def main() -> None:
     Path(s.data_dir).mkdir(parents=True, exist_ok=True)
     for fifo in (FIFO_SPOTIFY, FIFO_YOUTUBE):
         ensure_fifo(fifo)
+
+    installed = install_ha_integration()
+    if installed:
+        await asyncio.to_thread(
+            notify_ha,
+            "SonosPulse: Home-Assistant-Integration bereit",
+            f"Version {installed} wurde installiert. Bitte **Home Assistant einmal neu starten** "
+            "(Einstellungen → System → Neu starten). Danach unter *Einstellungen → Geräte & Dienste → "
+            "Integration hinzufügen* nach **SonosPulse** suchen und mit den vorgegebenen Werten bestätigen.",
+        )
 
     py = sys.executable
     muxer = Service(

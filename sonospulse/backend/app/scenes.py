@@ -64,10 +64,15 @@ class SceneStore:
         return [x for x in self.items if x["verbund"]]
 
     def get(self, scene_id: str) -> dict:
+        """By id, or by name (case-insensitive) – handy for Home Assistant automations."""
         for x in self.items:
             if x["id"] == scene_id:
                 return x
-        raise KeyError(f"unknown scene {scene_id}")
+        low = (scene_id or "").strip().lower()
+        for x in self.items:
+            if x["name"].lower() == low:
+                return x
+        raise KeyError(f"Szene „{scene_id}“ nicht gefunden")
 
     def verbund_of(self, uid: str) -> dict | None:
         for x in self.verbuende():

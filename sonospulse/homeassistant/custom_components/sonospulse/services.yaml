@@ -1,0 +1,47 @@
+sleep_timer:
+  target:
+    entity:
+      integration: sonospulse
+      domain: media_player
+  fields:
+    minutes:
+      required: true
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 1440
+          unit_of_measurement: min
+    fade_minutes:
+      default: 3
+      selector:
+        number:
+          min: 0
+          max: 60
+          unit_of_measurement: min
+
+cancel_sleep_timer:
+  target:
+    entity:
+      integration: sonospulse
+      domain: media_player
+
+play_favorite:
+  target:
+    entity:
+      integration: sonospulse
+      domain: media_player
+  fields:
+    favorite:
+      required: true
+      example: "Hey You"
+      selector:
+        text:
+
+apply_scene:
+  fields:
+    scene:
+      required: true
+      example: "Party"
+      selector:
+        text:

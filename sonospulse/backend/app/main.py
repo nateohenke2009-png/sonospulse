@@ -134,7 +134,7 @@ async def health():
 async def _dispatch(action: str, args: dict[str, Any]) -> Any:
     r = ctx.router
     if action == "transport":
-        return await r.transport(args["action"], args.get("position"))
+        return await r.transport(args["action"], args.get("position"), args.get("uid"))
     if action == "speaker_volume":
         return await r.speaker_volume(args["uid"], int(args["volume"]))
     if action == "speaker_mute":
@@ -152,7 +152,12 @@ async def _dispatch(action: str, args: dict[str, Any]) -> Any:
     if action == "ungroup_all":
         return await r.ungroup_all()
     if action == "play_favorite":
-        return await r.play_favorite(args["id"])
+        return await r.play_favorite(args.get("id"), args.get("uid"), args.get("title"))
+    # sleep timer (1.2.0)
+    if action == "sleep_start":
+        return await r.sleep_start(float(args["minutes"]), float(args.get("fade_minutes", 3)), args.get("uid"))
+    if action == "sleep_cancel":
+        return await r.sleep_cancel(args.get("uid"))
     # rooms: names & sound (1.1.0)
     if action == "rename_speaker":
         return await r.rename_speaker(args["uid"], args["name"])
@@ -184,7 +189,19 @@ def _ok(result: Any = None) -> dict:
 
 @app.post("/api/transport/{action}")
 async def api_transport(action: str, body: dict | None = Body(default=None)):
-    return _ok(await _dispatch("transport", {"action": action, "position": (body or {}).get("position")}))
+    b = body or {}
+    return _ok(await _dispatch("transport", {"action": action, "position": b.get("position"), "uid": b.get("uid")}))
+
+
+@app.post("/api/sleep")
+async def api_sleep_start(body: dict = Body(...)):
+    """{"minutes": 13, "fade_minutes": 3, "uid": "RINCON_..." (optional, default = active group)}"""
+    return _ok(await _dispatch("sleep_start", body))
+
+
+@app.post("/api/sleep/cancel")
+async def api_sleep_cancel(body: dict | None = Body(default=None)):
+    return _ok(await _dispatch("sleep_cancel", body or {}))
 
 
 @app.post("/api/speakers/{uid}/volume")
@@ -281,7 +298,9 @@ async def api_favorites():
 
 @app.post("/api/favorites/play")
 async def api_play_favorite(body: dict = Body(...)):
-    return _ok(await _dispatch("play_favorite", {"id": body["id"]}))
+    """{"id": "FV:2/3"} or {"title": "Hey You"}; optional "uid" = room to play in."""
+    return _ok(await _dispatch("play_favorite", {"id": body.get("id"), "title": body.get("title"),
+                                                 "uid": body.get("uid")}))
 
 
 @app.get("/api/art")

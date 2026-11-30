@@ -1,0 +1,60 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect SonosPulse",
+        "description": "Connects Home Assistant to the SonosPulse add-on. The defaults are correct when the add-on runs on this Home Assistant.",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach SonosPulse. Is the add-on running?"
+    },
+    "abort": {
+      "already_configured": "SonosPulse is already configured."
+    }
+  },
+  "services": {
+    "sleep_timer": {
+      "name": "Start sleep timer",
+      "description": "Keeps playing, fades out at the end and pauses. The volume is restored afterwards.",
+      "fields": {
+        "minutes": {
+          "name": "Minutes until off",
+          "description": "Total duration in minutes, including the fade-out."
+        },
+        "fade_minutes": {
+          "name": "Fade-out",
+          "description": "Fade out during this many minutes before the end."
+        }
+      }
+    },
+    "cancel_sleep_timer": {
+      "name": "Cancel sleep timer",
+      "description": "Cancels a running sleep timer and restores the volume."
+    },
+    "play_favorite": {
+      "name": "Play Sonos favorite",
+      "description": "Starts a saved Sonos favorite (radio, playlist) in this room.",
+      "fields": {
+        "favorite": {
+          "name": "Favorite",
+          "description": "Name of the favorite, e.g. \"Hey You\"."
+        }
+      }
+    },
+    "apply_scene": {
+      "name": "Apply scene",
+      "description": "Groups the rooms of a saved scene or Verbund.",
+      "fields": {
+        "scene": {
+          "name": "Scene",
+          "description": "Name of the scene, e.g. \"Party\"."
+        }
+      }
+    }
+  }
+}

@@ -35,6 +35,23 @@ jobs:
           npm install --no-audit --no-fund
           npm run build
 
+  # The bundled Home Assistant integration, tested inside a real (test) Home Assistant
+  ha-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Home Assistant test harness
+        run: pip install pytest-homeassistant-custom-component
+
+      - name: Run integration tests
+        working-directory: sonospulse/homeassistant
+        run: python -m pytest -q -p no:cacheprovider
+
   # Builds the real add-on image, starts it and checks that every service comes up
   # (API, audio muxer, Spotify/go-librespot, YouTube bridge) – no Sonos needed.
   integration:

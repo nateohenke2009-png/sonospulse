@@ -82,6 +82,9 @@ export default function App() {
   const np = state?.now_playing ?? {};
   const cover = artUrl(np.cover);
   const activeGroup = state?.groups?.find((g) => g.id === state?.active_group);
+  const sleepTimer = (state?.sleep_timers ?? []).find(
+    (t) => t.group === activeGroup?.id || activeGroup?.members.includes(t.group),
+  );
 
   useEffect(() => {
     let alive = true;
@@ -129,7 +132,7 @@ export default function App() {
 
   const nowPlaying = (compact) => (
     <NowPlaying np={np} groupName={activeGroup?.name} deviceName={state?.bridges?.spotify?.device_name}
-      clockOffset={clockOffset} command={command} onError={onError} compact={compact} />
+      clockOffset={clockOffset} command={command} onError={onError} compact={compact} sleepTimer={sleepTimer} />
   );
 
   return (

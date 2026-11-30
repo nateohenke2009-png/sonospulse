@@ -1,0 +1,179 @@
+"""Runs the integration inside a real (test) Home Assistant against a fake SonosPulse add-on."""
+import asyncio
+
+import pytest
+from aiohttp import web
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+
+from custom_components.sonospulse.const import DOMAIN
+
+STATE = {
+    "speakers": [
+        {"uid": "K2", "name": "Kitchen", "ip": "10.0.0.2", "model": "Play:5", "volume": 40, "muted": False,
+         "group": "K2", "is_coordinator": True, "reachable": True, "bonded": []},
+        {"uid": "BAD", "name": "Bad", "ip": "10.0.0.3", "model": "Play:5", "volume": 30, "muted": False,
+         "group": "K2", "is_coordinator": False, "reachable": True, "bonded": []},
+        {"uid": "NATE", "name": "Bedroom Nate", "ip": "10.0.0.4", "model": "Play:5", "volume": 15, "muted": False,
+         "group": "NATE", "is_coordinator": True, "reachable": True, "bonded": []},
+    ],
+    "groups": [
+        {"id": "K2", "name": "Kitchen + 1", "members": ["K2", "BAD"], "volume": 40, "muted": False,
+         "transport": "PLAYING", "uri": "", "track": {"title": "Radio Song", "artist": "Band", "cover": ""}},
+        {"id": "NATE", "name": "Bedroom Nate", "members": ["NATE"], "volume": 15, "muted": False,
+         "transport": "STOPPED", "uri": "", "track": {}},
+    ],
+    "favorites": [{"id": "FV:2/1", "title": "Hey You", "cover": "", "kind": "radio"}],
+    "scenes": [
+        {"id": "v1", "name": "Wohnzimmer", "verbund": True, "keep_together": True, "coordinator": "NATE",
+         "members": ["NATE"], "volumes": {}, "volume": 15},
+        {"id": "s1", "name": "Party", "verbund": False, "keep_together": False, "coordinator": "K2",
+         "members": ["K2", "BAD", "NATE"], "volumes": {}, "volume": 40},
+    ],
+    "sleep_timers": [{"group": "K2", "minutes": 13, "fade_minutes": 3, "ends_at": 4102444800000,
+                      "fade_start": 4102444620000, "phase": "waiting"}],
+    "active_group": "K2", "active_speaker": "K2", "source": "sonos",
+    "now_playing": {"source": "sonos", "title": "Radio Song", "artist": "Band", "playing": True,
+                    "position": 10, "position_ts": 1_700_000_000_000, "duration": None},
+    "bridges": {}, "server": {"streaming_on": None}, "server_time": 1_700_000_000_000,
+}
+
+
+@pytest.fixture
+async def fake_addon(socket_enabled):
+    calls: list[tuple[str, object]] = []
+    sockets: list[web.WebSocketResponse] = []
+
+    async def state(_req):
+        return web.json_response(STATE)
+
+    async def health(_req):
+        return web.json_response({"ok": True})
+
+    async def ws(req):
+        resp = web.WebSocketResponse()
+        await resp.prepare(req)
+        sockets.append(resp)
+        await resp.send_json({"type": "state", "data": STATE})
+        async for _msg in resp:
+            pass
+        return resp
+
+    async def post(req):
+        body = await req.json() if req.can_read_body else None
+        calls.append((req.path, body))
+        return web.json_response({"ok": True, "result": None})
+
+    app = web.Application()
+    app.router.add_get("/api/state", state)
+    app.router.add_get("/api/health", health)
+    app.router.add_get("/ws", ws)
+    app.router.add_post("/api/{tail:.*}", post)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = runner.addresses[0][1]
+    yield port, calls
+    for s in sockets:
+        await s.close()
+    await runner.cleanup()
+
+
+async def _setup(hass: HomeAssistant, port: int) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, data={"host": "127.0.0.1", "port": port}, unique_id=f"127.0.0.1:{port}")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_entities_and_services(hass: HomeAssistant, fake_addon) -> None:
+    port, calls = fake_addon
+    entry = await _setup(hass, port)
+
+    bad = hass.states.get("media_player.sonospulse_bad")
+    assert bad is not None, sorted(hass.states.async_entity_ids())
+    assert bad.state == "playing"
+    assert bad.attributes["volume_level"] == 0.3
+    assert bad.attributes["media_title"] == "Radio Song"
+    assert bad.attributes["source_list"] == ["Hey You"]
+    assert "sleep_timer_ends_at" in bad.attributes
+    assert set(bad.attributes["group_members"]) == {"media_player.sonospulse_kitchen", "media_player.sonospulse_bad"}
+    assert hass.states.get("media_player.sonospulse_bedroom_nate").state == "idle"
+    assert hass.states.get("media_player.sonospulse_wohnzimmer") is not None  # Verbund
+    assert hass.states.get("button.sonospulse_szene_party") is not None
+    assert hass.states.get("button.sonospulse_wohnzimmer_zusammenschalten") is not None
+
+    async def call(domain, service, data):
+        calls.clear()
+        await hass.services.async_call(domain, service, data, blocking=True)
+        return calls
+
+    assert await call("media_player", "volume_set", {"entity_id": "media_player.sonospulse_bad", "volume_level": 0.5}) == [
+        ("/api/speakers/BAD/volume", {"volume": 50})]
+    assert await call("media_player", "media_pause", {"entity_id": "media_player.sonospulse_bad"}) == [
+        ("/api/transport/pause", {"uid": "BAD", "position": None})]
+    assert await call("media_player", "select_source", {"entity_id": "media_player.sonospulse_bedroom_nate",
+                                                        "source": "Hey You"}) == [
+        ("/api/favorites/play", {"title": "Hey You", "uid": "NATE"})]
+    assert await call(DOMAIN, "sleep_timer", {"entity_id": "media_player.sonospulse_bedroom_nate",
+                                              "minutes": 13, "fade_minutes": 3}) == [
+        ("/api/sleep", {"minutes": 13.0, "fade_minutes": 3.0, "uid": "NATE"})]
+    assert await call(DOMAIN, "cancel_sleep_timer", {"entity_id": "media_player.sonospulse_bedroom_nate"}) == [
+        ("/api/sleep/cancel", {"uid": "NATE"})]
+    assert await call(DOMAIN, "play_favorite", {"entity_id": "media_player.sonospulse_bad", "favorite": "Hey You"}) == [
+        ("/api/favorites/play", {"title": "Hey You", "uid": "BAD"})]
+    assert await call(DOMAIN, "apply_scene", {"scene": "Party"}) == [("/api/scenes/Party/apply", None)]
+    assert await call("button", "press", {"entity_id": "button.sonospulse_szene_party"}) == [
+        ("/api/scenes/s1/apply", None)]
+    assert await call("media_player", "join", {"entity_id": "media_player.sonospulse_kitchen",
+                                               "group_members": ["media_player.sonospulse_bedroom_nate"]}) == [
+        ("/api/groups/K2/members/NATE", {"member": True})]
+    assert await call("media_player", "volume_set", {"entity_id": "media_player.sonospulse_wohnzimmer",
+                                                     "volume_level": 0.2}) == [
+        ("/api/scenes/v1/volume", {"volume": 20})]
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_live_update(hass: HomeAssistant, fake_addon) -> None:
+    """A state pushed over the WebSocket updates the entities."""
+    port, _calls = fake_addon
+    entry = await _setup(hass, port)
+    client = entry.runtime_data
+    for _ in range(50):  # the background task connects to /ws
+        if client.available and client.state.get("speakers"):
+            break
+        await asyncio.sleep(0.05)
+    new = {**STATE, "speakers": [{**STATE["speakers"][1], "volume": 77}, *STATE["speakers"][:1], STATE["speakers"][2]]}
+    client.state = new
+    client._notify()
+    await hass.async_block_till_done()
+    assert hass.states.get("media_player.sonospulse_bad").attributes["volume_level"] == 0.77
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_config_flow(hass: HomeAssistant, fake_addon) -> None:
+    port, _calls = fake_addon
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "127.0.0.1", "port": port})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {"host": "127.0.0.1", "port": port}
+    await hass.async_block_till_done()
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_config_flow_cannot_connect(hass: HomeAssistant, socket_enabled) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "127.0.0.1", "port": 1})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}

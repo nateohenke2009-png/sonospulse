@@ -51,6 +51,7 @@ RUN cd /app/yt-bridge && npm install --omit=dev --no-audit --no-fund
 
 COPY yt-bridge/ /app/yt-bridge/
 COPY backend/ /app/backend/
+COPY homeassistant/custom_components/sonospulse/ /app/ha-integration/sonospulse/
 COPY --from=librespot /out/go-librespot /usr/local/bin/go-librespot
 COPY --from=frontend /build/dist /app/frontend
 

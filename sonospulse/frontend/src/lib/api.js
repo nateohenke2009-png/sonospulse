@@ -55,6 +55,8 @@ export async function restCommand(action, a = {}) {
 
 function restCall(action, a) {
   switch (action) {
+    case 'sleep_start': return apiPost('sleep', { minutes: a.minutes, fade_minutes: a.fade_minutes, uid: a.uid });
+    case 'sleep_cancel': return apiPost('sleep/cancel', { uid: a.uid });
     case 'rename_speaker': return apiPost(`speakers/${enc(a.uid)}/name`, { name: a.name });
     case 'speaker_settings': return apiGet(`speakers/${enc(a.uid)}/settings`);
     case 'set_speaker_setting': return apiPost(`speakers/${enc(a.uid)}/settings`, { key: a.key, value: a.value });
@@ -65,7 +67,7 @@ function restCall(action, a) {
     case 'attach_scene': return apiPost(`scenes/${enc(a.id)}/attach`);
     case 'detach_scene': return apiPost(`scenes/${enc(a.id)}/detach`);
     case 'scene_volume': return apiPost(`scenes/${enc(a.id)}/volume`, { volume: a.volume, phase: a.phase });
-    case 'transport': return apiPost(`transport/${a.action}`, { position: a.position });
+    case 'transport': return apiPost(`transport/${a.action}`, { position: a.position, uid: a.uid });
     case 'speaker_volume': return apiPost(`speakers/${enc(a.uid)}/volume`, { volume: a.volume });
     case 'speaker_mute': return apiPost(`speakers/${enc(a.uid)}/mute`, { mute: a.mute });
     case 'group_volume': return apiPost(`groups/${enc(a.coordinator)}/volume`, { volume: a.volume, phase: a.phase });
@@ -74,7 +76,7 @@ function restCall(action, a) {
     case 'activate_group': return apiPost('groups/active', { uid: a.uid });
     case 'group_all': return apiPost('groups/all');
     case 'ungroup_all': return apiPost('groups/none');
-    case 'play_favorite': return apiPost('favorites/play', { id: a.id });
+    case 'play_favorite': return apiPost('favorites/play', { id: a.id, title: a.title, uid: a.uid });
     default: return Promise.reject(new Error(`unknown command ${action}`));
   }
 }

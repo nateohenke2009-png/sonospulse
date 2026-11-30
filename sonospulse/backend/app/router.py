@@ -17,6 +17,7 @@ import time
 from .bridges import MuxerClient, SpotifyBridge, YouTubeBridge
 from .config import Settings, detect_lan_ip
 from .scenes import SceneStore
+from .sleep import SleepTimers
 from .sonos import SonosManager
 
 log = logging.getLogger("sonospulse.router")
@@ -49,6 +50,7 @@ class PlaybackRouter:
         self._task: asyncio.Task | None = None
         self._takeover_running = False
         self.scenes = SceneStore(settings.data_dir)
+        self.sleep = SleepTimers(sonos, self.pause_group, notify)
         self._manual_removed: dict[str, float] = {}
         self._heal_tried: dict[str, float] = {}
         self._last_heal = 0.0
@@ -340,10 +342,38 @@ class PlaybackRouter:
             raise KeyError("no active Sonos group")
         return coord
 
-    async def transport(self, action: str, position: float | None = None) -> None:
+    def group_of(self, uid: str | None) -> str:
+        """Coordinator of the group `uid` belongs to (uid=None -> active group)."""
+        if not uid:
+            return self._require_group()
+        sp = self.sonos.speakers.get(uid)
+        if not sp:
+            raise KeyError(f"unknown speaker {uid}")
+        if sp.group not in self.sonos.groups:
+            raise KeyError(f"{sp.name} is in no group")
+        return sp.group
+
+    async def pause_group(self, coord: str) -> None:
+        """Pause whatever plays on this group (used by the sleep timer)."""
+        if self.source in BRIDGES and self._streaming_on == coord:
+            await self._pause_bridge(self.source)
+            await self.muxer.set_state(self.source, False)
+            self._idle_since = time.monotonic()
+            self.notify()
+        else:
+            await self.sonos.transport(coord, "pause")
+
+    async def transport(self, action: str, position: float | None = None, uid: str | None = None) -> None:
         if action not in ("play", "pause", "toggle", "next", "previous", "seek", "stop"):
             raise ValueError(f"unknown action {action}")
         src = self.source
+        target = self.group_of(uid) if uid else None
+        # a specific room that is NOT playing our bridge stream -> plain Sonos transport
+        if target and not (src in BRIDGES and self._streaming_on == target):
+            if action == "toggle":
+                action = "pause" if self.sonos.groups[target].transport == "PLAYING" else "play"
+            await self.sonos.transport(target, action, position)
+            return
         if src in BRIDGES and self.bridges[src].state.online:
             bridge = self.bridges[src]
             if action == "toggle":
@@ -493,7 +523,27 @@ class PlaybackRouter:
         await self.sonos.ungroup_all()
         self.active_speaker = keep
 
-    async def play_favorite(self, fav_id: str) -> None:
+    def find_favorite(self, ref: str) -> str:
+        """Favorite id from an id or a (case-insensitive, partial) title."""
+        favs = self.sonos.favorites
+        for f in favs:
+            if f["id"] == ref:
+                return f["id"]
+        low = (ref or "").strip().lower()
+        for f in favs:
+            if f["title"].lower() == low:
+                return f["id"]
+        for f in favs:
+            if low and low in f["title"].lower():
+                return f["id"]
+        raise KeyError(f"Favorit „{ref}“ nicht gefunden")
+
+    async def play_favorite(self, fav_id: str | None = None, uid: str | None = None, title: str | None = None) -> None:
+        fav_id = self.find_favorite(fav_id or title or "")
+        if uid:
+            if uid not in self.sonos.speakers:
+                raise KeyError(f"unknown speaker {uid}")
+            self.active_speaker = uid  # play where the caller asked, and show it in the UI
         coord = self._require_group()
         async with self._lock:
             for name in BRIDGES:
@@ -504,6 +554,14 @@ class PlaybackRouter:
             self._stream_started = time.monotonic()
             await self.sonos.play_favorite(coord, fav_id)
         self.notify()
+
+    # ------------------------------------------------------------------ sleep timer
+    async def sleep_start(self, minutes: float, fade_minutes: float = 3, uid: str | None = None) -> dict:
+        return self.sleep.start(self.group_of(uid), minutes, fade_minutes)
+
+    async def sleep_cancel(self, uid: str | None = None) -> bool:
+        t = self.sleep.find(uid or self._require_group())
+        return self.sleep.cancel(t.coordinator) if t else False
 
     # ------------------------------------------------------------------ state
     def now_playing(self) -> dict:
@@ -544,6 +602,7 @@ class PlaybackRouter:
             scenes=[
                 {**sc, "volume": self.sonos.members_volume(sc["members"])} for sc in self.scenes.list()
             ],
+            sleep_timers=self.sleep.snapshot(),
             source=self.source,
             now_playing=self.now_playing(),
             bridges={
