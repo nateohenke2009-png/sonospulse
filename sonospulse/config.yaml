@@ -1,9 +1,9 @@
 name: SonosPulse
-version: "1.1.1"
+version: "1.1.2"
 slug: sonospulse
 description: >-
-  Ersetzt die Sonos S1 App: Spotify Connect, YouTube / YouTube Music Cast,
-  native S1-Gruppierung und ein Wohnzimmer-Dashboard.
+  Die moderne Steuerung für Sonos S1 – Spotify Connect, YouTube Music Cast,
+  echte Raumgruppen und ein elegantes Dashboard für Tablet und Handy.
 url: https://github.com/nateohenke2009-png/sonospulse
 arch:
   - amd64

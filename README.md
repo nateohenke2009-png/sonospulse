@@ -1,4 +1,23 @@
-# SonosPulse
+<p align="center">
+  <img src="docs/logo.png" alt="SonosPulse" width="360">
+</p>
+
+<p align="center"><b>Die moderne Steuerung für Sonos S1 – Spotify Connect, YouTube Music Cast, echte Raumgruppen.</b></p>
+
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnateohenke2009-png%2Fsonospulse">
+    <img src="https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg" alt="Zu Home Assistant hinzufügen">
+  </a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshot-desktop.png" alt="SonosPulse Dashboard" width="820">
+</p>
+<p align="center">
+  <img src="docs/screenshot-mobile.png" alt="SonosPulse auf dem Handy" width="260">
+</p>
+
+---
 
 Self-hosted Ersatz für die Sonos S1 App – als **Home Assistant OS Add-on (amd64)** und zum Testen per
 **docker compose** auf einem Linux-PC.

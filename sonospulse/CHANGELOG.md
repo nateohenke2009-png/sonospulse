@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+- Neues Icon und Logo, Info-Seite mit Screenshots, ausführliche Anleitung im Reiter „Dokumentation“.
+- Systemeinstellung „Bewegungen reduzieren“ wird beachtet (keine Einblend-Animationen).
+
 ## 1.1.1
 - Leuchtende Ränder aktiver Raum-Karten werden nicht mehr abgeschnitten; weiches Ausblenden beim Scrollen.
 - Hinweistext unter „Nichts läuft gerade“ wird vollständig angezeigt.
