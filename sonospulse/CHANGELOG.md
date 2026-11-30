@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.4
+- Raum-Einstellungen (⚙) und Verbund-Editor wurden auf dem Laptop abgeschnitten – Fenster öffnen sich
+  jetzt immer vollständig in der Bildschirmmitte.
+
 ## 1.1.3
 - **Spotify Connect startet jetzt:** go-librespot bekam einen falschen Startparameter (`-config_dir`
   statt `--config_dir`) und beendete sich sofort. Behoben.

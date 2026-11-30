@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Close } from './Icons.jsx';
 
 export function Toggle({ label, hint, checked, onChange, disabled = false }) {
@@ -62,9 +63,11 @@ export function StepSlider({ label, value, min, max, onChange, format = (v) => (
   );
 }
 
+// Rendered into <body> via a portal: dialogs opened from inside the scrollable rooms panel
+// would otherwise be clipped by that panel's fade mask (mask-image clips all descendants).
 export function Sheet({ open, onClose, title, children }) {
   if (!open) return null;
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
       <div className="glass-strong animate-in pb-safe scroll-thin relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl p-6 sm:rounded-3xl">
@@ -74,7 +77,8 @@ export function Sheet({ open, onClose, title, children }) {
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
