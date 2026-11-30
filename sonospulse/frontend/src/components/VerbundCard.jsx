@@ -31,11 +31,11 @@ export default function VerbundCard({ verbund, speakers, groups, active, command
       isOwn || inActive ? 'bg-white/[0.11] ring-1 ring-accent/50 shadow-lg shadow-black/20' : 'glass'}`}>
       <div className="flex items-start justify-between gap-3">
         <button type="button" onClick={() => onEdit(verbund)} className="min-w-0 text-left">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-lg font-semibold">{verbund.name}</span>
-            <span className="chip bg-white/10 px-2 py-0.5 text-[10px] uppercase text-white/60">Verbund</span>
+          <div className="truncate text-lg font-semibold">{verbund.name}</div>
+          <div className={`flex items-center gap-1.5 text-sm ${isOwn || inActive ? 'text-accent' : 'text-white/50'}`}>
+            <span className="chip shrink-0 bg-white/10 px-1.5 py-0 text-[10px] uppercase text-white/60">Verbund</span>
+            <span className="truncate">{status}</span>
           </div>
-          <div className={`truncate text-sm ${isOwn || inActive ? 'text-accent' : 'text-white/50'}`}>{status}</div>
         </button>
         {isOwn ? (
           <span className="chip shrink-0 bg-accent px-4 py-2 text-sm text-black"><Check size={16} /> Aktiv</span>

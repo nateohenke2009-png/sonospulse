@@ -53,7 +53,7 @@ export default function NowPlaying({ np, groupName, deviceName, clockOffset, com
         <h1 className={`line-clamp-2 font-bold tracking-tight ${compact ? 'text-2xl' : 'text-3xl xl:text-4xl'}`}>
           {has ? np.title : 'Nichts läuft gerade'}
         </h1>
-        <p className="line-clamp-1 text-lg text-white/70">
+        <p className={`text-lg text-white/70 ${has ? 'line-clamp-1' : 'line-clamp-2 max-w-md text-base text-white/55'}`}>
           {has ? [np.artist, np.album].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ')
             : `Wähle „${deviceName || 'SonosPulse'}“ in Spotify oder YouTube Music – oder starte einen Favoriten.`}
         </p>

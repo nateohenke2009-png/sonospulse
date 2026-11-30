@@ -140,13 +140,14 @@ export default function App() {
       {desktop ? (
         <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.15fr)_minmax(420px,1fr)] gap-6 px-6 pb-6">
           <div className="flex min-h-0 items-center justify-center">{nowPlaying(false)}</div>
-          <div className="scroll-thin min-h-0 overflow-y-auto pr-1">
+          {/* -mx/px: room for card rings & shadows, which the scroll container would otherwise clip */}
+          <div className="scroll-thin scroll-fade -mx-3 min-h-0 overflow-y-auto px-3 py-4">
             <RoomsPanel state={state} command={command} onError={onError} />
           </div>
         </main>
       ) : (
         <>
-          <main className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <main className="scroll-thin scroll-fade min-h-0 flex-1 overflow-y-auto px-4 py-3">
             {tab === 'now' && <div className="flex min-h-full items-center py-4">{nowPlaying(true)}</div>}
             {tab === 'rooms' && <RoomsPanel state={state} command={command} onError={onError} />}
             {tab === 'favs' && (
