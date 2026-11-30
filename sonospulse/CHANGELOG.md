@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+- Die Home-Assistant-Integration zeigt jetzt das SonosPulse-Icon statt „icon not available“
+  (Home Assistant danach einmal neu starten).
+
 ## 1.2.0
 - **Sleep-Timer** (Mond-Symbol): 10–90 Minuten, am Ende langsam leiser, dann Pause; die Lautstärke
   wird danach wiederhergestellt. Countdown im Dashboard.
