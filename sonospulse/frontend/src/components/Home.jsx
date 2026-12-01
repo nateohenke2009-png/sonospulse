@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiGet, artUrl } from '../lib/api.js';
 import { useLongPress } from '../lib/gestures.js';
+import { useOwner } from '../lib/owner.js';
 import { Sheet } from './Controls.jsx';
 import { Chevron, Disc, Folder, Pause, Play, PlayNext, Plus, Speaker } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
@@ -83,7 +84,7 @@ function Row({ title, children, action }) {
         <h3 className="text-lg font-bold tracking-tight">{title}</h3>
         {action}
       </div>
-      <div className="scroll-thin -mx-1 flex gap-4 overflow-x-auto px-1 pb-2">{children}</div>
+      <div className="scroll-thin -mx-3 -mt-2 flex gap-4 overflow-x-auto px-3 pb-3 pt-2">{children}</div>
     </section>
   );
 }
@@ -179,8 +180,12 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
   const [profiles, setProfiles] = useState(null);
   const [yt, setYt] = useState(null);
   const [spotify, setSpotify] = useState(null);
-  const profileId = localStorage.getItem('sonospulse.ytprofile') || '';
-  const profile = profiles?.find((p) => p.id === profileId) ?? profiles?.[0];
+  const [owner] = useOwner();
+  const lastId = localStorage.getItem('sonospulse.ytprofile') || '';
+  // 2.5.2: the device's owner wins over the profile last looked at in the YouTube tab
+  const profile = (owner && profiles?.find((p) => p.id === owner))
+    || profiles?.find((p) => p.id === lastId) || profiles?.[0];
+  const greetName = owner === '' ? null : profile && (profile.greet || profile.name);
 
   useEffect(() => {
     apiGet('history').then(setHistory).catch(() => setHistory([]));
@@ -205,7 +210,7 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
   return (
     <div className="pb-4">
       <div className="mb-6 px-1">
-        <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{greeting()}{profile ? `, ${profile.greet || profile.name}` : ''}</h2>
+        <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{greeting()}{greetName ? `, ${greetName}` : ''}</h2>
         {scenes.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {[...(suggestion ? [suggestion] : []), ...scenes.filter((s) => s !== suggestion)].slice(0, 6).map((s) => (

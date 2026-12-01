@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { apiGet } from '../lib/api.js';
+import { useOwner } from '../lib/owner.js';
 import { Sheet, Toggle } from './Controls.jsx';
 import Diagnostics from './Diagnostics.jsx';
 import { useFrameHouse } from './Screensaver.jsx';
@@ -54,6 +57,11 @@ function ZoneList({ zones, command, onError }) {
 
 export default function InfoSheet({ open, onClose, state, connected, command, onError, tabletMode, setTabletMode }) {
   const [frameHouse, setFrameHouse] = useFrameHouse();
+  const [owner, setOwner] = useOwner();
+  const [profiles, setProfiles] = useState([]);
+  useEffect(() => {
+    if (open) apiGet('music/youtube/profiles').then(setProfiles).catch(() => setProfiles([]));
+  }, [open]);
   const b = state?.bridges ?? {};
   const yt = b.youtube ?? {};
   const sp = b.spotify ?? {};
@@ -69,6 +77,23 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
             checked={frameHouse} onChange={setFrameHouse} />
         )}
       </div>
+      {profiles.length > 0 && (
+        <div className="mb-5 rounded-2xl bg-white/5 p-4">
+          <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Dieses Gerät gehört</div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {[...profiles.map((p) => [p.id, p.greet ? `${p.name} (${p.greet})` : p.name]), ['', 'niemand']].map(([id, label]) => (
+              <button key={id || 'none'} type="button" onClick={() => setOwner(id)}
+                className={`chip px-4 py-2 text-sm transition ${owner === id ? 'bg-white text-black' : 'bg-white/10 ring-1 ring-white/10'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-white/45">
+            Begrüßt auf diesem Gerät immer diese Person und zeigt ihre Mixes – auch wenn ihr zwischendurch ein anderes Profil anschaut.
+            „niemand“ z. B. für das Wohnzimmer-Tablet.
+          </p>
+        </div>
+      )}
       <div className="mb-5 rounded-2xl bg-white/5 p-4">
         <div className="text-xs font-semibold uppercase tracking-widest text-white/45">YouTube „Mit TV-Code verknüpfen“</div>
         <div className="mt-1 font-mono text-3xl font-bold tracking-[0.15em] text-accent">

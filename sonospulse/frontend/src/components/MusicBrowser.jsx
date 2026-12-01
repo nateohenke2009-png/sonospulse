@@ -3,6 +3,7 @@ import { apiGet, apiPost, apiSend, artUrl } from '../lib/api.js';
 import { Sheet } from './Controls.jsx';
 import Home, { Eq, ItemMenu, isPlayingItem } from './Home.jsx';
 import { useLongPress } from '../lib/gestures.js';
+import { getOwner } from '../lib/owner.js';
 import { Chevron, Close, Disc, Play, PlayNext, Plus, Search, Shuffle, Star } from './Icons.jsx';
 
 const TABS = [
@@ -285,7 +286,7 @@ function GreetName({ profile, onSaved, onError }) {
 
 function YouTubeHome({ onAction, busy, onError }) {
   const [profiles, setProfiles] = useState(null);
-  const [active, setActive] = useState(() => localStorage.getItem('sonospulse.ytprofile') || '');
+  const [active, setActive] = useState(() => getOwner() || localStorage.getItem('sonospulse.ytprofile') || '');
   const [home, setHome] = useState(null);
   const [sheet, setSheet] = useState(null); // null | 'new' | profile
   const [tick, setTick] = useState(0); // reload the home page after a re-login

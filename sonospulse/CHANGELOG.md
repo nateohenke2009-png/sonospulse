@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.2
+- **„Dieses Gerät gehört“** (ⓘ-Menü): Nates Handy begrüßt immer Nate, das von Dad immer
+  „Oliver“ – mit den eigenen Mixes, auch wenn man zwischendurch ein anderes Profil anschaut.
+  „niemand“ für das Wohnzimmer-Tablet (neutrale Begrüßung).
+- Startseite: Karten in den Reihen (z. B. Räume) werden nicht mehr oben und am Rand abgeschnitten.
+
 ## 2.5.1
 - Cookie-Erhalt für YouTube Music: erneuert jetzt über **accounts.youtube.com** (der Cookie stammt
   von YouTube, nicht von google.com) und fällt auf Google zurück. Wird das Erneuern abgelehnt,
