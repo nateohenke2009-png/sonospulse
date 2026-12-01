@@ -393,17 +393,13 @@ def test_yt_headers():
     from app.music import normalize_yt_headers as _norm
 
     def normalize_yt_headers(text):
-        lines = _norm(text).split("
-")
+        lines = _norm(text).split("\n")
         assert lines[-1].startswith("authorization: SAPISIDHASH "), lines
-        return "
-".join(lines[:-1])
+        return "\n".join(lines[:-1])
 
     ck = "YSC=a; SAPISID=b/c; __Secure-3PAPISID=b/c; ST-1b="
     # bare cookie value (also when the textarea paste wrapped inside a cookie name)
-    assert normalize_yt_headers("YSC=a; SAPISID=b/c; __Secure-
-3PAPISID=b/c; ST-1b=") == f"cookie: {ck}
-x-goog-authuser: 0"
+    assert normalize_yt_headers("YSC=a; SAPISID=b/c; __Secure-\n3PAPISID=b/c; ST-1b=") == f"cookie: {ck}\nx-goog-authuser: 0"
     out = normalize_yt_headers(ck)
     assert out == f"cookie: {ck}\nx-goog-authuser: 0", out
     # Chrome's newer copy format: name and value on separate lines
