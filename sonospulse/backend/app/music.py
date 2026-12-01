@@ -280,6 +280,50 @@ def sp_track_item(t: dict | None, cover: str = "") -> dict | None:
             "duration": (t.get("duration_ms") or 0) / 1000 or None}
 
 
+_HEADER_NAME = re.compile(r"^:?[a-z0-9-]+:?$", re.I)
+_YT_KEEP = ("cookie", "x-goog-authuser", "user-agent", "accept-language", "x-goog-visitor-id")
+
+
+def normalize_yt_headers(text: str) -> str:
+    """Accept whatever the browser gives us and return "name: value" lines for ytmusicapi.
+
+    Supported: classic raw headers ("cookie: ..."), Chrome's newer copy format (name and value
+    on separate lines), and the bare cookie value alone ("YSC=...; SAPISID=...").
+    """
+    lines = [ln.strip() for ln in (text or "").replace("\r", "").split("\n") if ln.strip()]
+    if not lines:
+        raise ValueError("Bitte den Cookie einfügen")
+    headers: dict[str, str] = {}
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        m = re.match(r"^([A-Za-z0-9-]+):\s+(.+)$", ln)
+        if m:
+            headers[m.group(1).lower()] = m.group(2)
+            i += 1
+        elif _HEADER_NAME.match(ln) and i + 1 < len(lines):
+            # Chrome: name on one line, value on the next
+            if not ln.startswith(":"):
+                headers[ln.rstrip(":").lower()] = lines[i + 1]
+            i += 2
+        else:
+            i += 1
+    if "cookie" not in headers:
+        # just the cookie value pasted
+        joined = " ".join(lines)
+        if "=" in joined and ";" in joined:
+            headers = {"cookie": joined}
+    cookie = headers.get("cookie", "")
+    if not cookie:
+        raise ValueError("Kein Cookie gefunden – bitte in den Anfrage-Headern den Wert hinter „cookie“ kopieren")
+    if "SAPISID" not in cookie:
+        raise ValueError("Der Cookie ist unvollständig (SAPISID fehlt) – bist du bei music.youtube.com angemeldet? "
+                         "Bitte den kompletten Wert der Zeile „cookie“ kopieren")
+    keep = {k: headers[k] for k in _YT_KEEP if headers.get(k)}  # e.g. content-encoding would break requests
+    keep.setdefault("x-goog-authuser", "0")
+    return "\n".join(f"{k}: {v}" for k, v in keep.items())
+
+
 class YtProfiles:
     """Several YouTube Music accounts ("Nate", "Dad"): browser headers -> ytmusicapi auth file."""
 
@@ -305,20 +349,23 @@ class YtProfiles:
         name = (name or "").strip()[:30]
         if not name:
             raise ValueError("Bitte einen Namen angeben")
-        if not headers or "cookie" not in headers.lower():
-            raise ValueError("Die eingefügten Daten enthalten keinen Cookie – bitte die kompletten "
-                             "Anfrage-Header (Request Headers) kopieren")
+        headers = normalize_yt_headers(headers)
         pid = pid or re.sub(r"[^a-z0-9]", "", name.lower())[:12] or uuid.uuid4().hex[:8]
         self.dir.mkdir(parents=True, exist_ok=True)
         from ytmusicapi import YTMusic, setup
 
         tmp = self.dir / f"{pid}.tmp.json"
-        await asyncio.to_thread(setup, filepath=str(tmp), headers_raw=headers)
+        try:
+            await asyncio.to_thread(setup, filepath=str(tmp), headers_raw=headers)
+        except Exception as exc:  # noqa: BLE001 – ytmusicapi raises its own error types
+            log.warning("YouTube Music profile setup failed: %s", exc)
+            raise ValueError(f"Die Anmeldedaten konnten nicht gelesen werden: {exc}") from exc
         try:
             ytm = await asyncio.to_thread(lambda: YTMusic(str(tmp), language="de", location="DE"))
             await asyncio.to_thread(ytm.get_home, 1)  # proves the login works
         except Exception as exc:  # noqa: BLE001
             tmp.unlink(missing_ok=True)
+            log.warning("YouTube Music login check failed: %s", exc)
             raise ValueError(f"Anmeldung bei YouTube Music fehlgeschlagen: {exc}") from exc
         tmp.replace(self.auth_file(pid))
         self._clients.pop(pid, None)

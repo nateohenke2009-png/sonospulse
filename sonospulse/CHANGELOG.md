@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.1
+- YouTube-Music-Profil anlegen: Es reicht jetzt, **nur den Cookie-Wert** einzufügen. Auch das neue
+  Kopierformat von Chrome (Name und Wert in getrennten Zeilen) wird erkannt.
+- Fehler beim Anlegen erscheinen direkt im Fenster (vorher waren sie dahinter versteckt).
+
 ## 2.2.0 – Suche, Warteschlange, Songtexte
 - **Eine Suche für alles** (Knopf „Musik“): durchsucht Spotify, YouTube Music und deine
   Sonos-Favoriten gleichzeitig. Bei jedem Treffer: ▶ jetzt spielen, ⤵ als Nächstes, ＋ zur Warteschlange.

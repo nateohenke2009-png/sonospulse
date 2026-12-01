@@ -97,17 +97,19 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
   const [name, setName] = useState('');
   const [headers, setHeaders] = useState('');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
   useEffect(() => {
-    if (open) { setName(profile?.name ?? ''); setHeaders(''); }
+    if (open) { setName(profile?.name ?? ''); setHeaders(''); setError(null); }
   }, [open, profile]);
   const save = async () => {
     setBusy(true);
+    setError(null);
     try {
       await apiPost('music/youtube/profiles', { name, headers, id: profile?.id });
       onSaved();
       onClose();
     } catch (e) {
-      onError(e);
+      setError(e?.message || String(e)); // shown inside the dialog – a toast would hide behind it
     } finally {
       setBusy(false);
     }
@@ -116,19 +118,20 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
     <Sheet open={open} onClose={onClose} title={profile ? `„${profile.name}“ neu anmelden` : 'YouTube-Music-Profil hinzufügen'}>
       <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-sm text-white/65">
         <li>Am <b>PC</b> in Chrome oder Edge <b>music.youtube.com</b> öffnen und mit dem gewünschten Konto anmelden.</li>
-        <li><b>F12</b> drücken → Reiter <b>„Netzwerk“</b> (Network).</li>
-        <li>Auf der Seite irgendwo hinklicken (z. B. „Startseite“), im Filterfeld <b>browse</b> eingeben.</li>
-        <li>Einen Eintrag <b>browse?…</b> anklicken → <b>Header</b> → bei <b>„Anfrage-Header“</b> (Request Headers) auf <b>„Unformatiert“</b> (Raw) stellen.</li>
-        <li>Alles darin markieren, kopieren und unten einfügen.</li>
+        <li><b>F12</b> drücken → Reiter <b>„Netzwerk“</b> (Network) → ins Filterfeld <b>browse</b> tippen.</li>
+        <li>Auf der Seite links <b>„Startseite“</b> klicken → einen Eintrag <b>browse?…</b> anklicken → <b>Header</b>.</li>
+        <li>Unter <b>„Anfrage-Header“</b> bei <b>cookie</b> den <b>ganzen langen Wert</b> markieren und kopieren.</li>
+        <li>Unten einfügen – nur den Wert genügt. (Alle Anfrage-Header gehen auch.)</li>
       </ol>
       <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="yt-name">Name</label>
       <input id="yt-name" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="z. B. Nate"
         className="mb-3 w-full select-text rounded-xl bg-white/10 px-3 py-2.5 outline-none ring-1 ring-white/10 focus:ring-accent" />
-      <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="yt-h">Anfrage-Header</label>
+      <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="yt-h">Cookie</label>
       <textarea id="yt-h" value={headers} onChange={(e) => setHeaders(e.target.value)} rows={6}
-        placeholder={'accept: */*\ncookie: …\nuser-agent: …'}
+        placeholder="YSC=…; SAPISID=…; …"
         className="mb-2 w-full select-text rounded-xl bg-white/10 px-3 py-2.5 font-mono text-xs outline-none ring-1 ring-white/10 focus:ring-accent" />
-      <p className="mb-4 text-xs text-white/40">Die Daten bleiben auf deinem Home Assistant. Läuft die Anmeldung irgendwann ab, einfach neu einfügen.</p>
+      {error && <p className="mb-3 rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-200">{error}</p>}
+      <p className="mb-4 text-xs text-white/40">Den Cookie nirgends sonst einfügen oder verschicken – er ist wie ein Schlüssel zu deinem Konto. Die Daten bleiben auf deinem Home Assistant. Läuft die Anmeldung irgendwann ab, einfach neu einfügen.</p>
       <button type="button" disabled={busy || !name.trim() || !headers.trim()} onClick={save}
         className="w-full rounded-xl bg-accent py-3 font-semibold text-black transition active:scale-95 disabled:opacity-40">
         {busy ? 'Prüfe Anmeldung …' : 'Speichern'}

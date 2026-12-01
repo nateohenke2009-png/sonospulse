@@ -62,11 +62,11 @@ läuft mit. Im Tablet-Modus zeigt der Bilderrahmen die aktuelle und die nächste
 Damit jeder seine eigene YouTube-Music-Startseite bekommt (Schnellauswahl, Mixes, Lieblingssongs, Playlists):
 
 1. Am **PC** in Chrome oder Edge **music.youtube.com** öffnen und mit dem Konto anmelden.
-2. **F12** → Reiter **Netzwerk** → im Filterfeld `browse` eingeben → auf der Seite z. B. „Startseite“ klicken.
-3. Einen Eintrag `browse?…` anklicken → **Header** → **Anfrage-Header** auf **Unformatiert** (Raw) stellen.
-4. Alles kopieren → SonosPulse → **Musik** → **YouTube Music** → **+ Profil** → Name eingeben, einfügen, Speichern.
+2. **F12** → Reiter **Netzwerk** → im Filterfeld `browse` eingeben → auf der Seite links **Startseite** klicken.
+3. Einen Eintrag `browse?…` anklicken → **Header** → unter **Anfrage-Header** bei **cookie** den ganzen Wert kopieren.
+4. SonosPulse → **Musik** → **YouTube Music** → **+ Profil** → Name eingeben, Cookie einfügen, Speichern.
 
-Die Anmeldung bleibt auf deinem Home Assistant. Meldet ein Profil „Anmeldung abgelaufen“, einfach
+Den Cookie nirgends sonst einfügen oder verschicken – er ist wie ein Schlüssel zum Konto. Die Anmeldung bleibt auf deinem Home Assistant. Meldet ein Profil „Anmeldung abgelaufen“, einfach
 **neu anmelden** und die Header erneut einfügen. Ein Profil entfernen: unten „Profil … entfernen“.
 
 ## Räume, Gruppen, Verbund und Szenen

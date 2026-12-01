@@ -389,6 +389,28 @@ async def _queue():
         assert q.items == [] and PlayQueue(d, start, pause, lambda: None).items == []
 
 
+def test_yt_headers():
+    from app.music import normalize_yt_headers
+    ck = "YSC=a; SAPISID=b/c; __Secure-3PAPISID=b/c; ST-1b="
+    # bare cookie value
+    out = normalize_yt_headers(ck)
+    assert out == f"cookie: {ck}\nx-goog-authuser: 0", out
+    # Chrome's newer copy format: name and value on separate lines
+    chrome = f":authority\nmusic.youtube.com\naccept\n*/*\ncontent-encoding\ngzip\ncookie\n{ck}\ndnt\n1\nx-goog-authuser\n1\nuser-agent\nMozilla/5.0 (X)"
+    out = normalize_yt_headers(chrome)
+    assert out == f"cookie: {ck}\nx-goog-authuser: 1\nuser-agent: Mozilla/5.0 (X)", out
+    # classic raw headers
+    out = normalize_yt_headers(f"accept: */*\r\ncookie: {ck}\r\n")
+    assert out.startswith(f"cookie: {ck}\n"), out
+    for bad in ("", "hallo", "cookie: YSC=a; PREF=x"):
+        try:
+            normalize_yt_headers(bad)
+        except ValueError:
+            continue
+        raise AssertionError(bad)
+    print("yt headers ok")
+
+
 def test_lyrics():
     from app.lyrics import clean, parse_lrc
 
@@ -442,4 +464,5 @@ if __name__ == "__main__":
     asyncio.run(_zones())
     asyncio.run(_queue())
     test_lyrics()
+    test_yt_headers()
     print("smoke tests OK")
