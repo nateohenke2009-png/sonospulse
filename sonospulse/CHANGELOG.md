@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.2.2
+- YouTube-Music-Profil: Anmeldung mit dem Cookie klappt jetzt (Fehler „oauth JSON provided …“ behoben).
+
 ## 2.2.1
 - YouTube-Music-Profil anlegen: Es reicht jetzt, **nur den Cookie-Wert** einzufügen. Auch das neue
   Kopierformat von Chrome (Name und Wert in getrennten Zeilen) wird erkannt.

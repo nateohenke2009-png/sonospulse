@@ -15,6 +15,7 @@ YouTube Music
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import re
 import uuid
@@ -310,18 +311,26 @@ def normalize_yt_headers(text: str) -> str:
             i += 1
     if "cookie" not in headers:
         # just the cookie value pasted
-        joined = " ".join(lines)
+        joined = re.sub(r";\s*", "; ", "".join(lines))  # a wrapped paste must not split a cookie name
         if "=" in joined and ";" in joined:
             headers = {"cookie": joined}
     cookie = headers.get("cookie", "")
     if not cookie:
         raise ValueError("Kein Cookie gefunden – bitte in den Anfrage-Headern den Wert hinter „cookie“ kopieren")
-    if "SAPISID" not in cookie:
-        raise ValueError("Der Cookie ist unvollständig (SAPISID fehlt) – bist du bei music.youtube.com angemeldet? "
-                         "Bitte den kompletten Wert der Zeile „cookie“ kopieren")
+    m = re.search(r"(?:^|;\s*)__Secure-3PAPISID=([^;\s]+)", cookie)
+    if not m:
+        raise ValueError("Der Cookie ist unvollständig (__Secure-3PAPISID fehlt) – bist du bei music.youtube.com "
+                         "angemeldet? Bitte den kompletten Wert der Zeile „cookie“ kopieren")
     keep = {k: headers[k] for k in _YT_KEEP if headers.get(k)}  # e.g. content-encoding would break requests
     keep.setdefault("x-goog-authuser", "0")
+    # ytmusicapi recognises browser auth by a SAPISIDHASH authorization header (and renews it per request)
+    keep["authorization"] = sapisid_hash(m.group(1))
     return "\n".join(f"{k}: {v}" for k, v in keep.items())
+
+
+def sapisid_hash(sapisid: str, origin: str = "https://music.youtube.com") -> str:
+    ts = str(int(time.time()))
+    return f"SAPISIDHASH {ts}_{hashlib.sha1(f'{ts} {sapisid} {origin}'.encode()).hexdigest()}"
 
 
 class YtProfiles:

@@ -390,9 +390,20 @@ async def _queue():
 
 
 def test_yt_headers():
-    from app.music import normalize_yt_headers
+    from app.music import normalize_yt_headers as _norm
+
+    def normalize_yt_headers(text):
+        lines = _norm(text).split("
+")
+        assert lines[-1].startswith("authorization: SAPISIDHASH "), lines
+        return "
+".join(lines[:-1])
+
     ck = "YSC=a; SAPISID=b/c; __Secure-3PAPISID=b/c; ST-1b="
-    # bare cookie value
+    # bare cookie value (also when the textarea paste wrapped inside a cookie name)
+    assert normalize_yt_headers("YSC=a; SAPISID=b/c; __Secure-
+3PAPISID=b/c; ST-1b=") == f"cookie: {ck}
+x-goog-authuser: 0"
     out = normalize_yt_headers(ck)
     assert out == f"cookie: {ck}\nx-goog-authuser: 0", out
     # Chrome's newer copy format: name and value on separate lines
@@ -402,12 +413,20 @@ def test_yt_headers():
     # classic raw headers
     out = normalize_yt_headers(f"accept: */*\r\ncookie: {ck}\r\n")
     assert out.startswith(f"cookie: {ck}\n"), out
-    for bad in ("", "hallo", "cookie: YSC=a; PREF=x"):
+    for bad in ("", "hallo", "cookie: YSC=a; PREF=x", "cookie: YSC=a; SAPISID=x"):
         try:
-            normalize_yt_headers(bad)
+            _norm(bad)
         except ValueError:
             continue
         raise AssertionError(bad)
+    # ytmusicapi must recognise the saved file as a BROWSER login (2.2.1 bug: "oauth JSON provided")
+    from ytmusicapi import YTMusic, setup
+    from ytmusicapi.auth.types import AuthType
+    with tempfile.TemporaryDirectory() as tmp:
+        path = f"{tmp}/p.json"
+        setup(filepath=path, headers_raw=_norm(ck))
+        ytm = YTMusic(path)
+        assert ytm.auth_type == AuthType.BROWSER, ytm.auth_type
     print("yt headers ok")
 
 
