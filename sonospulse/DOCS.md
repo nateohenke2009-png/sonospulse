@@ -60,6 +60,34 @@ falls vorhanden – Sub und Soundbar-Funktionen ein. Der neue Name gilt im ganze
 **Neue Lautsprecher**, Stereopaare und Subs richtest du einmalig in der Sonos-S1-App ein.
 SonosPulse findet sie danach automatisch.
 
+## Mehrere Räume, verschiedene Musik (ab 2.0)
+
+Neben dem Hauptgerät (`device_name`) erscheint **jeder Raum, jeder Verbund und jede Szene** als
+eigenes Gerät in Spotify und im YouTube-Cast-Menü.
+
+Beispiel:
+1. Papa wählt in Spotify **„Party“** → Wohnzimmer, Küche und Bad spielen seine Musik.
+2. Du wählst mit deinem Handy und deinem Konto **„Bad“** → das Bad wird aus seiner Gruppe
+   genommen und spielt deine Musik. Bei Papa läuft es in Wohnzimmer und Küche weiter.
+3. Du trennst in der App oder pausierst länger als 10 Minuten → das Bad geht **automatisch zurück**
+   zu Papas Musik (wenn die noch läuft).
+
+**Wichtig:** Jede Person braucht ihr eigenes Spotify-Premium-Konto (z. B. Spotify Family). Mit
+demselben Konto erlaubt Spotify nur eine Wiedergabe gleichzeitig.
+
+Welche Geräte angeboten werden, stellst du im Dashboard unter **ⓘ → Geräte für Spotify & YouTube**
+ein. Dort kannst du eine laufende Zone auch beenden und die Räume zurückgeben. Räume eines Verbunds
+erscheinen nicht einzeln, sondern als der Verbund. Mit der Option `multiroom: false` gibt es nur das
+Hauptgerät wie in 1.x.
+
+## Als App auf dem Handy
+
+- **Android:** `http://<IP>:8077` in Chrome öffnen → ⋮ → **Zum Startbildschirm hinzufügen**.
+  Eine „echte“ Installation erlaubt Chrome nur über https; die Verknüpfung verhält sich aber gleich.
+- **iPhone:** in Safari öffnen → Teilen → **Zum Home-Bildschirm**.
+- Mit der **Home-Assistant-App** funktioniert SonosPulse auch unterwegs (Seitenleiste, oder als
+  Verknüpfung auf den Pfad `/app/<add-on-slug>`).
+
 ## Sleep-Timer
 
 Tippe neben den Wiedergabe-Knöpfen auf den **Mond** und wähle 10–90 Minuten. Die Musik läuft normal

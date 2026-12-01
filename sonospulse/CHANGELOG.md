@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.0 – Mehrraum
+- **Verschiedene Musik in verschiedenen Räumen gleichzeitig.** Jeder Raum, jeder Verbund und jede
+  Szene erscheint als eigenes Gerät in Spotify und im YouTube-Cast-Menü (z. B. „Bad“, „Party“).
+- Wählt jemand einen Raum, der gerade in einer anderen Gruppe spielt, wird er **ausgeliehen** –
+  die Musik in den übrigen Räumen läuft weiter. Ist die Wiedergabe vorbei (getrennt oder 10 Min.
+  Pause), geht der Raum **automatisch zurück** in seine alte Gruppe.
+- Jede Person nutzt ihr eigenes Spotify-/Google-Konto am eigenen Handy.
+- Neu im ⓘ-Menü: **Geräte für Spotify & YouTube** an-/ausschalten, laufende Zonen beenden.
+- Dashboard, Gruppen-Auswahl und Home Assistant zeigen pro Gruppe, was dort gerade läuft.
+- **App-Icon** auf dem Startbildschirm (Android/iPhone) als echtes PNG.
+- Neue Option `multiroom` (an), um nur das bisherige eine Gerät anzubieten.
+
 ## 1.2.1
 - Die Home-Assistant-Integration zeigt jetzt das SonosPulse-Icon statt „icon not available“
   (Home Assistant danach einmal neu starten).

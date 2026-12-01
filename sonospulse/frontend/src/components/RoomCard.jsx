@@ -24,7 +24,7 @@ export default function RoomCard({
   let status = 'Frei';
   if (inActive) status = speaker.is_coordinator ? 'Chef-Gerät der Gruppe' : 'In der aktiven Gruppe';
   else if (group && group.members.length > 1) status = `Gruppe „${group.name}“`;
-  if (playingElsewhere) status = `Spielt: ${group.track.title}`;
+  if (playingElsewhere) status = `Spielt: ${group.track.title}${group.zoneName ? ` · ${group.zoneName}` : ''}`;
   const chips = bondChips(speaker);
 
   const shell = compact

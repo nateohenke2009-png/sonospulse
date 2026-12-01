@@ -55,6 +55,8 @@ export async function restCommand(action, a = {}) {
 
 function restCall(action, a) {
   switch (action) {
+    case 'set_zone_enabled': return apiPost(`zones/${enc(a.id)}/enabled`, { enabled: a.enabled });
+    case 'end_zone': return apiPost(`zones/${enc(a.id)}/end`);
     case 'sleep_start': return apiPost('sleep', { minutes: a.minutes, fade_minutes: a.fade_minutes, uid: a.uid });
     case 'sleep_cancel': return apiPost('sleep/cancel', { uid: a.uid });
     case 'rename_speaker': return apiPost(`speakers/${enc(a.uid)}/name`, { name: a.name });

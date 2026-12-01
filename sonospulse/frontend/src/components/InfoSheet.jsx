@@ -1,4 +1,4 @@
-import { Close } from './Icons.jsx';
+import { Sheet, Toggle } from './Controls.jsx';
 
 function Row({ label, children }) {
   return (
@@ -13,44 +13,76 @@ function Dot({ ok }) {
   return <span className={`mr-2 inline-block h-2 w-2 rounded-full ${ok ? 'bg-emerald-400' : 'bg-red-400'}`} />;
 }
 
-export default function InfoSheet({ open, onClose, state, connected }) {
-  if (!open) return null;
+const KIND = { room: 'Raum', verbund: 'Verbund', scene: 'Szene', virtual: 'Test' };
+
+function ZoneList({ zones, command, onError }) {
+  if (!zones?.length) return null;
+  return (
+    <div className="mb-5">
+      <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Geräte für Spotify &amp; YouTube</div>
+      <p className="mb-2 mt-1 text-xs text-white/45">
+        Jedes eingeschaltete Gerät erscheint in Spotify und im YouTube-Cast-Menü. Wählt jemand z. B. „Bad“,
+        spielt nur das Bad seine Musik – die anderen Räume laufen weiter. Danach geht der Raum zurück.
+      </p>
+      <div className="flex flex-col divide-y divide-white/5 rounded-2xl bg-white/5 px-4">
+        {zones.map((z) => (
+          <div key={z.id} className="py-1">
+            <Toggle
+              label={z.name}
+              hint={
+                z.active
+                  ? `${z.source === 'spotify' ? 'Spotify' : 'YouTube'} spielt${z.now_playing?.title ? `: ${z.now_playing.title}` : ''}`
+                  : `${KIND[z.kind] ?? z.kind}${z.enabled && z.running ? (z.spotify_online ? ' · bereit' : ' · startet …') : ''}`
+              }
+              checked={z.enabled}
+              onChange={(v) => command('set_zone_enabled', { id: z.id, enabled: v }).catch(onError)}
+            />
+            {z.active && (
+              <button type="button" onClick={() => command('end_zone', { id: z.id }).catch(onError)}
+                className="mb-2 text-xs font-semibold text-accent">
+                Beenden &amp; Räume zurückgeben
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function InfoSheet({ open, onClose, state, connected, command, onError }) {
   const b = state?.bridges ?? {};
   const yt = b.youtube ?? {};
   const sp = b.spotify ?? {};
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="glass-strong animate-in pb-safe relative w-full max-w-lg rounded-t-3xl p-6 sm:rounded-3xl">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-xl font-bold">System</h2>
-          <button type="button" aria-label="Schließen" onClick={onClose} className="btn-icon h-10 w-10"><Close /></button>
+    <Sheet open={open} onClose={onClose} title="System">
+      <div className="mb-5 rounded-2xl bg-white/5 p-4">
+        <div className="text-xs font-semibold uppercase tracking-widest text-white/45">YouTube „Mit TV-Code verknüpfen“</div>
+        <div className="mt-1 font-mono text-3xl font-bold tracking-[0.15em] text-accent">
+          {yt.pairing_code || '— — —'}
         </div>
-
-        <div className="mb-5 rounded-2xl bg-white/5 p-4">
-          <div className="text-xs font-semibold uppercase tracking-widest text-white/45">YouTube „Mit TV-Code verknüpfen“</div>
-          <div className="mt-1 font-mono text-3xl font-bold tracking-[0.15em] text-accent">
-            {yt.pairing_code || '— — —'}
-          </div>
-          <p className="mt-1 text-xs text-white/45">
-            YouTube-App → Einstellungen → Fernseher ansehen → Mit TV-Code verknüpfen. Im selben WLAN erscheint
-            „{yt.device_name || 'SonosPulse'}“ auch direkt im Cast-Menü.
-          </p>
-        </div>
-
-        <Row label="Live-Verbindung"><Dot ok={connected} />{connected ? 'WebSocket' : 'getrennt – REST-Fallback'}</Row>
-        <Row label="Spotify Connect"><Dot ok={sp.online} />{sp.online ? (sp.playing ? 'spielt' : sp.active ? 'verbunden' : 'bereit') : 'offline'}</Row>
-        <Row label="YouTube Cast">
-          <Dot ok={yt.online} />
-          {yt.online ? (yt.senders?.length ? yt.senders.join(', ') : 'bereit') : 'offline'}
-        </Row>
-        <Row label="Lautsprecher">{state?.health?.speakers ?? 0}</Row>
-        <Row label="Stream"><span className="break-all font-mono text-xs">{state?.server?.stream_url}</span></Row>
-        <Row label="Stream läuft auf">
-          {state?.speakers?.find((s) => s.uid === state?.server?.streaming_on)?.name ?? '—'}
-        </Row>
-        {state?.health?.sonos_error && <Row label="Letzter Fehler"><span className="text-red-300">{state.health.sonos_error}</span></Row>}
+        <p className="mt-1 text-xs text-white/45">
+          YouTube-App → Einstellungen → Fernseher ansehen → Mit TV-Code verknüpfen. Im selben WLAN erscheint
+          „{yt.device_name || 'SonosPulse'}“ auch direkt im Cast-Menü.
+        </p>
       </div>
-    </div>
+
+      <ZoneList zones={state?.zones} command={command} onError={onError} />
+
+      <Row label="Live-Verbindung"><Dot ok={connected} />{connected ? 'WebSocket' : 'getrennt – REST-Fallback'}</Row>
+      <Row label={`Spotify „${sp.device_name ?? ''}“`}>
+        <Dot ok={sp.online} />{sp.online ? (sp.playing ? 'spielt' : sp.active ? 'verbunden' : 'bereit') : 'offline'}
+      </Row>
+      <Row label="YouTube Cast">
+        <Dot ok={yt.online} />
+        {yt.online ? (yt.senders?.length ? yt.senders.join(', ') : 'bereit') : 'offline'}
+      </Row>
+      <Row label="Lautsprecher">{state?.health?.speakers ?? 0}</Row>
+      <Row label="Stream"><span className="break-all font-mono text-xs">{state?.server?.stream_url}</span></Row>
+      <Row label="Stream läuft auf">
+        {state?.speakers?.find((s) => s.uid === state?.server?.streaming_on)?.name ?? '—'}
+      </Row>
+      {state?.health?.sonos_error && <Row label="Letzter Fehler"><span className="text-red-300">{state.health.sonos_error}</span></Row>}
+    </Sheet>
   );
 }

@@ -134,6 +134,10 @@ class _Base(MediaPlayerEntity):
         st = self._state
         coord = self._coordinator
         g = self._group(coord) or {}
+        # 2.0: this group plays a multiroom zone (own Spotify/YouTube device of a room/scene)
+        zone = next((z for z in st.get("zones", []) if z.get("active") and z.get("group") == coord), None)
+        if zone and zone.get("now_playing"):
+            return {**zone["now_playing"], "transport": None}
         np = st.get("now_playing") or {}
         streaming_on = (st.get("server") or {}).get("streaming_on")
         uses_np = (st.get("source") in BRIDGES and streaming_on == coord) or (

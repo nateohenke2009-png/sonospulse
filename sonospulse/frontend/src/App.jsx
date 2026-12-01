@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Backdrop from './components/Backdrop.jsx';
 import FavoritesDrawer, { FavoritesGrid } from './components/Favorites.jsx';
 import { Chevron, Disc, Expand, Info, Rooms, Star } from './components/Icons.jsx';
@@ -37,6 +37,26 @@ function useKioskWakeLock() {
   }, []);
 }
 
+// 2.0: a group playing a multiroom zone shows that zone's track everywhere (cards, picker)
+function withZones(state) {
+  if (!state?.zones?.some((z) => z.active && z.group)) return state;
+  const byGroup = Object.fromEntries(state.zones.filter((z) => z.active && z.group).map((z) => [z.group, z]));
+  return {
+    ...state,
+    groups: state.groups.map((g) => {
+      const z = byGroup[g.id];
+      if (!z) return g;
+      const np = z.now_playing ?? {};
+      return {
+        ...g,
+        zoneName: z.name,
+        transport: np.playing ? 'PLAYING' : 'PAUSED_PLAYBACK',
+        track: { ...g.track, title: np.title || g.track?.title, artist: np.artist, cover: np.cover },
+      };
+    }),
+  };
+}
+
 function GroupPicker({ state, command, onError }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -60,7 +80,14 @@ function GroupPicker({ state, command, onError }) {
             <button key={g.id} type="button"
               onClick={() => { setOpen(false); command('activate_group', { uid: g.id }).catch(onError); }}
               className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition hover:bg-white/10 ${g.id === active?.id ? 'bg-white/10' : ''}`}>
-              <span className="truncate font-medium">{g.name}</span>
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{g.name}</span>
+                {g.transport === 'PLAYING' && g.track?.title && (
+                  <span className="block truncate text-xs text-white/45">
+                    {g.track.title}{g.zoneName ? ` · ${g.zoneName}` : ''}
+                  </span>
+                )}
+              </span>
               {g.transport === 'PLAYING' && <span className="ml-2 h-2 w-2 shrink-0 rounded-full bg-accent" />}
             </button>
           ))}
@@ -71,7 +98,8 @@ function GroupPicker({ state, command, onError }) {
 }
 
 export default function App() {
-  const { state, connected, command, clockOffset } = useSonosPulse();
+  const { state: rawState, connected, command, clockOffset } = useSonosPulse();
+  const state = useMemo(() => withZones(rawState), [rawState]);
   const desktop = useIsDesktop();
   const [tab, setTab] = useState('now');
   const [favOpen, setFavOpen] = useState(false);
@@ -175,7 +203,8 @@ export default function App() {
 
       <FavoritesDrawer open={favOpen} onClose={() => setFavOpen(false)}
         favorites={state?.favorites} command={command} onError={onError} />
-      <InfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} state={state} connected={connected} />
+      <InfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} state={state} connected={connected}
+        command={command} onError={onError} />
 
       {toast && (
         <div className="animate-in fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-red-500/90 px-5 py-2.5 text-sm font-medium shadow-xl lg:bottom-8">
