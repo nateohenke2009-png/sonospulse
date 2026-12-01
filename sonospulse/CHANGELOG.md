@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.4.0 – Startseite und Mini-Player
+- **Neue Startseite** statt des Reiters „Favoriten“: Begrüßung nach Tageszeit mit passender Szene,
+  **Weiterhören** (was zuletzt über SonosPulse lief), **Räume** als Karten mit Cover, ⏯ und
+  Lautstärke, deine **YouTube-Music-Mixes**, **Spotify-Playlists** und die **Sonos-Favoriten**.
+- **Mini-Player** unten wie bei YouTube Music: immer sichtbar, Fortschritt, ⏮ ⏯ ⏭, Lautstärke.
+  Tippen oder nach oben wischen öffnet den **großen Player** (Tablet/PC mit „Als Nächstes“,
+  „Songtext“ und „Räume“ daneben).
+- **Wischgesten:** Mini-Player oder Cover nach links/rechts = nächster/voriger Song,
+  großen Player nach unten wischen = schließen.
+- **Lange drücken** (am PC: Rechtsklick) auf eine Kachel: Jetzt abspielen, Öffnen, Als Nächstes,
+  Zur Warteschlange und **In anderem Raum spielen**.
+- Alles färbt sich nach dem aktuellen Cover, tanzende Equalizer-Balken zeigen, was gerade läuft,
+  graue Platzhalter beim Laden.
+- Ordner-Favoriten (z. B. Künstler-Seiten) sind als „Ordner“ markiert, mit klarem Hinweis statt
+  „UPnP Error 804“.
+- Vorbereitet (noch ohne Oberfläche): Speicher für die geplante Haus-Ansicht mit Stockwerken.
+
 ## 2.3.2
 - Sonos-Favoriten, die nur auf einen Ordner beim Musikdienst zeigen (z. B. Apple-Music-Künstler,
   YouTube-Music-Alben), starten jetzt wie in der Sonos-App über die Container-Adresse.

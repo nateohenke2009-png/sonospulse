@@ -7,13 +7,13 @@ const REPEAT_LABEL = { off: 'Wiederholen aus', all: 'Alle wiederholen', one: 'So
 const SRC = { spotify: 'text-[#5ef08f]', youtube: 'text-[#ff6b84]' };
 
 /** SonosPulse's own queue (mixed Spotify + YouTube Music) – reorder, remove, jump, shuffle, repeat. */
-export default function QueueSheet({ open, onClose, queue, onError }) {
+export function QueueList({ queue, onError }) {
   const q = queue ?? { items: [], index: -1, repeat: 'off', shuffle: false, active: false };
   const send = (action, body) => apiPost(`queue/${action}`, body).catch(onError);
   const items = q.items ?? [];
 
   return (
-    <Sheet open={open} onClose={onClose} title="Warteschlange">
+    <>
       <div className="mb-4 flex flex-wrap gap-2">
         <button type="button" onClick={() => send('shuffle', { on: !q.shuffle })}
           className={`chip px-3 py-2 text-sm transition ${q.shuffle ? 'bg-accent text-black' : 'bg-white/10 ring-1 ring-white/10'}`}>
@@ -75,6 +75,14 @@ export default function QueueSheet({ open, onClose, queue, onError }) {
           );
         })}
       </ul>
+    </>
+  );
+}
+
+export default function QueueSheet({ open, onClose, queue, onError }) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Warteschlange">
+      <QueueList queue={queue} onError={onError} />
     </Sheet>
   );
 }

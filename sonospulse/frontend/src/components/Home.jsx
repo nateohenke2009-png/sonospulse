@@ -1,0 +1,250 @@
+import { useEffect, useState } from 'react';
+import { apiGet, artUrl } from '../lib/api.js';
+import { useLongPress } from '../lib/gestures.js';
+import { Sheet } from './Controls.jsx';
+import { Chevron, Disc, Folder, Pause, Play, PlayNext, Plus, Speaker } from './Icons.jsx';
+import VolumeSlider from './VolumeSlider.jsx';
+
+const CONTAINERS = new Set(['album', 'playlist', 'artist']);
+export const isContainer = (it) => it?.service !== 'sonos' && CONTAINERS.has(it?.kind);
+const KIND = { track: 'Song', song: 'Song', album: 'Album', playlist: 'Playlist', artist: 'Künstler', favorite: 'Sonos-Favorit' };
+
+export function Eq({ className = '' }) {
+  return (
+    <span className={`flex h-3.5 items-end gap-[2px] ${className}`} aria-label="läuft">
+      {[0, 0.2, 0.4].map((d) => (
+        <span key={d} className="eq-bar block h-3.5 w-[3px] rounded-sm bg-current" style={{ animationDelay: `${d}s` }} />
+      ))}
+    </span>
+  );
+}
+
+export const isPlayingItem = (item, np) => Boolean(
+  np?.playing && np?.title && item?.title
+  && (item.title === np.title || (item.kind === 'album' && item.title === np.album)),
+);
+
+function CoverImg({ src, className, icon = Disc }) {
+  const [broken, setBroken] = useState(false);
+  const Icon = icon;
+  return src && !broken
+    ? <img src={artUrl(src)} alt="" loading="lazy" draggable={false} className={`object-cover ${className}`} onError={() => setBroken(true)} />
+    : <div className={`flex items-center justify-center bg-white/5 text-white/25 ${className}`}><Icon size={28} /></div>;
+}
+
+/** Square card for the horizontal rows: tap = play (song) / open (album, playlist); hold = menu. */
+export function Card({ item, np, onAction, onMenu }) {
+  const press = useLongPress(() => onMenu(item));
+  const playing = isPlayingItem(item, np);
+  const container = isContainer(item);
+  return (
+    <div className="group w-[9.5rem] shrink-0 lg:w-40" {...press}>
+      <button type="button" onClick={() => onAction(container ? 'open' : 'play', item)}
+        className="relative block aspect-square w-full overflow-hidden rounded-2xl bg-white/5 ring-1 ring-white/10 transition active:scale-[0.97]">
+        <CoverImg src={item.cover} icon={item.folder ? Folder : Disc} className="h-full w-full transition duration-500 group-hover:scale-105" />
+        {playing && (
+          <span className="absolute bottom-2 left-2 rounded-full bg-black/60 px-2 py-1 text-accent backdrop-blur"><Eq /></span>
+        )}
+        {item.folder && (
+          <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white/80 backdrop-blur">Ordner</span>
+        )}
+        {!item.folder && (
+          <span role="button" tabIndex={-1} aria-label="Abspielen"
+            onClick={(e) => { e.stopPropagation(); onAction('play', item); }}
+            className="absolute bottom-2 right-2 flex h-10 w-10 translate-y-2 items-center justify-center rounded-full bg-white text-black opacity-0 shadow-lg transition group-hover:translate-y-0 group-hover:opacity-100">
+            <Play size={18} className="translate-x-[1px]" />
+          </span>
+        )}
+      </button>
+      <div className="mt-2 truncate text-sm font-semibold">{item.title}</div>
+      <div className="truncate text-xs text-white/50">{item.subtitle || KIND[item.kind] || ''}</div>
+    </div>
+  );
+}
+
+export function SkeletonRow({ n = 6, round = false }) {
+  return (
+    <div className="flex gap-4 overflow-hidden">
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className="w-[9.5rem] shrink-0 animate-pulse lg:w-40">
+          <div className={`aspect-square bg-white/10 ${round ? 'rounded-full' : 'rounded-2xl'}`} />
+          <div className="mt-2 h-3.5 w-3/4 rounded bg-white/10" />
+          <div className="mt-1.5 h-3 w-1/2 rounded bg-white/5" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Row({ title, children, action }) {
+  return (
+    <section className="mb-7">
+      <div className="mb-3 flex items-baseline justify-between px-1">
+        <h3 className="text-lg font-bold tracking-tight">{title}</h3>
+        {action}
+      </div>
+      <div className="scroll-thin -mx-1 flex gap-4 overflow-x-auto px-1 pb-2">{children}</div>
+    </section>
+  );
+}
+
+/** Room card: cover, what plays, play/pause and volume – the whole house from the tablet. */
+function RoomCard({ group, active, command, onError }) {
+  const playing = group.transport === 'PLAYING';
+  const t = group.track ?? {};
+  return (
+    <div className={`w-64 shrink-0 rounded-2xl p-3 ring-1 transition ${active ? 'bg-white/10 ring-accent/60' : 'bg-white/5 ring-white/10'}`}>
+      <button type="button" onClick={() => command('activate_group', { uid: group.id }).catch(onError)}
+        className="flex w-full items-center gap-3 text-left">
+        <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl">
+          <CoverImg src={playing ? t.cover : null} icon={Speaker} className="h-full w-full" />
+          {playing && <span className="absolute bottom-1 left-1 rounded-full bg-black/60 px-1.5 py-0.5 text-accent"><Eq /></span>}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-semibold">{group.name}</div>
+          <div className="truncate text-xs text-white/50">
+            {playing && t.title ? [t.title, t.artist].filter(Boolean).join(' · ') : group.transport === 'PAUSED_PLAYBACK' && t.title ? `Pausiert · ${t.title}` : 'frei'}
+          </div>
+        </div>
+      </button>
+      <div className="mt-2 flex items-center gap-2">
+        <button type="button" aria-label={playing ? 'Pause' : 'Wiedergabe'}
+          onClick={() => command('transport', { action: playing ? 'pause' : 'play', uid: group.id }).catch(onError)}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/10 transition active:scale-95">
+          {playing ? <Pause size={16} /> : <Play size={16} className="translate-x-[1px]" />}
+        </button>
+        <div className="min-w-0 flex-1">
+          <VolumeSlider value={group.volume}
+            onChange={(v, phase) => command('group_volume', { coordinator: group.id, volume: v, phase }).catch(onError)} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function greeting(d = new Date()) {
+  const h = d.getHours();
+  if (h < 5) return 'Gute Nacht';
+  if (h < 11) return 'Guten Morgen';
+  if (h < 17) return 'Hallo';
+  if (h < 22) return 'Guten Abend';
+  return 'Gute Nacht';
+}
+
+/** Scene that fits the time of day best (by name), else the first one. */
+function suggestedScene(scenes, d = new Date()) {
+  const h = d.getHours();
+  const words = h < 11 ? ['morgen', 'früh', 'kaffee'] : h < 17 ? ['mittag', 'tag', 'arbeit'] : h < 22 ? ['abend', 'essen', 'party', 'dinner'] : ['nacht', 'schlaf', 'ruhe'];
+  return scenes.find((s) => words.some((w) => s.name.toLowerCase().includes(w))) ?? null;
+}
+
+/** Long-press menu for any tile. */
+export function ItemMenu({ item, groups, activeId, onClose, onAction, onPlayIn }) {
+  const [rooms, setRooms] = useState(false);
+  useEffect(() => { if (item) setRooms(false); }, [item]);
+  if (!item) return null;
+  const sonos = item.service === 'sonos';
+  const btn = 'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left font-medium transition hover:bg-white/10';
+  const act = (a) => { onClose(); onAction(a, item); };
+  return (
+    <Sheet open onClose={onClose} title={item.title}>
+      {!rooms ? (
+        <div className="-mx-1 space-y-0.5">
+          {!item.folder && <button type="button" className={btn} onClick={() => act('play')}><Play size={18} /> Jetzt abspielen</button>}
+          {isContainer(item) && <button type="button" className={btn} onClick={() => act('open')}><Chevron size={18} className="-rotate-90" /> Öffnen</button>}
+          {!sonos && <button type="button" className={btn} onClick={() => act('next')}><PlayNext size={18} /> Als Nächstes</button>}
+          {!sonos && <button type="button" className={btn} onClick={() => act('add')}><Plus size={18} /> Zur Warteschlange</button>}
+          {!item.folder && <button type="button" className={btn} onClick={() => setRooms(true)}><Speaker size={18} /> In anderem Raum spielen …</button>}
+          {item.folder && <p className="px-3 py-2 text-sm text-white/55">Das ist ein Ordner. Sonos kann ihn nur öffnen, nicht abspielen – speichere in der Sonos-App ein Album oder eine Playlist daraus als Favorit.</p>}
+        </div>
+      ) : (
+        <div className="-mx-1 space-y-0.5">
+          <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-widest text-white/45">Abspielen in</p>
+          {groups.map((g) => (
+            <button key={g.id} type="button" className={btn} onClick={() => { onClose(); onPlayIn(g.id, item); }}>
+              <Speaker size={18} /> <span className="flex-1 truncate">{g.name}</span>
+              {g.id === activeId && <span className="text-xs text-white/45">aktuell</span>}
+              {g.transport === 'PLAYING' && <Eq className="text-accent" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+/** 2.4: start page – greeting, continue listening, rooms, YouTube mixes, Spotify, Sonos favorites. */
+export default function Home({ state, np, command, onAction, onMenu, onError, status }) {
+  const [history, setHistory] = useState(null);
+  const [profiles, setProfiles] = useState(null);
+  const [yt, setYt] = useState(null);
+  const [spotify, setSpotify] = useState(null);
+  const profileId = localStorage.getItem('sonospulse.ytprofile') || '';
+  const profile = profiles?.find((p) => p.id === profileId) ?? profiles?.[0];
+
+  useEffect(() => {
+    apiGet('history').then(setHistory).catch(() => setHistory([]));
+  }, [np?.title]);
+  useEffect(() => { apiGet('music/youtube/profiles').then(setProfiles).catch(() => setProfiles([])); }, []);
+  useEffect(() => {
+    if (!profile) return;
+    apiGet(`music/youtube/home?profile=${encodeURIComponent(profile.id)}`).then(setYt).catch((e) => setYt({ error: e.message }));
+  }, [profile?.id]);
+  useEffect(() => {
+    if (status?.spotify?.available) apiGet('music/spotify/library').then(setSpotify).catch(() => setSpotify({}));
+  }, [status?.spotify?.available]);
+
+  const groups = [...(state?.groups ?? [])].sort((a, b) => (b.transport === 'PLAYING') - (a.transport === 'PLAYING'));
+  const scenes = state?.scenes ?? [];
+  const suggestion = suggestedScene(scenes);
+  const favorites = (state?.favorites ?? []).map((f) => ({
+    service: 'sonos', kind: 'favorite', id: f.id, title: f.title, subtitle: f.folder ? 'Ordner' : 'Sonos-Favorit', cover: f.cover, folder: f.folder,
+  }));
+  const card = (it) => <Card key={`${it.service}:${it.kind}:${it.id}`} item={it} np={np} onAction={onAction} onMenu={onMenu} />;
+
+  return (
+    <div className="pb-4">
+      <div className="mb-6 px-1">
+        <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{greeting()}{profile ? `, ${profile.name}` : ''}</h2>
+        {scenes.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {[...(suggestion ? [suggestion] : []), ...scenes.filter((s) => s !== suggestion)].slice(0, 6).map((s) => (
+              <button key={s.id} type="button" onClick={() => command('apply_scene', { id: s.id }).catch(onError)}
+                className={`chip px-4 py-2 text-sm transition active:scale-95 ${s === suggestion ? 'bg-accent/25 text-white ring-1 ring-accent/50' : 'bg-white/10 ring-1 ring-white/10'}`}>
+                {s === suggestion ? '✦ ' : ''}{s.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {history === null ? <Row title="Weiterhören"><SkeletonRow /></Row>
+        : history.length > 0 && <Row title="Weiterhören">{history.map(card)}</Row>}
+
+      {groups.length > 0 && (
+        <Row title="Räume">
+          {groups.map((g) => <RoomCard key={g.id} group={g} active={g.id === state?.active_group} command={command} onError={onError} />)}
+        </Row>
+      )}
+
+      {profile && !yt && <Row title={`Für dich · ${profile.name}`}><SkeletonRow /></Row>}
+      {yt?.warning && (
+        <div className="mb-6 rounded-2xl bg-amber-500/15 p-3 text-sm text-amber-100">
+          {profile?.name} ist bei YouTube nicht angemeldet – im Reiter „YouTube Music“ neu anmelden.
+        </div>
+      )}
+      {yt?.shelves?.slice(0, 4).map((s, i) => (
+        <Row key={s.title} title={i === 0 ? `${s.title} · ${profile?.name}` : s.title}>{s.items.map(card)}</Row>
+      ))}
+      {profiles && !profiles.length && (
+        <div className="mb-7 rounded-2xl bg-white/5 p-4 text-sm text-white/60">
+          Tipp: Im Reiter „YouTube Music“ ein Profil anlegen – dann erscheinen hier deine Mixes und Playlists.
+        </div>
+      )}
+
+      {spotify?.playlists?.length > 0 && <Row title="Deine Spotify-Playlists">{spotify.playlists.map(card)}</Row>}
+
+      {favorites.length > 0 && <Row title="Sonos-Favoriten">{favorites.map(card)}</Row>}
+    </div>
+  );
+}

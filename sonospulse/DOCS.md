@@ -38,6 +38,19 @@ Den Code zeigt SonosPulse im ⓘ-Menü oben rechts.
 
 **Favoriten & Radio:** Oben rechts **Musik** → **Favoriten** – ein Tipp startet einen gespeicherten Sonos-Favoriten.
 
+## Startseite und Player (ab 2.4)
+
+**Startseite:** Begrüßung mit Szenen-Schnellstart, **Weiterhören**, **Räume** (antippen = Raum
+wählen, ⏯ und Lautstärke direkt auf der Karte), deine YouTube-Music-Mixes, Spotify-Playlists und
+Sonos-Favoriten. Ordner-Favoriten (z. B. Künstler-Seiten) kann Sonos nur öffnen, nicht abspielen –
+speichere in der Sonos-App lieber ein Album oder eine Playlist daraus als Favorit.
+
+**Mini-Player** (unten): Tippen oder nach oben wischen öffnet den großen Player. Nach links wischen =
+nächster Song, nach rechts = voriger. Im großen Player nach unten wischen = schließen.
+
+**Lange drücken** auf eine Kachel (am PC Rechtsklick): Abspielen, Öffnen, Als Nächstes,
+Zur Warteschlange oder **In anderem Raum spielen**.
+
 ## Suchen, Warteschlange und Songtexte (ab 2.2)
 
 **Suche:** Oben rechts **Musik** → Suchfeld. Gesucht wird gleichzeitig in Spotify, YouTube Music und

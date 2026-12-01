@@ -78,7 +78,7 @@ export default function NowPlaying({
         </p>
       </div>
 
-      <div className="w-full max-w-xl">
+      <div className="w-full max-w-xl" data-noswipe>
         <ProgressBar np={np} clockOffset={clockOffset} onSeek={(position) => run('seek', { position })} />
       </div>
 

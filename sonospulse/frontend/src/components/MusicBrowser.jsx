@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPost, apiSend, artUrl } from '../lib/api.js';
 import { Sheet } from './Controls.jsx';
-import { FavoritesGrid } from './Favorites.jsx';
+import Home, { Eq, ItemMenu, isPlayingItem } from './Home.jsx';
+import { useLongPress } from '../lib/gestures.js';
 import { Chevron, Close, Disc, Play, PlayNext, Plus, Search, Shuffle, Star } from './Icons.jsx';
 
 const TABS = [
+  ['home', 'Start'],
   ['spotify', 'Spotify'],
   ['youtube', 'YouTube Music'],
-  ['favorites', 'Favoriten'],
 ];
+// 2.4: what plays now + the long-press menu, for every tile without threading props everywhere
+const BrowserCtx = createContext({ np: null, onMenu: () => {} });
 const KIND = { track: 'Song', song: 'Song', album: 'Album', playlist: 'Playlist', artist: 'Künstler', favorite: 'Favorit' };
 const SERVICE = { spotify: 'Spotify', youtube: 'YouTube Music', sonos: 'Sonos' };
 const CONTAINERS = new Set(['album', 'playlist', 'artist']);
@@ -46,10 +49,13 @@ function Cover({ src, size = 'h-14 w-14' }) {
 /** One result row: tap = play now (songs) or open (playlists, albums, artists);
  *  buttons for "play", "play next" and "add to queue". */
 function Tile({ item, onAction, busy }) {
+  const { np, onMenu } = useContext(BrowserCtx);
+  const press = useLongPress(() => onMenu(item));
   const queueable = item.service !== 'sonos';
   const container = isContainer(item);
+  const playing = isPlayingItem(item, np);
   return (
-    <div className="group flex items-center gap-3 rounded-2xl p-2 transition hover:bg-white/5">
+    <div className="group flex items-center gap-3 rounded-2xl p-2 transition hover:bg-white/5" {...press}>
       <button type="button" disabled={!!busy} onClick={() => onAction(container ? 'open' : 'play', item)}
         className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <div className="relative">
@@ -59,7 +65,9 @@ function Tile({ item, onAction, busy }) {
           </div>
         </div>
         <div className="min-w-0">
-          <div className="truncate font-medium">{item.title}</div>
+          <div className={`flex items-center gap-2 truncate font-medium ${playing ? 'text-accent' : ''}`}>
+            {playing && <Eq className="shrink-0" />}<span className="truncate">{item.title}</span>
+          </div>
           <div className="truncate text-sm text-white/50">{KIND[item.kind] ?? item.kind}{item.subtitle ? ` · ${item.subtitle}` : ''}</div>
         </div>
         {container && <Chevron size={16} className="ml-auto shrink-0 -rotate-90 text-white/30" />}
@@ -133,22 +141,22 @@ function Detail({ item, onBack, onError, onPlayed, onNotice }) {
         </div>
       </div>
       <div className="mb-4 flex gap-2">
-        <button type="button" disabled={!list.length || busy !== null} onClick={() => send('all', 'play', { tracks: list })}
+        <button type="button" disabled={!list.length || busy !== null} onClick={() => send('all', 'play', { tracks: list, from: item })}
           className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent py-2.5 font-semibold text-black transition active:scale-95 disabled:opacity-40">
           <Play size={18} /> Alle abspielen
         </button>
-        <button type="button" disabled={!list.length || busy !== null} onClick={() => send('shuffle', 'play', { tracks: list, shuffle: true })}
+        <button type="button" disabled={!list.length || busy !== null} onClick={() => send('shuffle', 'play', { tracks: list, shuffle: true, from: item })}
           className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-white/10 py-2.5 font-semibold ring-1 ring-white/10 transition active:scale-95 disabled:opacity-40">
           <Shuffle size={18} /> Zufällig
         </button>
       </div>
-      {tracks === null && <div className="py-6 text-center text-white/50">Lade Songs …</div>}
+      {tracks === null && <ListSkeleton />}
       {tracks?.error && <div className="py-6 text-center text-sm text-red-300">{tracks.error}</div>}
       {Array.isArray(tracks) && !list.length && <div className="py-6 text-center text-white/50">Keine Songs gefunden.</div>}
       <ol className="space-y-0.5">
         {list.map((t, i) => (
           <li key={`${t.ref}-${i}`} className="group flex items-center gap-2 rounded-2xl p-1.5 transition hover:bg-white/5">
-            <button type="button" disabled={busy !== null} onClick={() => send(i, 'play', { tracks: list.slice(i) })}
+            <button type="button" disabled={busy !== null} onClick={() => send(i, 'play', { tracks: list.slice(i), from: item })}
               className="flex min-w-0 flex-1 items-center gap-3 text-left">
               <span className="w-6 shrink-0 text-right text-sm tabular-nums text-white/35">
                 {busy === i ? <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : i + 1}
@@ -168,6 +176,19 @@ function Detail({ item, onBack, onError, onPlayed, onNotice }) {
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+function ListSkeleton({ n = 6 }) {
+  return (
+    <div className="space-y-1">
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className="flex animate-pulse items-center gap-3 p-2">
+          <div className="h-12 w-12 rounded-xl bg-white/10" />
+          <div className="flex-1"><div className="h-3.5 w-1/2 rounded bg-white/10" /><div className="mt-2 h-3 w-1/3 rounded bg-white/5" /></div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -273,7 +294,7 @@ function YouTubeHome({ onAction, busy, onError }) {
           Die Suche oben funktioniert auch ohne Profil.
         </div>
       )}
-      {current && !home && <div className="py-6 text-center text-white/50">Lade Startseite von {current.name} …</div>}
+      {current && !home && <ListSkeleton />}
       {home?.error && (
         <div className="rounded-2xl bg-white/5 p-4 text-center text-sm text-red-200">
           {home.error}
@@ -309,8 +330,9 @@ function YouTubeHome({ onAction, busy, onError }) {
  * Browse & search Spotify / YouTube Music / Sonos favorites and play in the active group –
  * made for a living-room tablet, no phone needed.
  */
-export default function MusicBrowser({ state, command, onError, onPlayed }) {
-  const [tab, setTab] = useState('spotify');
+export default function MusicBrowser({ state, np, command, onError, onPlayed }) {
+  const [tab, setTab] = useState('home');
+  const [menu, setMenu] = useState(null); // 2.4: long-press menu
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState(null);
   const [library, setLibrary] = useState(null);
@@ -348,6 +370,10 @@ export default function MusicBrowser({ state, command, onError, onPlayed }) {
       setOpened(item);
       return;
     }
+    if (item.folder) {
+      onError(new Error(`„${item.title}“ ist ein Ordner – Sonos kann ihn nur öffnen, nicht abspielen. Speichere in der Sonos-App ein Album oder eine Playlist daraus als Favorit.`));
+      return;
+    }
     setBusy(item.id);
     try {
       if (item.service === 'sonos') {
@@ -371,14 +397,23 @@ export default function MusicBrowser({ state, command, onError, onPlayed }) {
     return () => clearTimeout(t);
   }, [notice]);
 
-  const svc = tab === 'favorites' ? null : status?.[tab];
+  const svc = tab === 'home' ? null : status?.[tab];
+  const playIn = async (uid, item) => {
+    try {
+      await command('activate_group', { uid });
+      await onAction('play', item);
+    } catch (e) {
+      onError(e);
+    }
+  };
   const unavailable = svc && !svc.available;
 
   return (
+    <BrowserCtx.Provider value={{ np, onMenu: setMenu }}>
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative mb-3">
         <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Song, Album oder Künstler suchen – überall"
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Song, Album, Künstler suchen"
           className="w-full select-text rounded-2xl bg-white/10 py-3 pl-11 pr-10 outline-none ring-1 ring-white/10 placeholder:text-white/35 focus:ring-accent" />
         {query && (
           <button type="button" aria-label="Suche leeren" onClick={() => setQuery('')}
@@ -397,7 +432,7 @@ export default function MusicBrowser({ state, command, onError, onPlayed }) {
         </div>
       )}
 
-      {activeName && <div className="mb-2 px-1 text-xs text-white/45">Spielt in: <b className="text-white/70">{activeName}</b> (oben wechseln)</div>}
+      {activeName && (tab !== 'home' || q || opened) && <div className="mb-2 px-1 text-xs text-white/45">Spielt in: <b className="text-white/70">{activeName}</b> (oben wechseln)</div>}
       {notice && <div className="animate-in mb-2 rounded-xl bg-emerald-500/15 px-3 py-2 text-sm text-emerald-200">{notice}</div>}
 
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto pb-6">
@@ -423,14 +458,8 @@ export default function MusicBrowser({ state, command, onError, onPlayed }) {
           </>
         ) : (
           <>
-            {tab === 'favorites' && (
-              <>
-                <div className="mb-4 rounded-2xl bg-white/5 p-3 text-xs text-white/50">
-                  <b className="text-white/70">Apple Music:</b> Playlists und Sender in der Sonos-S1-App als Favorit speichern –
-                  sie erscheinen dann hier und starten mit einem Tipp.
-                </div>
-                <FavoritesGrid favorites={state?.favorites} command={command} onError={onError} onPlayed={onPlayed} />
-              </>
+            {tab === 'home' && (
+              <Home state={state} np={np} command={command} onAction={onAction} onMenu={setMenu} onError={onError} status={status} />
             )}
             {unavailable && (
               <div className="rounded-2xl bg-white/5 p-5 text-center text-sm text-white/60">
@@ -440,7 +469,7 @@ export default function MusicBrowser({ state, command, onError, onPlayed }) {
             )}
             {tab === 'spotify' && !unavailable && (
               library?.error ? <div className="py-6 text-center text-red-300">{library.error}</div>
-                : !library ? <div className="py-6 text-center text-white/50">Lade deine Bibliothek …</div>
+                : !library ? <ListSkeleton />
                   : (
                     <>
                       <Section title="Zuletzt gehört" items={library.recent} onAction={onAction} busy={busy} />
@@ -456,6 +485,9 @@ export default function MusicBrowser({ state, command, onError, onPlayed }) {
           </>
         )}
       </div>
+      <ItemMenu item={menu} groups={state?.groups ?? []} activeId={state?.active_group} onClose={() => setMenu(null)}
+        onAction={onAction} onPlayIn={playIn} />
     </div>
+    </BrowserCtx.Provider>
   );
 }

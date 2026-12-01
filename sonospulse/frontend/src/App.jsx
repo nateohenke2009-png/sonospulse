@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Backdrop from './components/Backdrop.jsx';
-import MusicBrowser, { MusicDrawer } from './components/MusicBrowser.jsx';
-import { Chevron, Disc, Expand, Info, Rooms, Star } from './components/Icons.jsx';
+import BigPlayer from './components/BigPlayer.jsx';
+import MiniPlayer from './components/MiniPlayer.jsx';
+import MusicBrowser from './components/MusicBrowser.jsx';
+import { Chevron, Expand, HomeIcon, Info, Rooms } from './components/Icons.jsx';
 import InfoSheet from './components/InfoSheet.jsx';
 import Screensaver, { useTabletMode } from './components/Screensaver.jsx';
 import NowPlaying from './components/NowPlaying.jsx';
@@ -103,8 +105,8 @@ export default function App() {
   const { state: rawState, connected, command, clockOffset } = useSonosPulse();
   const state = useMemo(() => withZones(rawState), [rawState]);
   const desktop = useIsDesktop();
-  const [tab, setTab] = useState('now');
-  const [favOpen, setFavOpen] = useState(false);
+  const [tab, setTab] = useState('home');
+  const [playerOpen, setPlayerOpen] = useState(false); // 2.4: big player over everything
   const [infoOpen, setInfoOpen] = useState(false);
   const [toast, setToast] = useState(null);
   useKioskWakeLock();
@@ -151,17 +153,13 @@ export default function App() {
       <div className="flex items-center gap-1">
         <span title={connected ? 'Live verbunden' : 'Verbinde …'}
           className={`mr-2 h-2.5 w-2.5 rounded-full ${connected ? 'bg-emerald-400 shadow-[0_0_10px] shadow-emerald-400/70' : 'animate-pulse bg-amber-400'}`} />
-        {desktop && (
-          <button type="button" aria-label="Musik" onClick={() => setFavOpen(true)} className="btn-icon h-11 gap-2 px-4 text-sm font-semibold">
-            <Star /> Musik
-          </button>
-        )}
         <button type="button" aria-label="Vollbild" onClick={fullscreen} className="btn-icon h-11 w-11"><Expand /></button>
         <button type="button" aria-label="System" onClick={() => setInfoOpen(true)} className="btn-icon h-11 w-11"><Info /></button>
       </div>
     </header>
   );
 
+  const closePlayer = useCallback(() => setPlayerOpen(false), []);
   const nowPlaying = (compact) => (
     <NowPlaying np={np} groupName={activeGroup?.name} deviceName={state?.bridges?.spotify?.device_name}
       clockOffset={clockOffset} command={command} onError={onError} compact={compact} sleepTimer={sleepTimer}
@@ -174,27 +172,29 @@ export default function App() {
       {header}
 
       {desktop ? (
-        <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.15fr)_minmax(420px,1fr)] gap-6 px-6 pb-6">
-          <div className="flex min-h-0 items-center justify-center">{nowPlaying(false)}</div>
-          {/* -mx/px: room for card rings & shadows, which the scroll container would otherwise clip */}
-          <div className="scroll-thin scroll-fade -mx-3 min-h-0 overflow-y-auto px-3 py-4">
-            <RoomsPanel state={state} command={command} onError={onError} />
+        <main className="flex min-h-0 flex-1 flex-col px-6 pb-4">
+          <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col pt-2">
+            <MusicBrowser state={state} np={np} command={command} onError={onError} />
+          </div>
+          <div className="mx-auto mt-3 w-full max-w-6xl">
+            <MiniPlayer np={np} group={activeGroup} clockOffset={clockOffset} command={command} onError={onError}
+              onOpen={() => setPlayerOpen(true)} wide />
           </div>
         </main>
       ) : (
         <>
           <main className="scroll-thin scroll-fade min-h-0 flex-1 overflow-y-auto px-4 py-3">
-            {tab === 'now' && <div className="flex min-h-full items-center py-4">{nowPlaying(true)}</div>}
+            {tab === 'home' && <MusicBrowser state={state} np={np} command={command} onError={onError} />}
             {tab === 'rooms' && <RoomsPanel state={state} command={command} onError={onError} />}
-            {tab === 'favs' && (
-              <MusicBrowser state={state} command={command} onError={onError} onPlayed={() => setTab('now')} />
-            )}
           </main>
-          <nav className="glass-strong pb-safe grid grid-cols-3 border-x-0 border-b-0">
+          <div className="px-2 pb-2">
+            <MiniPlayer np={np} group={activeGroup} clockOffset={clockOffset} command={command} onError={onError}
+              onOpen={() => setPlayerOpen(true)} />
+          </div>
+          <nav className="glass-strong pb-safe grid grid-cols-2 border-x-0 border-b-0">
             {[
-              ['now', 'Wiedergabe', Disc],
+              ['home', 'Start', HomeIcon],
               ['rooms', 'Räume', Rooms],
-              ['favs', 'Musik', Star],
             ].map(([id, label, Icon]) => (
               <button key={id} type="button" onClick={() => setTab(id)}
                 className={`flex flex-col items-center gap-1 py-2.5 text-xs font-semibold transition ${tab === id ? 'text-white' : 'text-white/45'}`}>
@@ -206,14 +206,14 @@ export default function App() {
         </>
       )}
 
-      <MusicDrawer open={favOpen} onClose={() => setFavOpen(false)}
-        state={state} command={command} onError={onError} />
+      <BigPlayer open={playerOpen} onClose={closePlayer} wide={desktop} nowPlaying={nowPlaying(!desktop)}
+        np={np} lyrics={lyrics} clockOffset={clockOffset} state={state} command={command} onError={onError} />
       <InfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} state={state} connected={connected}
         command={command} onError={onError} tabletMode={tabletMode} setTabletMode={setTabletMode} />
       <Screensaver enabled={tabletMode} np={np} groupName={activeGroup?.name} lyrics={lyrics} clockOffset={clockOffset} />
 
       {toast && (
-        <div className="animate-in fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-red-500/90 px-5 py-2.5 text-sm font-medium shadow-xl lg:bottom-8">
+        <div className="animate-in fixed bottom-40 left-1/2 z-50 -translate-x-1/2 rounded-full bg-red-500/90 px-5 py-2.5 text-sm font-medium shadow-xl lg:bottom-28">
           {toast}
         </div>
       )}

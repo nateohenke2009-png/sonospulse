@@ -39,15 +39,16 @@ export function lineIndex(synced, pos) {
   return i;
 }
 
-export default function LyricsSheet({ open, onClose, np, lyrics, clockOffset }) {
-  const pos = usePosition(np, clockOffset, open);
+/** Lyrics with the current line highlighted and scrolled to the middle (sheet + big player). */
+export function LyricsBody({ np, lyrics, clockOffset, active = true, height = 'max-h-[65vh]' }) {
+  const pos = usePosition(np, clockOffset, active);
   const synced = lyrics?.synced;
   const idx = lineIndex(synced, pos);
   const box = useRef(null);
   useEffect(() => {
     const el = box.current?.querySelector(`[data-l="${idx}"]`);
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }, [idx, open]);
+  }, [idx, active]);
 
   let body;
   if (!lyrics) body = <p className="py-8 text-center text-white/50">Suche Songtext …</p>;
@@ -67,9 +68,17 @@ export default function LyricsSheet({ open, onClose, np, lyrics, clockOffset }) 
   else body = <p className="py-8 text-center text-white/50">Kein Songtext gefunden.</p>;
 
   return (
-    <Sheet open={open} onClose={onClose} title={np?.title ? `Songtext · ${np.title}` : 'Songtext'}>
-      <div className="-mx-2 max-h-[65vh] overflow-y-auto overflow-x-hidden px-2 scroll-thin">{body}</div>
+    <>
+      <div className={`-mx-2 overflow-y-auto overflow-x-hidden px-2 scroll-thin ${height}`}>{body}</div>
       <p className="mt-3 text-center text-[11px] text-white/30">Songtexte von LRCLIB</p>
+    </>
+  );
+}
+
+export default function LyricsSheet({ open, onClose, np, lyrics, clockOffset }) {
+  return (
+    <Sheet open={open} onClose={onClose} title={np?.title ? `Songtext · ${np.title}` : 'Songtext'}>
+      <LyricsBody np={np} lyrics={lyrics} clockOffset={clockOffset} active={open} />
     </Sheet>
   );
 }

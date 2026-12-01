@@ -89,3 +89,9 @@ export const Gear = ({ size = 18, ...p }) => (
 export const Target = ({ size = 16, ...p }) => (
   <svg {...stroke(size, p)}><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></svg>
 );
+export const HomeIcon = ({ size = 22, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9.5Z" /></svg>
+);
+export const Folder = ({ size = 16, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" /></svg>
+);

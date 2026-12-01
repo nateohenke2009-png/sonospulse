@@ -334,6 +334,19 @@ async def _favorites():
     await mgr.play_favorite("Z", "f")
     assert enqueued and enqueued[0]["EnqueuedURI"] == "x-rincon-cpcontainer:1006abcartist", enqueued
     assert enqueued[0]["EnqueuedURIMetaData"] == "<DIDL-Lite/>"
+    # 2.4: a folder Sonos refuses -> plain-language hint instead of "UPnP Error 804"
+    zone = Zone(fail={"queue"})
+
+    def refuse(_args):
+        raise RuntimeError("UPnP Error 804")
+
+    zone.avTransport = SimpleNamespace(AddURIToQueue=refuse)
+    mgr.zones = {"Z": zone}
+    try:
+        await mgr.play_favorite("Z", "f")
+        raise AssertionError("must fail")
+    except RuntimeError as exc:
+        assert "Ordner" in str(exc) and "804" not in str(exc), exc
     # everything fails -> understandable error
     mgr.zones = {"Z": Zone(fail={"uri+meta", "uri", "queue"})}
     mgr._fav_objects = {"f": fav("x-sonos-spotify:spotify%3atrack%3a1")}
@@ -447,6 +460,31 @@ async def _queue_preempt():
     print("queue preempt ok")
 
 
+def test_history_house():
+    """2.4: "Weiterhören" history and the prepared house store."""
+    from app.history import History, HouseStore
+
+    with tempfile.TemporaryDirectory() as d:
+        h = History(d)
+        h.add({"service": "youtube", "kind": "album", "id": "A1", "title": "The Wall", "cover": "c"})
+        h.add({"service": "sonos", "kind": "favorite", "id": "FV:2/5", "title": "Hey You"})
+        h.add({"service": "youtube", "kind": "album", "id": "A1", "title": "The Wall"})  # again -> moves to the top
+        h.add({"service": "spotify", "id": "x"})  # no title -> ignored
+        assert [i["id"] for i in h.list()] == ["A1", "FV:2/5"], h.list()
+        assert [i["id"] for i in History(d).list()] == ["A1", "FV:2/5"], "persisted"
+        for n in range(30):
+            h.add({"service": "youtube", "kind": "song", "id": f"s{n}", "title": f"Song {n}"})
+        assert len(h.list()) == 24 and h.list()[0]["id"] == "s29"
+
+        house = HouseStore(d)
+        assert house.get() == {"floors": []}
+        out = house.put({"floors": [{"id": "eg", "name": "Ground floor", "image": "eg.png",
+                                     "rooms": {"RINCON_1": [0.4, 1.7], "bad": ["x", 1]}}]})
+        assert out["floors"][0]["rooms"] == {"RINCON_1": [0.4, 1.0]}, out
+        assert HouseStore(d).get() == out
+    print("history + house ok")
+
+
 def test_yt_headers():
     from app.music import normalize_yt_headers as _norm
 
@@ -538,5 +576,6 @@ if __name__ == "__main__":
     asyncio.run(_queue())
     test_lyrics()
     test_yt_headers()
+    test_history_house()
     asyncio.run(_queue_preempt())
     print("smoke tests OK")

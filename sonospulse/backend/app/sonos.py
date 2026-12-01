@@ -76,6 +76,10 @@ QUEUE_PREFIXES = (
 )
 
 
+FOLDER_HINT = ("„{title}“ ist ein Ordner (z. B. eine Künstler-Seite) – den kann Sonos nur öffnen, nicht "
+               "abspielen. Speichere in der Sonos-App ein Album oder eine Playlist daraus als Favorit.")
+
+
 def _didl(obj) -> str:
     try:
         from soco.data_structures import to_didl_string
@@ -454,6 +458,9 @@ class SonosManager:
                 "title": fav.title,
                 "cover": cover,
                 "kind": "queue" if _is_container(fav, uri) else "radio",
+                # 2.4: no address of its own nor on its reference -> a folder (artist page, list of
+                # playlists) that Sonos S1 can only browse, not play
+                "folder": not uri and not _safe_uri(getattr(fav, "reference", None)),
             })
             objs[fid] = fav
         self.favorites, self._fav_objects = out, objs
@@ -671,6 +678,8 @@ class SonosManager:
                     log.info("favorite %r via %s failed: %s", fav.title, name, exc)
             scheme = uri.split(":", 1)[0] or "?"
             log.warning("favorite %r (%s) cannot be started: %s", fav.title, uri[:120], " | ".join(errors))
+            if not uri:
+                raise RuntimeError(FOLDER_HINT.format(title=fav.title))
             raise RuntimeError(
                 f"„{fav.title}“ lässt sich auf Sonos S1 nicht starten ({_service_hint(scheme)}). "
                 f"Sonos meldet: {errors[-1] if errors else 'keine Adresse'}"

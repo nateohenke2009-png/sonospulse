@@ -27,6 +27,7 @@ from .hub import Hub
 from .router import PlaybackRouter
 from .sonos import SonosManager
 from .diagnostics import self_test, tail_log
+from .history import History, HouseStore
 from .lyrics import Lyrics
 from .music import MusicService
 from .playqueue import PlayQueue
@@ -47,6 +48,8 @@ class Ctx:
     zones: ZoneManager
     music: MusicService
     lyrics: Lyrics
+    history: History
+    house: HouseStore
     queue: PlayQueue
     art: ArtProxy
 
@@ -95,6 +98,8 @@ async def lifespan(_app: FastAPI):
     ctx.art = ArtProxy(lambda: {sp.ip for sp in ctx.sonos.speakers.values()})
     ctx.music = MusicService(settings, ctx.router)
     ctx.lyrics = Lyrics()
+    ctx.history = History(settings.data_dir)
+    ctx.house = HouseStore(settings.data_dir)
     ctx.queue = PlayQueue(
         settings.data_dir,
         start_item=lambda item: ctx.music.start_queue_item(item, ctx.queue.upcoming()),
@@ -194,7 +199,12 @@ async def _dispatch(action: str, args: dict[str, Any]) -> Any:
         return await r.ungroup_all()
     if action == "play_favorite":
         ctx.queue.active = False  # a Sonos favorite plays natively – the queue steps aside
-        return await r.play_favorite(args.get("id"), args.get("uid"), args.get("title"))
+        result = await r.play_favorite(args.get("id"), args.get("uid"), args.get("title"))
+        fav = next((f for f in ctx.sonos.favorites if f["id"] == args.get("id") or f["title"] == args.get("title")), None)
+        if fav:
+            ctx.history.add({"service": "sonos", "kind": "favorite", "id": fav["id"], "title": fav["title"],
+                             "subtitle": "Sonos-Favorit", "cover": fav.get("cover")})
+        return result
     # sleep timer (1.2.0)
     if action == "sleep_start":
         return await r.sleep_start(float(args["minutes"]), float(args.get("fade_minutes", 3)), args.get("uid"))
@@ -260,6 +270,22 @@ async def api_music_search(q: str):
     return await ctx.music.search_all(q, ctx.sonos.favorites)
 
 
+@app.get("/api/history")
+async def api_history():
+    return ctx.history.list()
+
+
+@app.get("/api/house")
+async def api_house():
+    """2.4 (prepared): floors with image and room positions for the planned house view."""
+    return ctx.house.get()
+
+
+@app.put("/api/house")
+async def api_house_put(body: dict = Body(...)):
+    return _ok(ctx.house.put(body))
+
+
 @app.post("/api/music/open")
 async def api_music_open(body: dict = Body(...)):
     """2.3: songs of a playlist / album / artist, for the detail view."""
@@ -282,6 +308,8 @@ async def api_queue(action: str, body: dict | None = Body(default=None)):
         if b.get("shuffle"):
             random.shuffle(items)
         await {"play": q.play_now, "next": q.play_next, "add": q.add}[action](items)
+        if action == "play":
+            ctx.history.add(b.get("from") or b.get("item"))  # 2.4: "Weiterhören"
         return _ok(len(items))
     if action == "remove":
         q.remove(b["qid"])
