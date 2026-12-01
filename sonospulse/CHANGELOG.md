@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.1
+- YouTube-Music-Profile haben einen eigenen **Begrüßungsnamen**: Das Profil heißt z. B. „Dad“,
+  die Startseite sagt aber „Hallo, Oli“. Ändern im Reiter YouTube Music → „Begrüßung … Ändern“.
+
 ## 2.4.0 – Startseite und Mini-Player
 - **Neue Startseite** statt des Reiters „Favoriten“: Begrüßung nach Tageszeit mit passender Szene,
   **Weiterhören** (was zuletzt über SonosPulse lief), **Räume** als Karten mit Cover, ⏯ und

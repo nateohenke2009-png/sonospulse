@@ -460,6 +460,25 @@ async def _queue_preempt():
     print("queue preempt ok")
 
 
+def test_greet_name():
+    """2.4.1: profile "Dad" greets as "Oli"; resetting to the profile name removes it."""
+    import json as _json
+    from app.music import YtProfiles
+
+    with tempfile.TemporaryDirectory() as d:
+        p = YtProfiles(d)
+        p._write([{"id": "dad", "name": "Dad", "account": "x"}])
+        assert p.set_greet("dad", " Oli ")["greet"] == "Oli"
+        assert _json.loads(p.index.read_text(encoding="utf-8"))[0]["greet"] == "Oli"
+        assert "greet" not in p.set_greet("dad", "Dad")
+        try:
+            p.set_greet("nobody", "X")
+            raise AssertionError("unknown profile must fail")
+        except KeyError:
+            pass
+    print("greet name ok")
+
+
 def test_history_house():
     """2.4: "Weiterhören" history and the prepared house store."""
     from app.history import History, HouseStore
@@ -577,5 +596,6 @@ if __name__ == "__main__":
     test_lyrics()
     test_yt_headers()
     test_history_house()
+    test_greet_name()
     asyncio.run(_queue_preempt())
     print("smoke tests OK")

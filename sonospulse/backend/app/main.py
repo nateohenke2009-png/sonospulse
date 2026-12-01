@@ -338,6 +338,11 @@ async def api_yt_profile_save(body: dict = Body(...)):
     return _ok(await ctx.music.profiles.save(body.get("name", ""), body.get("headers", ""), body.get("id")))
 
 
+@app.patch("/api/music/youtube/profiles/{pid}")
+async def api_yt_profile_patch(pid: str, body: dict = Body(...)):
+    return _ok(ctx.music.profiles.set_greet(pid, body.get("greet", "")))
+
+
 @app.delete("/api/music/youtube/profiles/{pid}")
 async def api_yt_profile_delete(pid: str):
     ctx.music.profiles.delete(pid)

@@ -399,9 +399,26 @@ class YtProfiles:
         tmp.replace(self.auth_file(pid))
         self._clients.pop(pid, None)
         entry = {"id": pid, "name": name, "account": account}
+        old = next((p for p in self.list() if p["id"] == pid), {})
+        if old.get("greet"):
+            entry["greet"] = old["greet"]  # a re-login keeps the greeting name
         profiles = [p for p in self.list() if p["id"] != pid] + [entry]
         self._write(profiles)
         log.info("YouTube Music profile %r logged in as %r", name, account)
+        return entry
+
+    def set_greet(self, pid: str, greet: str) -> dict:
+        """2.4.1: name used in the start page greeting ("Hallo, Oli" for the profile "Dad")."""
+        profiles = self.list()
+        entry = next((p for p in profiles if p["id"] == pid), None)
+        if entry is None:
+            raise KeyError(f"Profil {pid} unbekannt")
+        greet = (greet or "").strip()[:30]
+        if greet and greet != entry["name"]:
+            entry["greet"] = greet
+        else:
+            entry.pop("greet", None)
+        self._write(profiles)
         return entry
 
     def delete(self, pid: str) -> None:

@@ -205,7 +205,7 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
   return (
     <div className="pb-4">
       <div className="mb-6 px-1">
-        <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{greeting()}{profile ? `, ${profile.name}` : ''}</h2>
+        <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{greeting()}{profile ? `, ${profile.greet || profile.name}` : ''}</h2>
         {scenes.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {[...(suggestion ? [suggestion] : []), ...scenes.filter((s) => s !== suggestion)].slice(0, 6).map((s) => (

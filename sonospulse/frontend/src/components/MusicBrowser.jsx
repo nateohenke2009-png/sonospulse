@@ -251,6 +251,38 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
   );
 }
 
+function GreetName({ profile, onSaved, onError }) {
+  const [edit, setEdit] = useState(false);
+  const [val, setVal] = useState('');
+  const shown = profile.greet || profile.name;
+  const save = async () => {
+    try {
+      await apiSend('PATCH', `music/youtube/profiles/${encodeURIComponent(profile.id)}`, { greet: val });
+      setEdit(false);
+      onSaved();
+    } catch (e) {
+      onError(e);
+    }
+  };
+  if (!edit) {
+    return (
+      <div className="mb-3 px-2 text-xs text-white/45">
+        Begrüßung auf der Startseite: <b className="text-white/70">„Hallo, {shown}“</b>{' '}
+        <button type="button" onClick={() => { setVal(shown); setEdit(true); }} className="font-semibold text-accent">Ändern</button>
+      </div>
+    );
+  }
+  return (
+    <div className="mb-3 flex items-center gap-2 px-1">
+      <input value={val} maxLength={30} autoFocus onChange={(e) => setVal(e.target.value)} placeholder={profile.name}
+        onKeyDown={(e) => e.key === 'Enter' && save()}
+        className="min-w-0 flex-1 select-text rounded-xl bg-white/10 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-accent" />
+      <button type="button" onClick={save} className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-black">Speichern</button>
+      <button type="button" onClick={() => setEdit(false)} className="rounded-xl bg-white/10 px-3 py-2 text-sm">Abbrechen</button>
+    </div>
+  );
+}
+
 function YouTubeHome({ onAction, busy, onError }) {
   const [profiles, setProfiles] = useState(null);
   const [active, setActive] = useState(() => localStorage.getItem('sonospulse.ytprofile') || '');
@@ -312,7 +344,8 @@ function YouTubeHome({ onAction, busy, onError }) {
           </button>
         </div>
       )}
-      {home?.account && <div className="mb-3 px-2 text-xs text-white/45">Angemeldet als <b className="text-white/70">{home.account}</b></div>}
+      {home?.account && <div className="mb-1 px-2 text-xs text-white/45">Angemeldet als <b className="text-white/70">{home.account}</b></div>}
+      {current && <GreetName profile={current} onSaved={load} onError={onError} />}
       {home?.shelves?.map((s) => <Section key={s.title} title={s.title} items={s.items} onAction={onAction} busy={busy} />)}
       {current && home && !home.error && (
         <button type="button" onClick={() => remove(current)} className="mt-2 text-xs text-white/35 hover:text-white/60">
