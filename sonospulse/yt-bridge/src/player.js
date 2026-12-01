@@ -23,6 +23,7 @@ export class SonosPulsePlayer extends Player {
     this.volumeState = { level: 50, muted: false };
     this.playToken = 0;
     this.reResolved = false;
+    this.dashboard = false; // true while the dashboard (not a phone) drives playback
     this.pipeline.on('ended', () => this.#onEnded());
     this.pipeline.on('failed', (err) => this.#onFailed(err));
   }
@@ -33,6 +34,7 @@ export class SonosPulsePlayer extends Player {
       meta: this.meta,
       position: this.pipeline.position(),
       volume: this.volumeState,
+      error: this.lastError || null,
     };
   }
 
@@ -45,6 +47,7 @@ export class SonosPulsePlayer extends Player {
   async doPlay(video, position) {
     const token = ++this.playToken;
     this.reResolved = false;
+    this.lastError = null;
     await this.pipeline.stop();
     this.pipeline.paused = false;
     const client = clientKey(video);
@@ -59,10 +62,12 @@ export class SonosPulsePlayer extends Player {
       info = await resolveVideo(video.id, client);
     } catch (err) {
       log.error(err.message);
+      this.lastError = err.message.slice(0, 300);
       if (token === this.playToken) this.#setState('stopped', 'error');
       return false;
     }
-    if (token !== this.playToken) return false; // superseded by a newer request
+    // superseded by a newer request: not an error (the newer one reports its own result)
+    if (token !== this.playToken) return true;
     this.source = info;
     this.meta = {
       videoId: video.id, client, title: info.title, artist: info.artist, album: info.album,
@@ -73,6 +78,7 @@ export class SonosPulsePlayer extends Player {
       await this.pipeline.start(info, Number(position) || 0);
     } catch (err) {
       log.error('pipeline start failed:', err.message);
+      this.lastError = err.message.slice(0, 300);
       this.#setState('stopped', 'error');
       return false;
     }
@@ -131,8 +137,22 @@ export class SonosPulsePlayer extends Player {
   // ---------------------------------------------------------------- internals
   async #onEnded() {
     log.info(`finished: ${this.meta?.title ?? '?'}`);
+    const token = this.playToken;
     this.notify('ended');
-    // 2.1: started from the dashboard (no phone) -> SonosPulse's own queue decides what comes next
+    if (this.dashboard) {
+      // started from the dashboard: SonosPulse's own queue decides what comes next.
+      // Stop here – never resume the finished song or fall back to the receiver's old queue.
+      try {
+        if (this.directNext && (await this.directNext())) return;
+      } catch (err) {
+        log.warn('direct queue advance failed:', err.message);
+      }
+      if (token === this.playToken) {
+        this.source = null;
+        this.#setState('stopped');
+      }
+      return;
+    }
     if (this.directNext) {
       try {
         if (await this.directNext()) return;
@@ -166,7 +186,18 @@ export class SonosPulsePlayer extends Player {
         log.error('re-resolve failed:', e.message);
       }
     }
+    this.lastError = err.message.slice(0, 300);
     this.notify('error');
+    if (this.dashboard) {
+      // skip the broken song: the queue advances on "ended"; never use the receiver's queue
+      const token = this.playToken;
+      this.notify('ended');
+      if (token === this.playToken) {
+        this.source = null;
+        this.#setState('stopped');
+      }
+      return;
+    }
     try {
       await this.next();
     } catch {

@@ -64,8 +64,12 @@ export default function QueueSheet({ open, onClose, queue, onError }) {
                   className="btn-icon h-9 w-9 text-white/55 disabled:opacity-20"><Up /></button>
                 <button type="button" aria-label="Nach unten" disabled={i === items.length - 1} onClick={() => send('move', { qid: it.qid, to: i + 1 })}
                   className="btn-icon h-9 w-9 text-white/55 disabled:opacity-20"><Down /></button>
-                <button type="button" aria-label="Entfernen" onClick={() => send('remove', { qid: it.qid })}
-                  className="btn-icon h-9 w-9 text-white/55 hover:text-red-300"><Close size={16} /></button>
+                {current && q.active ? (
+                  <span className="h-9 w-9" title="Läuft gerade – mit ⏭ überspringen" />
+                ) : (
+                  <button type="button" aria-label="Entfernen" onClick={() => send('remove', { qid: it.qid })}
+                    className="btn-icon h-9 w-9 text-white/55 hover:text-red-300"><Close size={16} /></button>
+                )}
               </div>
             </li>
           );

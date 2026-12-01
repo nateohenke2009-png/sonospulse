@@ -239,7 +239,7 @@ class MusicService:
             await self.router.activate_group(uid)
         r = await self.http.post(f"{self.yt}/control/direct", json={"videos": ids[:100], "client": "YTMUSIC"})
         if r.status_code >= 400:
-            raise RuntimeError(f"YouTube Music konnte nicht starten: {r.text[:160]}")
+            raise RuntimeError(f"YouTube Music konnte nicht starten: {_yt_error(r)}")
         return len(ids)
 
 
@@ -457,11 +457,11 @@ async def expand(self: MusicService, item: dict, with_radio: bool = False) -> li
                      "duration": item.get("duration")}
             if not with_radio:
                 return [first]
-            ytm = await self._ytmusic()
+            ytm = await self._ytm_for(item)
             watch = await asyncio.to_thread(ytm.get_watch_playlist, ref, None, 25)
             rest = [x for x in (yt_track_item(t) for t in watch.get("tracks", [])) if x and x["ref"] != ref]
             return [first] + rest
-        ytm = await self._ytmusic()
+        ytm = await self._ytm_for(item)  # private playlists ("Musik, die ich mag") need the profile login
         if kind == "album":
             album = await asyncio.to_thread(ytm.get_album, ref)
             cover = _thumb(album.get("thumbnails"))
@@ -470,6 +470,30 @@ async def expand(self: MusicService, item: dict, with_radio: bool = False) -> li
             pl = await asyncio.to_thread(ytm.get_playlist, ref, 100)
             return [x for x in (yt_track_item(t) for t in pl.get("tracks", [])) if x]
     raise ValueError(f"{svc}/{kind} kann nicht in die Warteschlange")
+
+
+def _yt_error(r) -> str:
+    """Readable reason from a failed yt-bridge call (yt-dlp message instead of the raw status JSON)."""
+    try:
+        err = (r.json().get("status") or {}).get("error") or r.json().get("error")
+    except ValueError:
+        err = None
+    err = str(err or f"HTTP {r.status_code}")
+    if "Sign in to confirm your age" in err or "age" in err.lower() and "confirm" in err.lower():
+        return "Altersbeschränkt – YouTube verlangt eine Anmeldung"
+    if "not available" in err.lower():
+        return "in deinem Land nicht verfügbar oder entfernt"
+    return err.replace("ERROR: ", "")[:200]
+
+
+async def _ytm_for(self: MusicService, item: dict):
+    pid = item.get("profile")
+    if pid:
+        try:
+            return await self.profiles.client(pid)
+        except KeyError:
+            pass
+    return await self._ytmusic()
 
 
 async def start_queue_item(self: MusicService, item: dict, upcoming: dict | None = None) -> None:
@@ -481,7 +505,7 @@ async def start_queue_item(self: MusicService, item: dict, upcoming: dict | None
     else:
         r = await self.http.post(f"{self.yt}/control/direct", json={"videos": [item["ref"]], "client": "YTMUSIC"})
         if r.status_code >= 400:
-            raise RuntimeError(f"YouTube Music konnte nicht starten: {r.text[:160]}")
+            raise RuntimeError(f"„{item.get('title') or item['ref']}“ lässt sich nicht abspielen: {_yt_error(r)}")
     if upcoming and upcoming["source"] == "youtube":
         # resolve the next YouTube song in the background -> shorter gap between songs
         asyncio.create_task(self.http.post(f"{self.yt}/control/prefetch", json={"videoId": upcoming["ref"]}))
@@ -510,6 +534,9 @@ async def youtube_home(self: MusicService, pid: str) -> dict:
         items = [x for x in (_yt_any_item(p) for p in playlists) if x]
         if items:
             shelves.append({"title": "Deine Playlists", "items": items})
+    for shelf in shelves:
+        for it in shelf["items"]:
+            it["profile"] = pid
     return {"shelves": shelves}
 
 
@@ -517,3 +544,4 @@ MusicService.search_all = search_all
 MusicService.expand = expand
 MusicService.start_queue_item = start_queue_item
 MusicService.youtube_home = youtube_home
+MusicService._ytm_for = _ytm_for

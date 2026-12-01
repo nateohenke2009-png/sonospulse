@@ -313,6 +313,16 @@ async def _favorites():
     mgr._fav_objects = {"f": fav("x-rincon-cpcontainer:abc", "object.container.playlistContainer")}
     await mgr.play_favorite("Z", "f")
     assert mgr.zones["Z"].calls == ["queue"]
+    # 2.2.3: favorite without a resource of its own (get_uri -> IndexError) still starts via its reference
+    mgr.zones = {"Z": Zone(fail=set())}
+
+    def no_res():
+        raise IndexError("list index out of range")
+
+    mgr._fav_objects = {"f": SimpleNamespace(title="Hey You", get_uri=no_res, resource_meta_data="",
+                                             reference=SimpleNamespace(item_class="object.container.album"))}
+    await mgr.play_favorite("Z", "f")
+    assert mgr.zones["Z"].calls == ["queue"], mgr.zones["Z"].calls
     # everything fails -> understandable error
     mgr.zones = {"Z": Zone(fail={"uri+meta", "uri", "queue"})}
     mgr._fav_objects = {"f": fav("x-sonos-spotify:spotify%3atrack%3a1")}
@@ -369,6 +379,11 @@ async def _queue():
         assert q.items[0]["ref"] == "spotify:track:D" and q.current["ref"] == "C"
         q.remove(d_item["qid"])
         assert q.current["ref"] == "C" and len(q.items) == 3
+        try:
+            q.remove(q.current["qid"])
+            raise AssertionError("the playing song must not be removable")
+        except ValueError:
+            pass
         q.set_repeat("one")
         await q.next(natural=True)
         assert started[-1] == "C", "repeat one replays the song"

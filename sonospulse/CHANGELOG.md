@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.3
+- YouTube Music aus dem Dashboard: Pause/Stopp funktioniert wieder zuverlässig, am Ende der
+  Warteschlange hält die Musik an (keine Endlosschleife der letzten Sekunde mehr), ein neu
+  gewählter Song wird sofort übernommen statt zum alten zurückzuspringen.
+- Eigene YouTube-Music-Playlists (z. B. „Musik, die ich mag“) spielen mit dem Profil-Login.
+- Sonos-Favoriten ohne eigene Adresse starten über ihren Inhalt (Fehler „list index out of range“).
+- Lässt sich ein Song nicht abspielen, nennt die Meldung den Grund (z. B. altersbeschränkt).
+- Warteschlange: der laufende Song kann nicht mehr entfernt werden (mit ⏭ überspringen).
+
 ## 2.2.2
 - YouTube-Music-Profil: Anmeldung mit dem Cookie klappt jetzt (Fehler „oauth JSON provided …“ behoben).
 

@@ -76,6 +76,14 @@ QUEUE_PREFIXES = (
 )
 
 
+def _safe_uri(obj) -> str:
+    """DidlObject.get_uri() raises IndexError when there is no resource."""
+    try:
+        return (obj.get_uri() or "") if obj is not None else ""
+    except (IndexError, AttributeError):
+        return ""
+
+
 def _is_container(fav, uri: str) -> bool:
     """Playlist / album / saved queue (goes into the queue) vs. stream or single track."""
     if uri.startswith(QUEUE_PREFIXES):
@@ -605,9 +613,9 @@ class SonosManager:
         z = self.zone(coord_uid)
 
         def _do() -> str:
-            uri = fav.get_uri() or ""
-            meta = getattr(fav, "resource_meta_data", "") or ""
             ref = getattr(fav, "reference", None)
+            uri = _safe_uri(fav) or _safe_uri(ref)  # some favorites carry no resource of their own
+            meta = getattr(fav, "resource_meta_data", "") or ""
 
             def via_queue() -> None:
                 z.clear_queue()

@@ -128,6 +128,8 @@ class PlayQueue:
     def remove(self, qid: str) -> None:
         for i, it in enumerate(self.items):
             if it["qid"] == qid:
+                if i == self.index and self.active:
+                    raise ValueError("Der laufende Song kann nicht entfernt werden – mit ⏭ überspringen")
                 del self.items[i]
                 if i < self.index:
                     self.index -= 1

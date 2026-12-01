@@ -57,15 +57,24 @@ class CastZone {
     this.player = new SonosPulsePlayer((event) => this.notify(event), { fifo, zone: id });
     this.direct = null; // {list, index, client} when started from the dashboard (2.1)
     this.player.directNext = () => this.directStep(1);
+    // 2.2.3: playback started from the dashboard never goes through yt-cast-receiver's Player
+    // state machine (built for phones): its status drifted from ours (pause -> 409) and at the
+    // end it fell back to its own old queue/autoplay (old song came back, endless replays).
+    const p = this.player;
+    const dash = () => p.dashboard;
     this.actions = {
-      play: async () => (this.player.state === 'paused' ? this.player.resume() : true),
-      resume: async () => this.player.resume(),
-      pause: async () => (['playing', 'loading'].includes(this.player.state) ? this.player.pause() : true),
-      playpause: async () => (this.player.state === 'playing' ? this.player.pause() : this.player.resume()),
-      next: async () => (this.direct ? this.directStep(1) : this.player.next()),
-      previous: async () => (this.direct ? this.directStep(-1) : this.player.previous()),
-      stop: async () => this.player.stop(),
-      seek: async (body) => this.player.seek(Number(body?.position) || 0),
+      play: async () => (p.state === 'paused' ? (dash() ? p.doResume() : p.resume()) : true),
+      resume: async () => (dash() ? (p.state === 'paused' ? p.doResume() : true) : p.resume()),
+      pause: async () => {
+        if (!dash()) return ['playing', 'loading'].includes(p.state) ? p.pause() : true;
+        if (p.state === 'loading') return p.doStop(); // cancel a song that is still being resolved
+        return p.state === 'playing' ? p.doPause() : true;
+      },
+      playpause: async () => (p.state === 'playing' ? this.actions.pause() : this.actions.play()),
+      next: async () => (this.direct ? this.directStep(1) : (dash() ? false : p.next())),
+      previous: async () => (this.direct ? this.directStep(-1) : (dash() ? false : p.previous())),
+      stop: async () => (dash() ? p.doStop() : p.stop()),
+      seek: async (body) => (dash() ? p.doSeek(Number(body?.position) || 0) : p.seek(Number(body?.position) || 0)),
       direct: async (body) => this.playDirect(body?.videos, body?.client),
       // resolve the next queue song early (yt-dlp takes a few seconds) -> short gap between songs
       prefetch: async (body) => {
@@ -84,7 +93,8 @@ class CastZone {
     const clients = ytcr.Constants?.CLIENTS ?? {};
     this.direct = { list, index: 0, client: (client === 'YT' ? clients.YT : clients.YTMUSIC) ?? client ?? 'YTMUSIC' };
     log.info(`[${this.id}] direct playback: ${list.length} track(s)`);
-    return this.player.play({ id: list[0], client: this.direct.client }, 0);
+    this.player.dashboard = true;
+    return this.player.doPlay({ id: list[0], client: this.direct.client }, 0);
   }
 
   async directStep(delta) {
@@ -92,17 +102,12 @@ class CastZone {
     if (!d) return false;
     const i = d.index + delta;
     if (i < 0 || i >= d.list.length) {
-      if (delta > 0) {
-        // end of a dashboard-started list: SonosPulse's own queue decides what comes next.
-        // Returning true keeps the receiver from pausing/stopping on its own – that could
-        // race with (and cancel) the next song the queue is already starting.
-        this.direct = null;
-        return true;
-      }
+      // end of a dashboard-started list: SonosPulse's own queue decides what comes next
+      if (delta > 0) this.direct = null;
       return false;
     }
     d.index = i;
-    await this.player.play({ id: d.list[i], client: d.client }, 0);
+    await this.player.doPlay({ id: d.list[i], client: d.client }, 0);
     return true;
   }
 
@@ -132,6 +137,7 @@ class CastZone {
       const n = senderName(sender);
       this.senders.set(sender?.id ?? n, n);
       this.direct = null; // a phone takes over – its queue wins
+      this.player.dashboard = false;
       log.info(`[${this.id}] sender connected: ${n}`);
       this.notify('senderConnect');
     });
