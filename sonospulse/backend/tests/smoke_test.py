@@ -324,7 +324,41 @@ async def _favorites():
     mgr.executor.shutdown(wait=False)
 
 
+async def _music():
+    from types import SimpleNamespace
+
+    from app.music import MusicService
+
+    sp_track = {"uri": "spotify:track:1", "name": "Use Somebody", "artists": [{"name": "Kings of Leon"}],
+                "album": {"uri": "spotify:album:9", "images": [{"url": "s", "width": 64}, {"url": "m", "width": 300}]}}
+    item = MusicService._sp_item(sp_track, "track")
+    assert item == {"service": "spotify", "kind": "track", "id": "spotify:track:1", "title": "Use Somebody",
+                    "subtitle": "Kings of Leon", "cover": "m", "context": "spotify:album:9"}, item
+    yt = MusicService._yt_item({"resultType": "song", "videoId": "abcdefghijk", "title": "Hey You",
+                                "artists": [{"name": "Pink Floyd"}], "thumbnails": [{"url": "t1", "width": 60},
+                                                                                    {"url": "t2", "width": 120}]})
+    assert yt["kind"] == "song" and yt["subtitle"] == "Pink Floyd" and yt["cover"] == "t2", yt
+    assert MusicService._yt_item({"resultType": "episode"}) is None
+
+    # a song from an album starts the album at that song (so playback continues)
+    sent = []
+
+    class FakeHttp:
+        async def post(self, url, json=None):
+            sent.append((url.rsplit("/", 2)[-2:], json))
+            return SimpleNamespace(status_code=200, json=lambda: {"token": "t"})
+
+    activated = []
+    router = SimpleNamespace(activate_group=lambda uid: asyncio.sleep(0, activated.append(uid)))
+    svc = MusicService(Settings(), router)
+    svc.http = FakeHttp()
+    await svc.spotify_play("spotify:track:1", "spotify:album:9", uid="BAD")
+    assert activated == ["BAD"]
+    assert sent[-1] == (["player", "play"], {"uri": "spotify:album:9", "skip_to_uri": "spotify:track:1"}), sent
+
+
 if __name__ == "__main__":
+    asyncio.run(_music())
     asyncio.run(_favorites())
     test_bond_roles()
     test_scene_store()

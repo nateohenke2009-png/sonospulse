@@ -25,6 +25,7 @@ from .config import load_settings, setup_logging
 from .hub import Hub
 from .router import PlaybackRouter
 from .sonos import SonosManager
+from .music import MusicService
 from .zones import ZoneManager
 
 settings = load_settings()
@@ -40,6 +41,7 @@ class Ctx:
     spotify: SpotifyBridge
     youtube: YouTubeBridge
     zones: ZoneManager
+    music: MusicService
     art: ArtProxy
 
 
@@ -69,6 +71,7 @@ async def lifespan(_app: FastAPI):
     ctx.router.zone_pause = lambda coord: ctx.zones.transport(coord, "pause")
     ctx.router.zone_transport = ctx.zones.transport
     ctx.art = ArtProxy(lambda: {sp.ip for sp in ctx.sonos.speakers.values()})
+    ctx.music = MusicService(settings, ctx.router)
 
     await ctx.muxer.set_state(None, False, force=True)
     ctx.hub.start()
@@ -218,6 +221,37 @@ async def api_sleep_start(body: dict = Body(...)):
 @app.post("/api/sleep/cancel")
 async def api_sleep_cancel(body: dict | None = Body(default=None)):
     return _ok(await _dispatch("sleep_cancel", body or {}))
+
+
+# ---------------------------------------------------------------------- music browser (2.1)
+@app.get("/api/music/status")
+async def api_music_status():
+    return await ctx.music.status()
+
+
+@app.get("/api/music/spotify/search")
+async def api_spotify_search(q: str):
+    return await ctx.music.spotify_search(q)
+
+
+@app.get("/api/music/spotify/library")
+async def api_spotify_library():
+    return await ctx.music.spotify_library()
+
+
+@app.post("/api/music/spotify/play")
+async def api_spotify_play(body: dict = Body(...)):
+    return _ok(await ctx.music.spotify_play(body["uri"], body.get("context"), body.get("uid")))
+
+
+@app.get("/api/music/youtube/search")
+async def api_youtube_search(q: str):
+    return await ctx.music.youtube_search(q)
+
+
+@app.post("/api/music/youtube/play")
+async def api_youtube_play(body: dict = Body(...)):
+    return _ok(await ctx.music.youtube_play(body["kind"], body["id"], body.get("uid")))
 
 
 @app.get("/api/zones")

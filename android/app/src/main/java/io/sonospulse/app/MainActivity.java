@@ -239,6 +239,15 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> showSettings(false));
         }
 
+        /** Tablet mode in the dashboard: keep the display on while the app is in front. */
+        @JavascriptInterface
+        public void keepScreenOn(boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+
         @JavascriptInterface
         public String addresses() {
             String away = prefs.getString(KEY_AWAY, "");

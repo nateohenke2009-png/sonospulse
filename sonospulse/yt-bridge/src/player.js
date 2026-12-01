@@ -132,6 +132,14 @@ export class SonosPulsePlayer extends Player {
   async #onEnded() {
     log.info(`finished: ${this.meta?.title ?? '?'}`);
     this.notify('ended');
+    // 2.1: started from the dashboard (no phone) -> SonosPulse's own queue decides what comes next
+    if (this.directNext) {
+      try {
+        if (await this.directNext()) return;
+      } catch (err) {
+        log.warn('direct queue advance failed:', err.message);
+      }
+    }
     try {
       // yt-cast-receiver does not detect the end of a video itself:
       // pause, then advance (queue or autoplay); stop if there is nothing left.

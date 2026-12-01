@@ -50,12 +50,17 @@ function ZoneList({ zones, command, onError }) {
   );
 }
 
-export default function InfoSheet({ open, onClose, state, connected, command, onError }) {
+export default function InfoSheet({ open, onClose, state, connected, command, onError, tabletMode, setTabletMode }) {
   const b = state?.bridges ?? {};
   const yt = b.youtube ?? {};
   const sp = b.spotify ?? {};
   return (
     <Sheet open={open} onClose={onClose} title="System">
+      <div className="mb-5 rounded-2xl bg-white/5 px-4">
+        <Toggle label="Tablet-Modus (dieses Gerät)"
+          hint="Nach 3 Minuten ohne Berührung: großes Cover mit Uhr. In der Android-App bleibt das Display an."
+          checked={!!tabletMode} onChange={(v) => setTabletMode?.(v)} />
+      </div>
       <div className="mb-5 rounded-2xl bg-white/5 p-4">
         <div className="text-xs font-semibold uppercase tracking-widest text-white/45">YouTube „Mit TV-Code verknüpfen“</div>
         <div className="mt-1 font-mono text-3xl font-bold tracking-[0.15em] text-accent">

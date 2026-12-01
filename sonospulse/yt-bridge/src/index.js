@@ -54,16 +54,42 @@ class CastZone {
     this.pairingCode = null;
     this.receiver = null;
     this.player = new SonosPulsePlayer((event) => this.notify(event), { fifo, zone: id });
+    this.direct = null; // {list, index, client} when started from the dashboard (2.1)
+    this.player.directNext = () => this.directStep(1);
     this.actions = {
       play: async () => (this.player.state === 'paused' ? this.player.resume() : true),
       resume: async () => this.player.resume(),
       pause: async () => (['playing', 'loading'].includes(this.player.state) ? this.player.pause() : true),
       playpause: async () => (this.player.state === 'playing' ? this.player.pause() : this.player.resume()),
-      next: async () => this.player.next(),
-      previous: async () => this.player.previous(),
+      next: async () => (this.direct ? this.directStep(1) : this.player.next()),
+      previous: async () => (this.direct ? this.directStep(-1) : this.player.previous()),
       stop: async () => this.player.stop(),
       seek: async (body) => this.player.seek(Number(body?.position) || 0),
+      direct: async (body) => this.playDirect(body?.videos, body?.client),
     };
+  }
+
+  /** Play a list of video ids without a phone (dashboard / tablet). */
+  async playDirect(videos, client) {
+    const list = (Array.isArray(videos) ? videos : []).filter((v) => /^[\w-]{6,20}$/.test(v));
+    if (!list.length) throw new Error('no valid video ids');
+    const clients = ytcr.Constants?.CLIENTS ?? {};
+    this.direct = { list, index: 0, client: (client === 'YT' ? clients.YT : clients.YTMUSIC) ?? client ?? 'YTMUSIC' };
+    log.info(`[${this.id}] direct playback: ${list.length} track(s)`);
+    return this.player.play({ id: list[0], client: this.direct.client }, 0);
+  }
+
+  async directStep(delta) {
+    const d = this.direct;
+    if (!d) return false;
+    const i = d.index + delta;
+    if (i < 0 || i >= d.list.length) {
+      if (delta > 0) this.direct = null; // end of the list
+      return false;
+    }
+    d.index = i;
+    await this.player.play({ id: d.list[i], client: d.client }, 0);
+    return true;
   }
 
   status() {
@@ -91,6 +117,7 @@ class CastZone {
     this.receiver.on('senderConnect', (sender) => {
       const n = senderName(sender);
       this.senders.set(sender?.id ?? n, n);
+      this.direct = null; // a phone takes over – its queue wins
       log.info(`[${this.id}] sender connected: ${n}`);
       this.notify('senderConnect');
     });

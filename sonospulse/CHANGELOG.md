@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0 – Musik & Tablet
+- **Musik direkt im Dashboard** (Knopf „Musik“): Spotify – deine Playlists, Lieblingssongs, zuletzt
+  gehört und Suche; YouTube Music – Suche nach Songs, Alben, Playlists (ein Song startet einen Mix).
+  Spielt in der oben gewählten Gruppe, ganz ohne Handy. Spotify braucht keine Entwickler-App: „Sonos“
+  muss nur einmal in der Spotify-App ausgewählt worden sein.
+- Apple Music: über Sonos-Favoriten (in der S1-App speichern), Hinweis im Reiter Favoriten.
+- **Tablet-Modus** (ⓘ-Menü): nach 3 Min. ohne Berührung Bilderrahmen mit Cover und Uhr; in der
+  Android-App bleibt das Display an.
+
 ## 2.0.1
 - Sonos-Favoriten starten zuverlässiger: SonosPulse probiert wie die Sonos-App mehrere Wege
   (Stream, Song, Playlist/Album). Klappt keiner, erscheint eine verständliche Meldung mit dem Grund.

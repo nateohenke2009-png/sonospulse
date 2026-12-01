@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Backdrop from './components/Backdrop.jsx';
-import FavoritesDrawer, { FavoritesGrid } from './components/Favorites.jsx';
+import MusicBrowser, { MusicDrawer } from './components/MusicBrowser.jsx';
 import { Chevron, Disc, Expand, Info, Rooms, Star } from './components/Icons.jsx';
 import InfoSheet from './components/InfoSheet.jsx';
+import Screensaver, { useTabletMode } from './components/Screensaver.jsx';
 import NowPlaying from './components/NowPlaying.jsx';
 import RoomsPanel from './components/RoomsPanel.jsx';
 import { useSonosPulse } from './hooks/useSonosPulse.js';
@@ -106,6 +107,7 @@ export default function App() {
   const [infoOpen, setInfoOpen] = useState(false);
   const [toast, setToast] = useState(null);
   useKioskWakeLock();
+  const [tabletMode, setTabletMode] = useTabletMode();
 
   const np = state?.now_playing ?? {};
   const cover = artUrl(np.cover);
@@ -148,8 +150,8 @@ export default function App() {
         <span title={connected ? 'Live verbunden' : 'Verbinde …'}
           className={`mr-2 h-2.5 w-2.5 rounded-full ${connected ? 'bg-emerald-400 shadow-[0_0_10px] shadow-emerald-400/70' : 'animate-pulse bg-amber-400'}`} />
         {desktop && (
-          <button type="button" aria-label="Favoriten" onClick={() => setFavOpen(true)} className="btn-icon h-11 gap-2 px-4 text-sm font-semibold">
-            <Star /> Favoriten
+          <button type="button" aria-label="Musik" onClick={() => setFavOpen(true)} className="btn-icon h-11 gap-2 px-4 text-sm font-semibold">
+            <Star /> Musik
           </button>
         )}
         <button type="button" aria-label="Vollbild" onClick={fullscreen} className="btn-icon h-11 w-11"><Expand /></button>
@@ -182,14 +184,14 @@ export default function App() {
             {tab === 'now' && <div className="flex min-h-full items-center py-4">{nowPlaying(true)}</div>}
             {tab === 'rooms' && <RoomsPanel state={state} command={command} onError={onError} />}
             {tab === 'favs' && (
-              <FavoritesGrid favorites={state?.favorites} command={command} onError={onError} onPlayed={() => setTab('now')} />
+              <MusicBrowser state={state} command={command} onError={onError} onPlayed={() => setTab('now')} />
             )}
           </main>
           <nav className="glass-strong pb-safe grid grid-cols-3 border-x-0 border-b-0">
             {[
               ['now', 'Wiedergabe', Disc],
               ['rooms', 'Räume', Rooms],
-              ['favs', 'Favoriten', Star],
+              ['favs', 'Musik', Star],
             ].map(([id, label, Icon]) => (
               <button key={id} type="button" onClick={() => setTab(id)}
                 className={`flex flex-col items-center gap-1 py-2.5 text-xs font-semibold transition ${tab === id ? 'text-white' : 'text-white/45'}`}>
@@ -201,10 +203,11 @@ export default function App() {
         </>
       )}
 
-      <FavoritesDrawer open={favOpen} onClose={() => setFavOpen(false)}
-        favorites={state?.favorites} command={command} onError={onError} />
+      <MusicDrawer open={favOpen} onClose={() => setFavOpen(false)}
+        state={state} command={command} onError={onError} />
       <InfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} state={state} connected={connected}
-        command={command} onError={onError} />
+        command={command} onError={onError} tabletMode={tabletMode} setTabletMode={setTabletMode} />
+      <Screensaver enabled={tabletMode} np={np} groupName={activeGroup?.name} />
 
       {toast && (
         <div className="animate-in fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-red-500/90 px-5 py-2.5 text-sm font-medium shadow-xl lg:bottom-8">

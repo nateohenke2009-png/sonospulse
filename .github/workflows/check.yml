@@ -104,6 +104,11 @@ jobs:
           size=$(stat -c %s "$RUNNER_TEMP/zone.mp3"); echo "received $size bytes in 5 s"
           test "$size" -gt 100000
 
+      - name: Music browser API answers (Spotify needs a session -> clear hint, YT Music available)
+        run: |
+          m=$(curl -sf -m 20 http://127.0.0.1:8077/api/music/status); echo "$m"
+          echo "$m" | jq -e '.spotify.available == false and (.spotify.reason | length) > 0 and .youtube.available == true'
+
       - name: Dashboard is served
         run: curl -sf -m 5 http://127.0.0.1:8077/ | grep -q '<div id="root">'
 
