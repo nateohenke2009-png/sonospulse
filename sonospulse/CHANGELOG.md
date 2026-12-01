@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.1
+- **YouTube-Music-Profile prüfen jetzt echt, ob YouTube angemeldet ist.** Vorher lud auch ohne
+  gültige Anmeldung die allgemeine Startseite – das sah aus wie „klappt“, zeigte aber fremde
+  Vorschläge statt deiner Musik. Jetzt: Anzeige „Angemeldet als …“, sonst ein klarer Hinweis mit
+  „Neu anmelden“. Auch der Selbsttest prüft jedes Profil.
+- Anleitung: Cookie in einem **Inkognito-Fenster** holen und das Fenster danach nur schließen –
+  so macht Google den Cookie nicht ungültig.
+- Warteschlange: Ein neu gewählter Song übernimmt sofort, auch wenn der vorige noch lädt.
+- YouTube-Start darf bis zu 60 s dauern (langsame Hosts) – vorher brach die Warteschlange nach 15 s ab.
+
 ## 2.3.0 – Playlists öffnen
 - **Playlists, Alben und Künstler öffnen:** Ein Tipp zeigt alle Songs. Oben **Alle abspielen** und
   **Zufällig**; ein Tipp auf einen Song spielt ab dort weiter (wie in der App). Bei jedem Song

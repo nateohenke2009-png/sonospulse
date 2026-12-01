@@ -74,7 +74,17 @@ async def self_test(ctx) -> list[dict]:
     add("Musik-Bereich: Spotify", music["spotify"]["available"], music["spotify"]["reason"] or "verbunden")
     add("Musik-Bereich: YouTube Music", music["youtube"]["available"], music["youtube"]["reason"] or "bereit")
     profiles = ctx.music.profiles.list()
-    add("YouTube-Music-Profile", None, ", ".join(p["name"] for p in profiles) or "keine angelegt")
+    if not profiles:
+        add("YouTube-Music-Profile", None, "keine angelegt")
+    for p in profiles:
+        from .music import account_name  # local import: keeps diagnostics importable without ytmusicapi
+        try:
+            acc = await account_name(await ctx.music.profiles.client(p["id"]))
+        except Exception as exc:  # noqa: BLE001
+            acc, err = None, str(exc)[:120]
+        else:
+            err = "nicht angemeldet – Profil neu anmelden"
+        add(f"YouTube-Music-Profil „{p['name']}“", bool(acc), f"angemeldet als {acc}" if acc else err)
 
     bundled, installed = _version(BUNDLED_INTEGRATION), _version(HA_INTEGRATION)
     if bundled:

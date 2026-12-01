@@ -237,7 +237,8 @@ class MusicService:
             raise RuntimeError("Nichts zum Abspielen gefunden")
         if uid:
             await self.router.activate_group(uid)
-        r = await self.http.post(f"{self.yt}/control/direct", json={"videos": ids[:100], "client": "YTMUSIC"})
+        r = await self.http.post(f"{self.yt}/control/direct", json={"videos": ids[:100], "client": "YTMUSIC"},
+                                 timeout=60.0)
         if r.status_code >= 400:
             raise RuntimeError(f"YouTube Music konnte nicht starten: {_yt_error(r)}")
         return len(ids)
@@ -333,6 +334,21 @@ def sapisid_hash(sapisid: str, origin: str = "https://music.youtube.com") -> str
     return f"SAPISIDHASH {ts}_{hashlib.sha1(f'{ts} {sapisid} {origin}'.encode()).hexdigest()}"
 
 
+NOT_LOGGED_IN = ("YouTube hat die Anmeldung nicht angenommen – der Cookie ist abgelaufen oder ungültig. "
+                 "Tipp: in einem Inkognito-Fenster bei music.youtube.com anmelden, den Cookie kopieren und das "
+                 "Fenster danach schließen (nicht abmelden).")
+
+
+async def account_name(ytm) -> str | None:
+    """Name of the logged-in Google account, None when YouTube treats the requests as logged out."""
+    try:
+        info = await asyncio.to_thread(ytm.get_account_info)
+        return (info or {}).get("accountName") or (info or {}).get("channelHandle") or None
+    except Exception as exc:  # noqa: BLE001 – logged out: the account menu has no active account
+        log.info("YouTube Music account check: not logged in (%s)", str(exc)[:120])
+        return None
+
+
 class YtProfiles:
     """Several YouTube Music accounts ("Nate", "Dad"): browser headers -> ytmusicapi auth file."""
 
@@ -371,16 +387,22 @@ class YtProfiles:
             raise ValueError(f"Die Anmeldedaten konnten nicht gelesen werden: {exc}") from exc
         try:
             ytm = await asyncio.to_thread(lambda: YTMusic(str(tmp), language="de", location="DE"))
-            await asyncio.to_thread(ytm.get_home, 1)  # proves the login works
         except Exception as exc:  # noqa: BLE001
             tmp.unlink(missing_ok=True)
             log.warning("YouTube Music login check failed: %s", exc)
             raise ValueError(f"Anmeldung bei YouTube Music fehlgeschlagen: {exc}") from exc
+        # 2.3.1: the home page also loads when logged OUT – only the account menu proves the login
+        account = await account_name(ytm)
+        if not account:
+            tmp.unlink(missing_ok=True)
+            raise ValueError(NOT_LOGGED_IN)
         tmp.replace(self.auth_file(pid))
         self._clients.pop(pid, None)
-        profiles = [p for p in self.list() if p["id"] != pid] + [{"id": pid, "name": name}]
+        entry = {"id": pid, "name": name, "account": account}
+        profiles = [p for p in self.list() if p["id"] != pid] + [entry]
         self._write(profiles)
-        return {"id": pid, "name": name}
+        log.info("YouTube Music profile %r logged in as %r", name, account)
+        return entry
 
     def delete(self, pid: str) -> None:
         self._write([p for p in self.list() if p["id"] != pid])
@@ -503,7 +525,8 @@ async def start_queue_item(self: MusicService, item: dict, upcoming: dict | None
         if r.status_code >= 400:
             raise RuntimeError(f"Spotify konnte nicht starten (HTTP {r.status_code})")
     else:
-        r = await self.http.post(f"{self.yt}/control/direct", json={"videos": [item["ref"]], "client": "YTMUSIC"})
+        r = await self.http.post(f"{self.yt}/control/direct", json={"videos": [item["ref"]], "client": "YTMUSIC"},
+                                 timeout=60.0)  # yt-dlp may need a while on small hosts
         if r.status_code >= 400:
             raise RuntimeError(f"„{item.get('title') or item['ref']}“ lässt sich nicht abspielen: {_yt_error(r)}")
     if upcoming and upcoming["source"] == "youtube":
@@ -513,12 +536,15 @@ async def start_queue_item(self: MusicService, item: dict, upcoming: dict | None
 
 async def youtube_home(self: MusicService, pid: str) -> dict:
     ytm = await self.profiles.client(pid)
-    home, liked, playlists = await asyncio.gather(
+    home, liked, playlists, account = await asyncio.gather(
         asyncio.to_thread(ytm.get_home, 6),
         asyncio.to_thread(ytm.get_liked_songs, 40),
         asyncio.to_thread(ytm.get_library_playlists, 25),
+        account_name(ytm),
         return_exceptions=True,
     )
+    if isinstance(account, Exception):
+        account = None
     if all(isinstance(x, Exception) for x in (home, liked, playlists)):
         raise RuntimeError(f"Anmeldung abgelaufen oder ungültig – bitte das Profil neu anmelden ({home})")
     shelves = []
@@ -537,7 +563,8 @@ async def youtube_home(self: MusicService, pid: str) -> dict:
     for shelf in shelves:
         for it in shelf["items"]:
             it["profile"] = pid
-    return {"shelves": shelves}
+    # logged out -> YouTube shows a generic start page; say so instead of pretending it is yours
+    return {"shelves": shelves, "account": account, "warning": None if account else NOT_LOGGED_IN}
 
 
 MusicService.search_all = search_all

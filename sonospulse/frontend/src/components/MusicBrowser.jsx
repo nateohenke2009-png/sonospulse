@@ -206,11 +206,12 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
   return (
     <Sheet open={open} onClose={onClose} title={profile ? `„${profile.name}“ neu anmelden` : 'YouTube-Music-Profil hinzufügen'}>
       <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-sm text-white/65">
-        <li>Am <b>PC</b> in Chrome oder Edge <b>music.youtube.com</b> öffnen und mit dem gewünschten Konto anmelden.</li>
+        <li>Am <b>PC</b> in Chrome oder Edge ein <b>Inkognito-Fenster</b> öffnen (Strg+Umschalt+N), dort <b>music.youtube.com</b> öffnen und mit dem gewünschten Konto anmelden.</li>
         <li><b>F12</b> drücken → Reiter <b>„Netzwerk“</b> (Network) → ins Filterfeld <b>browse</b> tippen.</li>
         <li>Auf der Seite links <b>„Startseite“</b> klicken → einen Eintrag <b>browse?…</b> anklicken → <b>Header</b>.</li>
         <li>Unter <b>„Anfrage-Header“</b> bei <b>cookie</b> den <b>ganzen langen Wert</b> markieren und kopieren.</li>
         <li>Unten einfügen – nur den Wert genügt. (Alle Anfrage-Header gehen auch.)</li>
+        <li>Nach dem Speichern das Inkognito-Fenster einfach <b>schließen – nicht abmelden</b>. Sonst macht Google den Cookie ungültig.</li>
       </ol>
       <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="yt-name">Name</label>
       <input id="yt-name" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="z. B. Nate"
@@ -234,6 +235,7 @@ function YouTubeHome({ onAction, busy, onError }) {
   const [active, setActive] = useState(() => localStorage.getItem('sonospulse.ytprofile') || '');
   const [home, setHome] = useState(null);
   const [sheet, setSheet] = useState(null); // null | 'new' | profile
+  const [tick, setTick] = useState(0); // reload the home page after a re-login
   const load = () => apiGet('music/youtube/profiles').then(setProfiles).catch(() => setProfiles([]));
   useEffect(() => { load(); }, []);
   const current = profiles?.find((p) => p.id === active) ?? profiles?.[0];
@@ -244,7 +246,7 @@ function YouTubeHome({ onAction, busy, onError }) {
     setHome(null);
     apiGet(`music/youtube/home?profile=${encodeURIComponent(current.id)}`)
       .then(setHome).catch((e) => setHome({ error: e.message }));
-  }, [current?.id]);
+  }, [current?.id, tick]);
 
   const remove = async (p) => {
     if (!window.confirm(`Profil „${p.name}“ entfernen?`)) return;
@@ -258,7 +260,7 @@ function YouTubeHome({ onAction, busy, onError }) {
           <button key={p.id} type="button" onClick={() => setActive(p.id)}
             onContextMenu={(e) => { e.preventDefault(); remove(p); }}
             className={`chip px-4 py-2 text-sm transition ${current?.id === p.id ? 'bg-white text-black' : 'bg-white/10 ring-1 ring-white/10'}`}>
-            {p.name}
+            {p.name}{p.account && p.account !== p.name ? <span className="opacity-60"> · {p.account}</span> : null}
           </button>
         ))}
         <button type="button" onClick={() => setSheet('new')}
@@ -280,6 +282,16 @@ function YouTubeHome({ onAction, busy, onError }) {
           </button>
         </div>
       )}
+      {home?.warning && (
+        <div className="mb-4 rounded-2xl bg-amber-500/15 p-4 text-sm text-amber-100">
+          <b>{current?.name} ist bei YouTube nicht angemeldet</b> – darum siehst du hier allgemeine Vorschläge statt deiner Musik.
+          <div className="mt-1 text-amber-100/70">{home.warning}</div>
+          <button type="button" onClick={() => setSheet(current)} className="mt-3 block w-full rounded-xl bg-white/10 py-2 font-semibold text-white">
+            {current?.name} neu anmelden
+          </button>
+        </div>
+      )}
+      {home?.account && <div className="mb-3 px-2 text-xs text-white/45">Angemeldet als <b className="text-white/70">{home.account}</b></div>}
       {home?.shelves?.map((s) => <Section key={s.title} title={s.title} items={s.items} onAction={onAction} busy={busy} />)}
       {current && home && !home.error && (
         <button type="button" onClick={() => remove(current)} className="mt-2 text-xs text-white/35 hover:text-white/60">
@@ -288,7 +300,7 @@ function YouTubeHome({ onAction, busy, onError }) {
       )}
 
       <ProfileSheet open={!!sheet} profile={sheet && sheet !== 'new' ? sheet : null} onClose={() => setSheet(null)}
-        onSaved={load} onError={onError} />
+        onSaved={() => { load(); setTick((t) => t + 1); }} onError={onError} />
     </>
   );
 }

@@ -404,6 +404,38 @@ async def _queue():
         assert q.items == [] and PlayQueue(d, start, pause, lambda: None).items == []
 
 
+async def _queue_preempt():
+    """2.3.1: choosing another song while one is still loading must not wait for it."""
+    from app.playqueue import PlayQueue
+
+    gate = asyncio.Event()
+    started = []
+
+    async def start_item(item):
+        started.append(item["ref"])
+        if item["ref"] == "slow":
+            await gate.wait()
+            raise RuntimeError("superseded song failed late")
+
+    async def pause_source(_):
+        pass
+
+    with tempfile.TemporaryDirectory() as d:
+        q = PlayQueue(d, start_item, pause_source, lambda: None)
+        yt = lambda ref: {"source": "youtube", "ref": ref, "title": ref}
+        slow = asyncio.create_task(q.play_now([yt("slow")]))
+        await asyncio.sleep(0.01)
+        await asyncio.wait_for(q.play_now([yt("fast")]), 1)  # does not wait for "slow"
+        assert q.current["ref"] == "fast" and q.active
+        gate.set()
+        try:
+            await slow
+        except RuntimeError:
+            pass
+        assert q.active and q.current["ref"] == "fast", "a late failure of the old song must not stop the queue"
+    print("queue preempt ok")
+
+
 def test_yt_headers():
     from app.music import normalize_yt_headers as _norm
 
@@ -495,4 +527,5 @@ if __name__ == "__main__":
     asyncio.run(_queue())
     test_lyrics()
     test_yt_headers()
+    asyncio.run(_queue_preempt())
     print("smoke tests OK")

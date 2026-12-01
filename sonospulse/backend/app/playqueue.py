@@ -46,6 +46,7 @@ class PlayQueue:
         self.last_pos = 0.0
         self.last_dur: float | None = None
         self._lock = asyncio.Lock()
+        self._gen = 0  # bumps with every started song; a newer choice wins over one still loading
         self._load()
 
     # ------------------------------------------------------------------ persistence
@@ -100,30 +101,37 @@ class PlayQueue:
             if not self.active:
                 pos = len(self.items)
             self.items[pos:pos] = new
-            await self._start(pos)
+            launch = self._select(pos)
+        await self._launch(*launch)
 
     async def play_next(self, items: list[dict]) -> None:
         new = self._new(items)
         if not new:
             raise ValueError("nichts hinzuzufügen")
+        launch = None
         async with self._lock:
             pos = self.index + 1 if self.current else len(self.items)
             self.items[pos:pos] = new
-            if not self.active:
-                await self._start(pos)
-                return
-            self._changed()
+            if self.active:
+                self._changed()
+            else:
+                launch = self._select(pos)
+        if launch:
+            await self._launch(*launch)
 
     async def add(self, items: list[dict]) -> None:
         new = self._new(items)
         if not new:
             raise ValueError("nichts hinzuzufügen")
+        launch = None
         async with self._lock:
             self.items.extend(new)
-            if not self.active:
-                await self._start(len(self.items) - len(new))
-                return
-            self._changed()
+            if self.active:
+                self._changed()
+            else:
+                launch = self._select(len(self.items) - len(new))
+        if launch:
+            await self._launch(*launch)
 
     def remove(self, qid: str) -> None:
         for i, it in enumerate(self.items):
@@ -178,23 +186,35 @@ class PlayQueue:
             i = next((n for n, it in enumerate(self.items) if it["qid"] == qid), None)
             if i is None:
                 raise KeyError(f"unknown queue item {qid}")
-            await self._start(i)
+            launch = self._select(i)
+        await self._launch(*launch)
 
     # ------------------------------------------------------------------ playback
-    async def _start(self, i: int) -> None:
+    def _select(self, i: int) -> tuple[dict, int]:
+        """Make song i the current one (under the lock); the slow start happens in _launch."""
         self.index = i
         item = self.items[i]
         self.active = True
         self.started_at = time.monotonic()
         self.last_pos, self.last_dur = 0.0, item.get("duration")
+        self._gen += 1
         log.info("queue: %d/%d %s – %s (%s)", i + 1, len(self.items), item["title"], item["subtitle"], item["source"])
         self._changed()
+        return item, self._gen
+
+    async def _launch(self, item: dict, gen: int) -> None:
+        # NOT under the lock: resolving a YouTube song can take many seconds, and picking
+        # another song meanwhile must not wait for it (the bridge drops the superseded one)
         try:
             await self.start_item(item)
         except Exception:
-            self.active = False
-            self._changed()
+            if gen == self._gen:
+                self.active = False
+                self._changed()
             raise
+
+    async def _start(self, i: int) -> None:
+        await self._launch(*self._select(i))
 
     def upcoming(self) -> dict | None:
         return self.items[self.index + 1] if self.index + 1 < len(self.items) else None
@@ -202,28 +222,29 @@ class PlayQueue:
     async def next(self, natural: bool = False) -> bool:
         async with self._lock:
             if natural and self.repeat == "one" and self.current:
-                await self._start(self.index)
-                return True
-            if self.index + 1 < len(self.items):
-                await self._start(self.index + 1)
-                return True
-            if self.repeat == "all" and self.items:
-                await self._start(0)
-                return True
-            # end of the queue
-            cur = self.current
-            self.active = False
-            self._changed()
-            if natural and cur:
-                await self.pause_source(cur["source"])  # stop Spotify autoplay from taking over
-            return False
+                launch = self._select(self.index)
+            elif self.index + 1 < len(self.items):
+                launch = self._select(self.index + 1)
+            elif self.repeat == "all" and self.items:
+                launch = self._select(0)
+            else:
+                # end of the queue
+                cur = self.current
+                self.active = False
+                self._changed()
+                if natural and cur:
+                    await self.pause_source(cur["source"])  # stop Spotify autoplay from taking over
+                return False
+        await self._launch(*launch)
+        return True
 
     async def previous(self, position: float) -> None:
         async with self._lock:
             if position > 5 or self.index <= 0:
-                await self._start(max(self.index, 0))  # restart the current song
+                launch = self._select(max(self.index, 0))  # restart the current song
             else:
-                await self._start(self.index - 1)
+                launch = self._select(self.index - 1)
+        await self._launch(*launch)
 
     async def on_bridge_event(self, source: str, event: str, state: Any) -> None:
         """Called for every event of the default Spotify / YouTube bridge."""
