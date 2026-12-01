@@ -1,6 +1,7 @@
 """Self-test and recent log for the dashboard's "Diagnose" section (2.2)."""
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import platform
@@ -72,20 +73,30 @@ async def self_test(ctx) -> list[dict]:
         add("Raum-Geräte (Mehrraum)", not offline,
             f"{len(enabled)} aktiv" + (f", noch nicht bereit: {', '.join(offline)}" if offline else ""))
 
-    music = await ctx.music.status()
+    try:
+        music = await asyncio.wait_for(ctx.music.status(), 12)
+    except asyncio.TimeoutError:
+        timeout = {"available": False, "reason": "antwortet nicht (Zeitüberschreitung)"}
+        music = {"spotify": timeout, "youtube": timeout}
     add("Musik-Bereich: Spotify", music["spotify"]["available"], music["spotify"]["reason"] or "verbunden")
     add("Musik-Bereich: YouTube Music", music["youtube"]["available"], music["youtube"]["reason"] or "bereit")
     profiles = ctx.music.profiles.list()
     if not profiles:
         add("YouTube-Music-Profile", None, "keine angelegt")
-    for p in profiles:
-        from .music import account_name  # local import: keeps diagnostics importable without ytmusicapi
+    from .music import account_name  # local import: keeps diagnostics importable without ytmusicapi
+
+    async def profile_login(p):
+        # 2.6.1: all profiles at once and at most 12 s – the self-test used to hang on YouTube
         try:
-            acc = await account_name(await ctx.music.profiles.client(p["id"]))
+            acc = await asyncio.wait_for(account_name(await ctx.music.profiles.client(p["id"])), 12)
+            return acc, "nicht angemeldet – Profil neu anmelden"
+        except asyncio.TimeoutError:
+            return None, "YouTube antwortet nicht (Zeitüberschreitung)"
         except Exception as exc:  # noqa: BLE001
-            acc, err = None, str(exc)[:120]
-        else:
-            err = "nicht angemeldet – Profil neu anmelden"
+            return None, str(exc)[:120]
+
+    logins = await asyncio.gather(*(profile_login(p) for p in profiles))
+    for p, (acc, err) in zip(profiles, logins):
         ka = ctx.music.profiles.keepalive.get(p["id"])
         if ka:
             mins = int((time.time() - ka["at"]) / 60)

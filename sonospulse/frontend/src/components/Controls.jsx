@@ -69,8 +69,8 @@ export function Sheet({ open, onClose, title, children }) {
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="glass-strong animate-in pb-safe scroll-thin relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl p-6 sm:rounded-3xl">
+      <div className="sheet-scrim absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="sheet-panel glass-strong animate-in pb-safe scroll-thin relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl p-6 sm:rounded-3xl">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="truncate text-xl font-bold">{title}</h2>
           <button type="button" aria-label="Schließen" onClick={onClose} className="btn-icon h-10 w-10 shrink-0"><Close /></button>

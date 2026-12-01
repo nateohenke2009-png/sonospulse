@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.1
+- Heller Modus: graue Nebentexte (z. B. „frei“, Künstler) besser lesbar; Menüs heben sich mit
+  leichtem Schatten und abgedunkeltem Hintergrund klar ab.
+- Selbsttest prüft die YouTube-Profile gleichzeitig und wartet höchstens 12 s – er hängt nicht mehr.
+
 ## 2.6.0 – Heller Modus
 - **Darstellung Automatisch / Hell / Dunkel** im ⓘ-Menü, pro Gerät. „Automatisch“ folgt dem Handy
   bzw. Computer. Hell: weiße, milchige Flächen, dunkle Schrift, das Cover färbt den Hintergrund

@@ -159,3 +159,13 @@ html.light .text-amber-100\/70 { color: rgb(146 64 14 / 0.8); }
 html.light .bg-amber-500\/15 { background-color: rgb(245 158 11 / 0.18); }
 html.light .text-\[\#5ef08f\] { color: #15803d; }
 html.light .text-\[\#ff6b84\] { color: #be123c; }
+
+/* 2.6.1 light mode readability: faint secondary text gets darker (measured 3.2:1 -> ~4.6:1) */
+html.light .text-white\/45,
+html.light .text-white\/50,
+html.light .text-white\/55 { color: rgb(var(--fg) / 0.7); }
+html.light .text-white\/30,
+html.light .text-white\/35,
+html.light .text-white\/40 { color: rgb(var(--fg) / 0.58); }
+html.light .sheet-scrim { background-color: rgb(20 20 28 / 0.28); }
+html.light .sheet-panel { box-shadow: 0 24px 70px -20px rgba(30, 20, 40, 0.45); }
