@@ -22,8 +22,10 @@ class MuxerClient:
         self.base = f"http://127.0.0.1:{settings.stream_port}"
         self.http = httpx.AsyncClient(timeout=2.0)
         self._state: tuple[str | None, bool] | None = None
+        self._zone_state: dict[str, tuple[str | None, bool]] = {}
 
     async def set_state(self, source: str | None, playing: bool, force: bool = False) -> None:
+        """Default zone (1.x behaviour)."""
         if not force and self._state == (source, playing):
             return
         try:
@@ -32,6 +34,30 @@ class MuxerClient:
         except httpx.HTTPError as exc:
             log.warning("muxer control failed: %s", exc)
             self._state = None
+
+    async def set_zone_state(self, zone: str, source: str | None, playing: bool) -> None:
+        if self._zone_state.get(zone) == (source, playing):
+            return
+        try:
+            r = await self.http.post(f"{self.base}/control", json={"zone": zone, "source": source, "playing": playing})
+            if r.status_code < 400:
+                self._zone_state[zone] = (source, playing)
+        except httpx.HTTPError as exc:
+            log.warning("muxer zone control failed: %s", exc)
+            self._zone_state.pop(zone, None)
+
+    async def add_zone(self, zone: str) -> dict:
+        r = await self.http.post(f"{self.base}/zones", json={"id": zone})
+        r.raise_for_status()
+        self._zone_state.pop(zone, None)
+        return r.json()
+
+    async def remove_zone(self, zone: str) -> None:
+        self._zone_state.pop(zone, None)
+        try:
+            await self.http.post(f"{self.base}/zones/remove", json={"id": zone})
+        except httpx.HTTPError as exc:
+            log.debug("muxer remove zone failed: %s", exc)
 
     async def status(self) -> dict | None:
         try:
@@ -85,18 +111,24 @@ class BridgeState:
 class SpotifyBridge:
     """go-librespot: REST control + websocket event stream (/events)."""
 
-    def __init__(self, settings: Settings, on_event: EventCallback) -> None:
-        self.base = f"http://127.0.0.1:{settings.librespot_api_port}"
-        self.ws_url = f"ws://127.0.0.1:{settings.librespot_api_port}/events"
+    def __init__(self, settings: Settings, on_event: EventCallback, port: int | None = None,
+                 device_name: str | None = None) -> None:
+        port = port or settings.librespot_api_port
+        self.base = f"http://127.0.0.1:{port}"
+        self.ws_url = f"ws://127.0.0.1:{port}/events"
         self.http = httpx.AsyncClient(timeout=4.0)
         self.state = BridgeState("spotify")
         self.on_event = on_event
-        self.device_name = settings.device_name
+        self.device_name = device_name or settings.device_name
         self._task: asyncio.Task | None = None
         self.last_volume_change = 0.0
 
     def start(self) -> None:
         self._task = asyncio.create_task(self._run())
+
+    def stop(self) -> None:
+        if self._task:
+            self._task.cancel()
 
     async def _run(self) -> None:
         backoff = 1.0
@@ -214,11 +246,15 @@ class SpotifyBridge:
 class YouTubeBridge:
     """yt-bridge (Node): pushes events to /internal/youtube, accepts control on :8098."""
 
-    def __init__(self, settings: Settings, on_event: EventCallback) -> None:
-        self.base = f"http://127.0.0.1:{settings.yt_control_port}"
+    def __init__(self, settings: Settings, on_event: EventCallback, zone: str | None = None,
+                 on_missing: Callable[[], Awaitable[None]] | None = None) -> None:
+        root = f"http://127.0.0.1:{settings.yt_control_port}"
+        # default zone keeps the 1.x routes; extra zones live under /zones/<id>
+        self.base = f"{root}/zones/{zone}" if zone else root
         self.http = httpx.AsyncClient(timeout=4.0)
         self.state = BridgeState("youtube")
         self.on_event = on_event
+        self.on_missing = on_missing  # called when the bridge does not know this zone (restarted)
         self.pairing_code: str | None = None
         self.senders: list[str] = []
         self._task: asyncio.Task | None = None
@@ -227,11 +263,18 @@ class YouTubeBridge:
     def start(self) -> None:
         self._task = asyncio.create_task(self._watch())
 
+    def stop(self) -> None:
+        if self._task:
+            self._task.cancel()
+
     async def _watch(self) -> None:
         """Health check + resync in case a webhook got lost."""
         while True:
             try:
                 r = await self.http.get(f"{self.base}/status")
+                if r.status_code == 404 and self.on_missing:
+                    await self.on_missing()
+                    raise ValueError("zone missing in yt-bridge")
                 was_online = self.state.online
                 self.apply_status(r.json())
                 if not was_online:

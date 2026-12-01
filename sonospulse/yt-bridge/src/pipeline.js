@@ -26,12 +26,12 @@ async function openFifo(path) {
   throw new Error(`FIFO ${path} has no reader (is the muxer running?)`);
 }
 
-async function flushMuxer() {
+async function flushMuxer(zone) {
   try {
     await fetch(`${config.muxerUrl}/flush`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ source: 'youtube', window_ms: 200 }),
+      body: JSON.stringify({ zone, source: 'youtube', window_ms: 200 }),
       signal: AbortSignal.timeout(1500),
     });
   } catch (err) {
@@ -40,8 +40,10 @@ async function flushMuxer() {
 }
 
 export class AudioPipeline extends EventEmitter {
-  constructor() {
+  constructor({ fifo = config.fifo, zone = 'default' } = {}) {
     super();
+    this.fifo = fifo || config.fifo;
+    this.zone = zone || 'default';
     this.gen = 0;
     this.cur = null;
     this.src = null;
@@ -78,7 +80,7 @@ export class AudioPipeline extends EventEmitter {
     const cur = this.cur;
     this.cur = null;
     if (cur) this.#teardown(cur);
-    await flushMuxer();
+    await flushMuxer(this.zone);
   }
 
   #teardown(cur) {
@@ -89,7 +91,7 @@ export class AudioPipeline extends EventEmitter {
   }
 
   async #spawn(gen, offset) {
-    const fd = await openFifo(config.fifo);
+    const fd = await openFifo(this.fifo);
     if (gen !== this.gen) {
       fs.closeSync(fd);
       return;

@@ -28,6 +28,10 @@ class Settings:
     idle_stop_minutes: int = 15
     sync_source_volume: bool = False
     log_level: str = "info"
+    # 2.0: one Spotify/YouTube device per room, Verbund and scene
+    multiroom: bool = True
+    # test-only: extra zones without rooms (CI checks that their devices come up)
+    virtual_zones: list[str] = field(default_factory=list)
     # ports / paths (not exposed in the add-on UI)
     http_port: int = 8077
     stream_port: int = 8090

@@ -32,6 +32,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import signal
 import stat
 import time
@@ -298,9 +299,31 @@ class Encoder:
             await self._kill()
 
 
-# --------------------------------------------------------------------------- muxer
-class Muxer:
-    def __init__(self, bitrate_k: int, fifos: dict[str, str]) -> None:
+
+
+# --------------------------------------------------------------------------- zones
+ZONE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+ZONE_IDLE_STOP_S = 60.0
+ZONE_DIR = "/tmp/zones"
+
+
+def zone_fifos(zone_id: str) -> dict[str, str]:
+    if zone_id == "default":
+        return {"spotify": "/tmp/fifo_spotify", "youtube": "/tmp/fifo_youtube"}
+    return {"spotify": f"{ZONE_DIR}/{zone_id}/spotify.fifo", "youtube": f"{ZONE_DIR}/{zone_id}/youtube.fifo"}
+
+
+class Zone:
+    """One independent audio pipeline: 2 FIFOs -> clock -> ffmpeg -> HTTP listeners.
+
+    The default zone runs forever (Sonos S1 must never see the stream end). Extra zones
+    start on demand (playing or a listener connects) and stop after 60 s of silence
+    without listeners, so idle rooms cost no CPU.
+    """
+
+    def __init__(self, zone_id: str, bitrate_k: int, fifos: dict[str, str], always_on: bool = False) -> None:
+        self.id = zone_id
+        self.always_on = always_on
         self.sources = {name: FifoSource(name, path) for name, path in fifos.items()}
         self.broadcaster = Broadcaster()
         self.encoder = Encoder(self.broadcaster, bitrate_k)
@@ -310,13 +333,54 @@ class Muxer:
         self.ticks = 0
         self.started = time.time()
         self.late_resyncs = 0
+        self.clock_task: asyncio.Task | None = None
+        self.last_activity = time.monotonic()
+
+    def open(self) -> None:
+        for src in self.sources.values():
+            os.makedirs(os.path.dirname(src.path) or "/", exist_ok=True)
+            src.open()
+
+    @property
+    def running(self) -> bool:
+        return bool(self.clock_task and not self.clock_task.done())
+
+    async def ensure_running(self) -> None:
+        self.last_activity = time.monotonic()
+        if self.running:
+            return
+        await self.encoder.start()
+        self.clock_task = asyncio.create_task(self.clock())
+        log.info("zone %s: pipeline started", self.id)
+
+    async def stop_pipeline(self) -> None:
+        if self.clock_task:
+            self.clock_task.cancel()
+            self.clock_task = None
+        await self.encoder.stop()
+        log.info("zone %s: pipeline stopped (idle)", self.id)
+
+    async def close(self) -> None:
+        await self.stop_pipeline()
+        for client in list(self.broadcaster.clients):
+            self.broadcaster._kick(client)
+        for src in self.sources.values():
+            with contextlib.suppress(OSError):
+                if src.fd is not None:
+                    os.close(src.fd)
+
+    def idle(self) -> bool:
+        return (not self.always_on and not self.playing and not self.broadcaster.clients
+                and time.monotonic() - self.last_activity > ZONE_IDLE_STOP_S)
 
     def set_state(self, source: str | None, playing: bool) -> None:
         if source is not None and source not in self.sources:
             raise ValueError(f"unknown source {source}")
         if (source, playing) != (self.active, self.playing):
-            log.info("muxer state: source=%s playing=%s", source, playing)
+            log.info("zone %s: source=%s playing=%s", self.id, source, playing)
         self.active, self.playing = source, playing
+        if playing:
+            self.last_activity = time.monotonic()
 
     def produce(self, now: float) -> bytes:
         if self.active and self.playing:
@@ -350,8 +414,10 @@ class Muxer:
 
     def status(self) -> dict:
         return {
+            "zone": self.id,
             "active": self.active,
             "playing": self.playing,
+            "running": self.running,
             "clients": [{"peer": c.peer, "since": c.since} for c in self.broadcaster.clients],
             "encoder_running": bool(self.encoder.proc and self.encoder.proc.returncode is None),
             "encoder_restarts": self.encoder.restarts,
@@ -363,6 +429,55 @@ class Muxer:
         }
 
 
+class Muxer:
+    """All zones. Kept as one class so the default zone keeps its 1.x behaviour and API."""
+
+    def __init__(self, bitrate_k: int) -> None:
+        self.bitrate_k = bitrate_k
+        self.zones: dict[str, Zone] = {}
+
+    async def add_zone(self, zone_id: str) -> Zone:
+        if zone_id in self.zones:
+            return self.zones[zone_id]
+        if zone_id != "default" and not ZONE_ID_RE.match(zone_id):
+            raise ValueError(f"invalid zone id {zone_id!r}")
+        zone = Zone(zone_id, self.bitrate_k, zone_fifos(zone_id), always_on=zone_id == "default")
+        zone.open()
+        self.zones[zone_id] = zone
+        if zone.always_on:
+            await zone.ensure_running()
+        log.info("zone %s added", zone_id)
+        return zone
+
+    async def remove_zone(self, zone_id: str) -> bool:
+        if zone_id == "default":
+            raise ValueError("the default zone cannot be removed")
+        zone = self.zones.pop(zone_id, None)
+        if not zone:
+            return False
+        await zone.close()
+        log.info("zone %s removed", zone_id)
+        return True
+
+    def zone(self, zone_id: str | None) -> Zone:
+        z = self.zones.get(zone_id or "default")
+        if not z:
+            raise KeyError(f"unknown zone {zone_id}")
+        return z
+
+    async def janitor(self) -> None:
+        while True:
+            await asyncio.sleep(10)
+            for zone in list(self.zones.values()):
+                if zone.running and zone.idle():
+                    await zone.stop_pipeline()
+
+    def status(self) -> dict:
+        data = self.zone("default").status()  # 1.x compatible top level
+        data["zones"] = {zid: z.status() for zid, z in self.zones.items() if zid != "default"}
+        return data
+
+
 # --------------------------------------------------------------------------- HTTP
 class HttpServer:
     def __init__(self, muxer: Muxer, stream_path: str) -> None:
@@ -372,6 +487,12 @@ class HttpServer:
     @staticmethod
     def _is_local(peer: str) -> bool:
         return peer in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+    def _zone_for_path(self, path: str) -> str | None:
+        if path in (self.stream_path, "/stream", "/spotify.mp3", "/youtube.mp3"):
+            return "default"
+        m = re.match(r"^/zone/([a-z0-9_-]+)\.mp3$", path)
+        return m.group(1) if m else None
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peername = writer.get_extra_info("peername") or ("?", 0)
@@ -397,13 +518,18 @@ class HttpServer:
                 headers[k.strip().lower()] = v.strip()
         path = target.split("?", 1)[0]
 
-        if path in (self.stream_path, "/stream", "/spotify.mp3", "/youtube.mp3") and method in ("GET", "HEAD"):
-            await self._stream(writer, peer, method == "HEAD")
+        zone_id = self._zone_for_path(path)
+        if zone_id and method in ("GET", "HEAD"):
+            zone = self.muxer.zones.get(zone_id)
+            if not zone:
+                await self._respond(writer, 404, b"unknown zone")
+                return
+            await self._stream(writer, peer, zone, method == "HEAD")
             return
         if path == "/status" and method == "GET":
             await self._json(writer, 200, self.muxer.status())
             return
-        if path in ("/control", "/flush") and method == "POST":
+        if path in ("/control", "/flush", "/zones", "/zones/remove") and method == "POST":
             if not self._is_local(peer):
                 await self._json(writer, 403, {"error": "control is localhost-only"})
                 return
@@ -414,18 +540,26 @@ class HttpServer:
             try:
                 payload = json.loads(body or b"{}")
                 if path == "/control":
-                    self.muxer.set_state(payload.get("source"), bool(payload.get("playing")))
-                    await self._json(writer, 200, self.muxer.status())
-                else:
-                    src = self.muxer.sources[payload["source"]]
-                    dropped = src.flush(float(payload.get("window_ms", 150)) / 1000.0)
+                    zone = self.muxer.zone(payload.get("zone"))
+                    zone.set_state(payload.get("source"), bool(payload.get("playing")))
+                    if zone.playing:
+                        await zone.ensure_running()
+                    await self._json(writer, 200, zone.status())
+                elif path == "/flush":
+                    zone = self.muxer.zone(payload.get("zone"))
+                    dropped = zone.sources[payload["source"]].flush(float(payload.get("window_ms", 150)) / 1000.0)
                     await self._json(writer, 200, {"dropped": dropped})
+                elif path == "/zones":
+                    zone = await self.muxer.add_zone(str(payload["id"]))
+                    await self._json(writer, 200, {"id": zone.id, "fifos": zone_fifos(zone.id)})
+                else:
+                    await self._json(writer, 200, {"removed": await self.muxer.remove_zone(str(payload["id"]))})
             except (KeyError, ValueError, TypeError) as exc:
                 await self._json(writer, 400, {"error": str(exc)})
             return
         await self._respond(writer, 404, b"not found")
 
-    async def _stream(self, writer: asyncio.StreamWriter, peer: str, head_only: bool) -> None:
+    async def _stream(self, writer: asyncio.StreamWriter, peer: str, zone: Zone, head_only: bool) -> None:
         hdr = (
             "HTTP/1.0 200 OK\r\n"
             "Content-Type: audio/mpeg\r\n"
@@ -434,7 +568,7 @@ class HttpServer:
             "Connection: close\r\n"
             "Accept-Ranges: none\r\n"
             "icy-name: SonosPulse\r\n"
-            f"icy-br: {self.muxer.encoder.bitrate_k}\r\n"
+            f"icy-br: {zone.encoder.bitrate_k}\r\n"
             "icy-pub: 0\r\n"
             "icy-metaint: 0\r\n"
             "\r\n"
@@ -443,12 +577,13 @@ class HttpServer:
         if head_only:
             await self._close(writer)
             return
+        await zone.ensure_running()
         sock = writer.get_extra_info("socket")
         if sock is not None:
             import socket as _s
             with contextlib.suppress(OSError):
                 sock.setsockopt(_s.IPPROTO_TCP, _s.TCP_NODELAY, 1)
-        client = self.muxer.broadcaster.subscribe(peer)
+        client = zone.broadcaster.subscribe(peer)
         try:
             await writer.drain()
             while True:
@@ -463,7 +598,8 @@ class HttpServer:
         except (ConnectionError, asyncio.TimeoutError, OSError):
             pass
         finally:
-            self.muxer.broadcaster.unsubscribe(client)
+            zone.broadcaster.unsubscribe(client)
+            zone.last_activity = time.monotonic()
             await self._close(writer)
 
     async def _json(self, writer, code: int, obj) -> None:
@@ -487,25 +623,23 @@ class HttpServer:
 
 
 async def amain(args) -> None:
-    fifos = {"spotify": args.fifo_spotify, "youtube": args.fifo_youtube}
-    muxer = Muxer(args.bitrate, fifos)
-    for src in muxer.sources.values():
-        src.open()
-    await muxer.encoder.start()
+    muxer = Muxer(args.bitrate)
+    await muxer.add_zone("default")
     server = HttpServer(muxer, args.path)
     srv = await asyncio.start_server(server.handle, host=args.host, port=args.port, reuse_address=True)
-    log.info("streaming on http://%s:%d%s", args.host, args.port, args.path)
+    log.info("streaming on http://%s:%d%s (+ /zone/<id>.mp3)", args.host, args.port, args.path)
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
 
-    clock = asyncio.create_task(muxer.clock())
+    janitor = asyncio.create_task(muxer.janitor())
     async with srv:
         await stop.wait()
-    clock.cancel()
-    await muxer.encoder.stop()
+    janitor.cancel()
+    for zone in list(muxer.zones.values()):
+        await zone.close()
     log.info("muxer stopped")
 
 
@@ -515,8 +649,6 @@ def main() -> None:
     p.add_argument("--port", type=int, default=8090)
     p.add_argument("--path", default="/stream.mp3")
     p.add_argument("--bitrate", type=int, default=BITRATE_K)
-    p.add_argument("--fifo-spotify", default="/tmp/fifo_spotify")
-    p.add_argument("--fifo-youtube", default="/tmp/fifo_youtube")
     p.add_argument("--log-level", default="info")
     args = p.parse_args()
     logging.basicConfig(

@@ -66,7 +66,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/data"
           docker run -d --name sonospulse --network host -v "$RUNNER_TEMP/data:/data" \
-            -e SONOSPULSE_LOG_LEVEL=info sonospulse:ci
+            -e SONOSPULSE_LOG_LEVEL=info -e "SONOSPULSE_VIRTUAL_ZONES=Test Eins,Test Zwei" sonospulse:ci
 
       - name: All services online (API, muxer, Spotify, YouTube)
         run: |
@@ -84,6 +84,24 @@ jobs:
         run: |
           curl -s -m 5 -o "$RUNNER_TEMP/stream.mp3" http://127.0.0.1:8090/stream.mp3 || true
           size=$(stat -c %s "$RUNNER_TEMP/stream.mp3"); echo "received $size bytes in 5 s"
+          test "$size" -gt 100000
+
+      - name: Multiroom zones get their own Spotify + YouTube devices
+        run: |
+          for i in $(seq 1 60); do
+            z=$(curl -s -m 3 http://127.0.0.1:8077/api/zones || echo '[]')
+            if echo "$z" | jq -e '[.[] | select(.kind == "virtual")] as $v
+                 | ($v | length) == 2 and ($v | all(.spotify_online and .youtube_online))' > /dev/null; then
+              echo "OK after $((i * 2)) s: $z"; exit 0
+            fi
+            sleep 2
+          done
+          echo "last zones: $z"; exit 1
+
+      - name: Zone stream delivers MP3
+        run: |
+          curl -s -m 5 -o "$RUNNER_TEMP/zone.mp3" http://127.0.0.1:8090/zone/t-test-eins.mp3 || true
+          size=$(stat -c %s "$RUNNER_TEMP/zone.mp3"); echo "received $size bytes in 5 s"
           test "$size" -gt 100000
 
       - name: Dashboard is served

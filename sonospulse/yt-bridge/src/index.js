@@ -1,48 +1,37 @@
-// SonosPulse YouTube / YouTube Music cast bridge.
+// SonosPulse YouTube / YouTube Music cast bridge – one process, one cast receiver per zone.
 //
 //  phone (YouTube / YT Music app) ──DIAL/SSDP + Lounge──> yt-cast-receiver ──> SonosPulsePlayer
-//        yt-dlp (best audio URL) ──> ffmpeg ──PCM──> /tmp/fifo_youtube ──> muxer ──> Sonos
+//        yt-dlp (best audio URL) ──> ffmpeg ──PCM──> zone FIFO ──> muxer ──> Sonos
 //
-//  * events  -> POST http://127.0.0.1:8077/internal/youtube  (fire-and-forget)
-//  * control <- http://127.0.0.1:8098/control/{play|pause|next|previous|seek|stop}
+//  * "default" zone = the 1.x receiver (device_name, DIAL port 8099, /tmp/fifo_youtube)
+//  * extra zones (one per room / Verbund / scene) are added at runtime by the backend:
+//      POST /zones {id, name, dialPort, fifo}      POST /zones/<id>/remove
+//      GET  /zones/<id>/status                     POST /zones/<id>/control/<action>
+//  * events  -> POST <backend>/internal/youtube {zone, event, status}  (fire-and-forget)
+//  * legacy routes /status and /control/<action> address the default zone
 import http from 'node:http';
+import path from 'node:path';
 import YouTubeCastReceiver, * as ytcr from 'yt-cast-receiver';
 import { config, log } from './config.js';
 import { JsonFileDataStore } from './datastore.js';
 import { SonosPulsePlayer } from './player.js';
 
-const senders = new Map();
-let pairingCode = null;
-let receiver = null;
+const zones = new Map();
 
 // ------------------------------------------------------------------ backend notify
 let notifyChain = Promise.resolve();
-function notify(event) {
-  const body = JSON.stringify({ event, status: status() });
+function post(body) {
   // serialised but never awaited by callers -> no deadlock with backend -> bridge commands
   notifyChain = notifyChain
     .then(() => fetch(config.backendUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body,
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(3000),
     }))
     .catch((err) => log.debug('backend notify failed:', err.message));
 }
 
-const player = new SonosPulsePlayer(notify);
-
-function status() {
-  return {
-    online: true,
-    ...player.status(),
-    senders: [...senders.values()],
-    pairingCode,
-    deviceName: config.deviceName,
-  };
-}
-
-// ------------------------------------------------------------------ receiver
 function logLevel() {
   const levels = ytcr.Constants?.LOG_LEVELS;
   const want = { debug: 'DEBUG', info: 'INFO', warning: 'WARN', warn: 'WARN', error: 'ERROR' }[config.logLevel] || 'INFO';
@@ -53,76 +42,122 @@ function senderName(sender) {
   return sender?.name || sender?.user?.name || sender?.device?.name || 'Gerät';
 }
 
-function startPairingCodeService() {
-  if (typeof receiver.getPairingCodeRequestService !== 'function') {
-    log.warn('this yt-cast-receiver version has no pairing-code service');
-    return;
+// ------------------------------------------------------------------ one cast receiver
+class CastZone {
+  constructor({ id, name, dialPort, fifo, dataDir, pairing = false }) {
+    this.id = id;
+    this.name = name;
+    this.dialPort = dialPort;
+    this.pairing = pairing;
+    this.dataDir = dataDir;
+    this.senders = new Map();
+    this.pairingCode = null;
+    this.receiver = null;
+    this.player = new SonosPulsePlayer((event) => this.notify(event), { fifo, zone: id });
+    this.actions = {
+      play: async () => (this.player.state === 'paused' ? this.player.resume() : true),
+      resume: async () => this.player.resume(),
+      pause: async () => (['playing', 'loading'].includes(this.player.state) ? this.player.pause() : true),
+      playpause: async () => (this.player.state === 'playing' ? this.player.pause() : this.player.resume()),
+      next: async () => this.player.next(),
+      previous: async () => this.player.previous(),
+      stop: async () => this.player.stop(),
+      seek: async (body) => this.player.seek(Number(body?.position) || 0),
+    };
   }
-  const service = receiver.getPairingCodeRequestService();
-  service.on('response', (code) => {
-    const digits = String(code).replace(/\D/g, '');
-    pairingCode = digits.length >= 9 ? digits.match(/.{1,3}/g).join(' ') : String(code);
-    log.info(`TV code ("Mit TV-Code verknüpfen"): ${pairingCode}`);
-    notify('pairing_code');
-  });
-  service.on('error', (err) => {
-    log.warn('pairing code service error:', err?.message ?? err);
-    pairingCode = null;
-    notify('pairing_code');
-    setTimeout(() => {
-      try { service.start(); } catch (e) { log.warn('pairing code restart failed:', e.message); }
-    }, 30_000);
-  });
-  service.start();
+
+  status() {
+    return {
+      online: true,
+      zone: this.id,
+      ...this.player.status(),
+      senders: [...this.senders.values()],
+      pairingCode: this.pairingCode,
+      deviceName: this.name,
+    };
+  }
+
+  notify(event) {
+    post({ zone: this.id, event, status: this.status() });
+  }
+
+  async start() {
+    this.receiver = new YouTubeCastReceiver(this.player, {
+      device: { name: this.name, screenName: this.name, brand: 'SonosPulse', model: 'Sonos S1 Bridge' },
+      dial: { port: this.dialPort },
+      dataStore: new JsonFileDataStore(this.dataDir),
+      logLevel: logLevel(),
+    });
+    this.receiver.on('senderConnect', (sender) => {
+      const n = senderName(sender);
+      this.senders.set(sender?.id ?? n, n);
+      log.info(`[${this.id}] sender connected: ${n}`);
+      this.notify('senderConnect');
+    });
+    this.receiver.on('senderDisconnect', (sender, implicit) => {
+      this.senders.delete(sender?.id ?? senderName(sender));
+      log.info(`[${this.id}] sender disconnected: ${senderName(sender)}${implicit ? ' (implicit)' : ''}`);
+      this.notify('senderDisconnect');
+    });
+    this.receiver.on('error', (err) => log.error(`[${this.id}] receiver error:`, err?.message ?? err));
+    this.receiver.on('terminate', (err) => {
+      log.error(`[${this.id}] receiver terminated:`, err?.message ?? err);
+      if (this.id === 'default') process.exit(1); // supervisor restarts the whole bridge
+      zones.delete(this.id); // the backend re-adds missing zones within seconds
+    });
+    await this.receiver.start();
+    log.info(`[${this.id}] cast receiver "${this.name}" listening (DIAL port ${this.dialPort})`);
+    if (this.pairing) this.startPairingCodeService();
+  }
+
+  startPairingCodeService() {
+    if (typeof this.receiver.getPairingCodeRequestService !== 'function') {
+      log.warn('this yt-cast-receiver version has no pairing-code service');
+      return;
+    }
+    const service = this.receiver.getPairingCodeRequestService();
+    service.on('response', (code) => {
+      const digits = String(code).replace(/\D/g, '');
+      this.pairingCode = digits.length >= 9 ? digits.match(/.{1,3}/g).join(' ') : String(code);
+      log.info(`TV code ("Mit TV-Code verknüpfen"): ${this.pairingCode}`);
+      this.notify('pairing_code');
+    });
+    service.on('error', (err) => {
+      log.warn('pairing code service error:', err?.message ?? err);
+      this.pairingCode = null;
+      this.notify('pairing_code');
+      setTimeout(() => {
+        try { service.start(); } catch (e) { log.warn('pairing code restart failed:', e.message); }
+      }, 30_000);
+    });
+    service.start();
+  }
+
+  async stop() {
+    try { await this.player.pipeline.stop(); } catch { /* ignore */ }
+    try { await this.receiver?.stop(); } catch { /* ignore */ }
+  }
 }
 
-async function startReceiver() {
-  receiver = new YouTubeCastReceiver(player, {
-    device: {
-      name: config.deviceName,
-      screenName: config.deviceName,
-      brand: 'SonosPulse',
-      model: 'Sonos S1 Bridge',
-    },
-    dial: { port: config.dialPort },
-    dataStore: new JsonFileDataStore(config.dataDir),
-    logLevel: logLevel(),
-  });
-
-  receiver.on('senderConnect', (sender) => {
-    const name = senderName(sender);
-    senders.set(sender?.id ?? name, name);
-    log.info(`sender connected: ${name}`);
-    notify('senderConnect');
-  });
-  receiver.on('senderDisconnect', (sender, implicit) => {
-    senders.delete(sender?.id ?? senderName(sender));
-    log.info(`sender disconnected: ${senderName(sender)}${implicit ? ' (implicit)' : ''}`);
-    notify('senderDisconnect');
-  });
-  receiver.on('error', (err) => log.error('receiver error:', err?.message ?? err));
-  receiver.on('terminate', (err) => {
-    log.error('receiver terminated:', err?.message ?? err, '– exiting for supervisor restart');
-    process.exit(1);
-  });
-
-  await receiver.start();
-  log.info(`cast receiver "${config.deviceName}" listening (DIAL port ${config.dialPort})`);
-  startPairingCodeService();
+async function addZone(opts) {
+  const existing = zones.get(opts.id);
+  if (existing) {
+    if (existing.name === opts.name && existing.dialPort === opts.dialPort) return existing;
+    await existing.stop();
+    zones.delete(opts.id);
+  }
+  const zone = new CastZone(opts);
+  zones.set(opts.id, zone);
+  try {
+    await zone.start();
+  } catch (err) {
+    zones.delete(opts.id);
+    throw err;
+  }
+  return zone;
 }
 
 // ------------------------------------------------------------------ control API (localhost)
-const actions = {
-  play: async () => (player.state === 'paused' ? player.resume() : true),
-  resume: async () => player.resume(),
-  pause: async () => (player.state === 'playing' || player.state === 'loading' ? player.pause() : true),
-  playpause: async () => (player.state === 'playing' ? player.pause() : player.resume()),
-  next: async () => player.next(),
-  previous: async () => player.previous(),
-  stop: async () => player.stop(),
-  seek: async (body) => player.seek(Number(body?.position) || 0),
-};
-
 function readJson(req) {
   return new Promise((resolve) => {
     let data = '';
@@ -141,31 +176,63 @@ function send(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+async function runAction(res, zone, action, body) {
+  if (!zone) return send(res, 404, { error: 'unknown zone' });
+  if (!zone.actions[action]) return send(res, 404, { error: 'unknown action' });
+  try {
+    const ok = await zone.actions[action](body);
+    return send(res, ok === false ? 409 : 200, { ok: ok !== false, status: zone.status() });
+  } catch (err) {
+    return send(res, 500, { ok: false, error: err.message });
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  if (req.method === 'GET' && url.pathname === '/status') {
-    send(res, 200, status());
-    return;
+  const p = url.pathname;
+  let m;
+  if (req.method === 'GET' && p === '/status') return send(res, 200, zones.get('default')?.status() ?? { online: false });
+  if (req.method === 'GET' && p === '/zones') return send(res, 200, [...zones.values()].map((z) => z.status()));
+  if (req.method === 'POST' && (m = p.match(/^\/control\/([a-z]+)$/))) {
+    return runAction(res, zones.get('default'), m[1], await readJson(req));
   }
-  const m = url.pathname.match(/^\/control\/([a-z]+)$/);
-  if (req.method === 'POST' && m && actions[m[1]]) {
-    const body = await readJson(req);
-    try {
-      const ok = await actions[m[1]](body);
-      send(res, ok === false ? 409 : 200, { ok: ok !== false, status: status() });
-    } catch (err) {
-      send(res, 500, { ok: false, error: err.message });
+  if (req.method === 'POST' && p === '/zones') {
+    const b = await readJson(req);
+    if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(b.id || '') || !b.name || !b.dialPort || !b.fifo) {
+      return send(res, 400, { error: 'id, name, dialPort, fifo required' });
     }
-    return;
+    try {
+      const zone = await addZone({
+        id: b.id, name: String(b.name).slice(0, 60), dialPort: Number(b.dialPort), fifo: b.fifo,
+        dataDir: path.join(config.dataDir, 'zones', b.id),
+      });
+      return send(res, 200, zone.status());
+    } catch (err) {
+      return send(res, 500, { error: err.message });
+    }
   }
-  send(res, 404, { error: 'not found' });
+  if (req.method === 'GET' && (m = p.match(/^\/zones\/([a-z0-9_-]+)\/status$/))) {
+    const z = zones.get(m[1]);
+    return z ? send(res, 200, z.status()) : send(res, 404, { error: 'unknown zone' });
+  }
+  if (req.method === 'POST' && (m = p.match(/^\/zones\/([a-z0-9_-]+)\/remove$/))) {
+    const z = zones.get(m[1]);
+    if (z && m[1] !== 'default') {
+      zones.delete(m[1]);
+      await z.stop();
+    }
+    return send(res, 200, { removed: Boolean(z) });
+  }
+  if (req.method === 'POST' && (m = p.match(/^\/zones\/([a-z0-9_-]+)\/control\/([a-z]+)$/))) {
+    return runAction(res, zones.get(m[1]), m[2], await readJson(req));
+  }
+  return send(res, 404, { error: 'not found' });
 });
 
 // ------------------------------------------------------------------ lifecycle
 async function shutdown(sig) {
   log.info(`${sig} – shutting down`);
-  try { await player.pipeline.stop(); } catch { /* ignore */ }
-  try { await receiver?.stop(); } catch { /* ignore */ }
+  await Promise.allSettled([...zones.values()].map((z) => z.stop()));
   server.close();
   process.exit(0);
 }
@@ -176,8 +243,13 @@ process.on('unhandledRejection', (err) => log.error('unhandled rejection:', err?
 server.listen(config.controlPort, '127.0.0.1', () => {
   log.info(`control API on 127.0.0.1:${config.controlPort}`);
 });
-startReceiver().catch((err) => {
+addZone({
+  id: 'default', name: config.deviceName, dialPort: config.dialPort, fifo: config.fifo,
+  dataDir: config.dataDir, pairing: true,
+}).catch((err) => {
   log.error('failed to start receiver:', err?.stack ?? err);
   process.exit(1);
 });
-setInterval(() => { if (player.state === 'playing') notify('position'); }, 15_000);
+setInterval(() => {
+  for (const z of zones.values()) if (z.player.state === 'playing') z.notify('position');
+}, 15_000);

@@ -13,10 +13,10 @@ export function clientKey(video) {
 }
 
 export class SonosPulsePlayer extends Player {
-  constructor(notify) {
+  constructor(notify, { fifo, zone } = {}) {
     super();
     this.notify = notify;
-    this.pipeline = new AudioPipeline();
+    this.pipeline = new AudioPipeline({ fifo, zone });
     this.state = 'idle'; // idle | loading | playing | paused | stopped
     this.meta = null;
     this.source = null;

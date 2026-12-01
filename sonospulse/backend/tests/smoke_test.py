@@ -147,10 +147,138 @@ def test_install_integration():
         assert supervisor.install_ha_integration() is None, "no HA config mapped -> skip"
 
 
+class FakeHouse:
+    """A tiny simulated Sonos household: groups, join/unjoin with coordinator hand-over."""
+
+    def __init__(self, groups: dict[str, list[str]], playing: dict[str, str]):
+        self.speakers, self.groups = {}, {}
+        for coord, members in groups.items():
+            self.groups[coord] = GroupState(id=coord, members=list(members),
+                                            transport="PLAYING" if coord in playing else "STOPPED",
+                                            uri=playing.get(coord, ""))
+            for u in members:
+                self.speakers[u] = SpeakerState(u, u.title(), "ip", group=coord, is_coordinator=u == coord)
+
+    def _detach(self, uid):
+        g = self.groups[self.speakers[uid].group]
+        g.members.remove(uid)
+        if g.id == uid:  # coordinator leaves -> first remaining member takes over, music continues
+            del self.groups[uid]
+            if g.members:
+                new = g.members[0]
+                self.groups[new] = GroupState(id=new, members=g.members, transport=g.transport, uri=g.uri)
+                for m in g.members:
+                    self.speakers[m].group = new
+                return new
+        return None
+
+    def group_of(self, uid):
+        return self.groups.get(self.speakers[uid].group)
+
+    async def unjoin(self, uid):
+        new = self._detach(uid)
+        self.groups[uid] = GroupState(id=uid, members=[uid])
+        self.speakers[uid].group = uid
+        return new
+
+    async def join(self, uid, coord):
+        self._detach(uid)
+        self.groups[coord].members.append(uid)
+        self.speakers[uid].group = coord
+
+    async def set_group_members(self, coord, members, exact=True):
+        if self.speakers[coord].group != coord:
+            await self.unjoin(coord)
+        for u in members:
+            if u != coord and self.speakers[u].group != coord:
+                await self.join(u, coord)
+        if exact:
+            for u in list(self.groups[coord].members):
+                if u not in members:
+                    await self.unjoin(u)
+        return []
+
+    async def poll(self):
+        pass
+
+    async def play_stream(self, coord, uri, marker):
+        self.groups[coord].transport, self.groups[coord].uri = "PLAYING", uri
+
+    async def stop_if_uri(self, coord, marker):
+        g = self.groups[coord]
+        if marker in g.uri:
+            g.transport, g.uri = "STOPPED", ""
+
+
+class FakeMuxer:
+    def __init__(self):
+        self.calls = []
+
+    async def set_zone_state(self, zone, source, playing):
+        self.calls.append((zone, source, playing))
+
+
+async def _zones():
+    from types import SimpleNamespace
+
+    from app.bridges import BridgeState
+    from app.zones import ZoneManager
+
+    with tempfile.TemporaryDirectory() as d:
+        dad_stream = "x-rincon-mp3radio://10.0.0.1:8090/stream.mp3"
+        house = FakeHouse({"KUECHE": ["KUECHE", "WOHN", "BAD"], "NATE": ["NATE"]}, {"KUECHE": dad_stream})
+        router = SimpleNamespace(scenes=SceneStore(d), active_speaker="KUECHE", _streaming_on="KUECHE",
+                                 lan_ip="10.0.0.1")
+        mgr = ZoneManager(Settings(data_dir=d), house, FakeMuxer(), router, notify=lambda: None, spawn=False)
+        await mgr.sync()
+        names = sorted(z.zdef.name for z in mgr.zones.values())
+        assert names == ["Bad", "Kueche", "Nate", "Wohn"], names
+
+        def fake_bridges(zone):
+            zone.spotify = SimpleNamespace(state=BridgeState("spotify"), command=lambda *a, **k: asyncio.sleep(0))
+            zone.youtube = SimpleNamespace(state=BridgeState("youtube"), command=lambda *a, **k: asyncio.sleep(0),
+                                           senders=[])
+
+        bad = next(z for z in mgr.zones.values() if z.zdef.name == "Bad")
+        fake_bridges(bad)
+
+        # Nate picks "Bad" in Spotify -> Bad leaves Dad's group, Dad keeps playing in Küche + Wohnzimmer
+        bad.spotify.state.playing = True
+        await mgr.on_event(bad, "spotify", "playing")
+        assert house.groups["KUECHE"].members == ["KUECHE", "WOHN"], house.groups
+        assert house.groups["KUECHE"].uri == dad_stream and house.groups["KUECHE"].transport == "PLAYING"
+        assert house.groups["BAD"].uri.endswith(bad.path) and house.groups["BAD"].transport == "PLAYING"
+        assert bad.borrowed == {"BAD": "KUECHE"}
+        assert mgr.owns("BAD") and not mgr.owns("KUECHE")
+        assert mgr.augment({"active_group": "BAD"})["now_playing"]["zone"] == bad.id
+
+        # Nate disconnects -> Bad goes back to Dad's (still playing) group
+        bad.spotify.state.playing = False
+        await mgr.on_event(bad, "spotify", "inactive")
+        assert "BAD" in house.groups["KUECHE"].members, house.groups
+        assert not bad.active and not bad.borrowed and not mgr.owns("BAD")
+
+        # borrowing the coordinator itself: coordination is handed over, Dad's music continues
+        kueche = next(z for z in mgr.zones.values() if z.zdef.name == "Kueche")
+        fake_bridges(kueche)
+        kueche.youtube.state.playing = True
+        await mgr.on_event(kueche, "youtube", "playing")
+        dad = house.group_of("WOHN")
+        assert dad.id == "WOHN" and set(dad.members) == {"WOHN", "BAD"} and dad.uri == dad_stream, house.groups
+        assert router.active_speaker == "WOHN" and router._streaming_on == "WOHN"
+        assert house.groups["KUECHE"].uri.endswith(kueche.path)
+
+        # disabling a zone removes its device
+        await mgr.set_enabled(bad.id, False)
+        assert bad.id not in mgr.zones
+        assert any(z["id"] == bad.id and z["enabled"] is False for z in mgr.snapshot())
+
+
 if __name__ == "__main__":
     test_bond_roles()
     test_scene_store()
     asyncio.run(_volume_scaling())
     asyncio.run(_sleep_timer())
     test_install_integration()
+    asyncio.run(_zones())
     print("smoke tests OK")

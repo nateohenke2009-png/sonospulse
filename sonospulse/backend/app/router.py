@@ -49,6 +49,10 @@ class PlaybackRouter:
         self._sonos_anchor: tuple[str, float, float] | None = None  # (track key, pos, ts)
         self._task: asyncio.Task | None = None
         self._takeover_running = False
+        # set by the ZoneManager (2.0): True if a group currently plays an extra zone
+        self.zone_owner = lambda _coord: False
+        self.zone_pause = None  # async (coord) -> None
+        self.zone_transport = None  # async (coord, action, position) -> None
         self.scenes = SceneStore(settings.data_dir)
         self.sleep = SleepTimers(sonos, self.pause_group, notify)
         self._manual_removed: dict[str, float] = {}
@@ -91,8 +95,13 @@ class PlaybackRouter:
         if not g:
             return
         ours = self.stream_marker in (g.uri or "")
+        # 2.0: a group playing another SonosPulse zone (/zone/<id>.mp3) is not a "native takeover",
+        # and the default device must never move its stream onto it
+        zone_owned = self.zone_owner(coord) or "/zone/" in (g.uri or "")
         # someone started native playback (old app, favorite, line-in) while a bridge owned the group
-        if (
+        if zone_owned:
+            pass
+        elif (
             self.source in BRIDGES and not ours and g.uri and g.transport == "PLAYING"
             and time.monotonic() - self._stream_started > TAKEOVER_GRACE_S
         ):
@@ -103,7 +112,8 @@ class PlaybackRouter:
         elif self.source == "sonos" and g.transport == "STOPPED" and not g.track.get("title"):
             self.source = None
         # moving the stream when the target group changed under us
-        if self.source in BRIDGES and self._streaming_on and self._streaming_on != coord:
+        if (self.source in BRIDGES and self._streaming_on and self._streaming_on != coord
+                and not zone_owned):
             asyncio.create_task(self._move_stream(self._streaming_on, coord))
         self._update_sonos_anchor(g)
         if not self._healing and time.monotonic() - self._last_heal > HEAL_INTERVAL_S:
@@ -355,7 +365,9 @@ class PlaybackRouter:
 
     async def pause_group(self, coord: str) -> None:
         """Pause whatever plays on this group (used by the sleep timer)."""
-        if self.source in BRIDGES and self._streaming_on == coord:
+        if self.zone_pause and self.zone_owner(coord):
+            await self.zone_pause(coord)
+        elif self.source in BRIDGES and self._streaming_on == coord:
             await self._pause_bridge(self.source)
             await self.muxer.set_state(self.source, False)
             self._idle_since = time.monotonic()
@@ -368,6 +380,11 @@ class PlaybackRouter:
             raise ValueError(f"unknown action {action}")
         src = self.source
         target = self.group_of(uid) if uid else None
+        # 2.0: the group plays an extra zone (Spotify/YouTube device of a room/scene) -> its bridge
+        zone_coord = target or self.active_group
+        if self.zone_pause and zone_coord and self.zone_owner(zone_coord):
+            await self.zone_transport(zone_coord, action, position)
+            return
         # a specific room that is NOT playing our bridge stream -> plain Sonos transport
         if target and not (src in BRIDGES and self._streaming_on == target):
             if action == "toggle":
@@ -410,7 +427,8 @@ class PlaybackRouter:
         old = self.active_group
         self.active_speaker = uid
         new = self.active_group
-        if self.source in BRIDGES and old != new and self._streaming_on:
+        # only switching what the dashboard shows when the new group plays another zone
+        if self.source in BRIDGES and old != new and self._streaming_on and not self.zone_owner(new):
             await self._move_stream(self._streaming_on, new)
         self.notify()
 

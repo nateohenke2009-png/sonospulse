@@ -1,5 +1,5 @@
 name: SonosPulse
-version: "1.2.1"
+version: "2.0.0"
 slug: sonospulse
 description: >-
   Die moderne Steuerung für Sonos S1 – Spotify Connect, YouTube Music Cast,
@@ -32,6 +32,7 @@ options:
   lan_ip: ""
   idle_stop_minutes: 15
   sync_source_volume: false
+  multiroom: true
   log_level: info
 schema:
   device_name: str
@@ -43,4 +44,5 @@ schema:
   lan_ip: str?
   idle_stop_minutes: int(0,240)
   sync_source_volume: bool
+  multiroom: bool
   log_level: list(debug|info|warning|error)

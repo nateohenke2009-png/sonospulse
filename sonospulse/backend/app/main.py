@@ -25,6 +25,7 @@ from .config import load_settings, setup_logging
 from .hub import Hub
 from .router import PlaybackRouter
 from .sonos import SonosManager
+from .zones import ZoneManager
 
 settings = load_settings()
 setup_logging(settings.log_level)
@@ -38,6 +39,7 @@ class Ctx:
     muxer: MuxerClient
     spotify: SpotifyBridge
     youtube: YouTubeBridge
+    zones: ZoneManager
     art: ArtProxy
 
 
@@ -56,12 +58,16 @@ async def lifespan(_app: FastAPI):
         except Exception:  # noqa: BLE001
             log.exception("bridge event %s/%s failed", source, event)
 
-    ctx.hub = Hub(lambda: ctx.router.snapshot())
+    ctx.hub = Hub(lambda: ctx.zones.augment(ctx.router.snapshot()))
     ctx.sonos = SonosManager(settings, on_sonos_change)
     ctx.muxer = MuxerClient(settings)
     ctx.spotify = SpotifyBridge(settings, on_bridge_event)
     ctx.youtube = YouTubeBridge(settings, on_bridge_event)
     ctx.router = PlaybackRouter(settings, ctx.sonos, ctx.muxer, ctx.spotify, ctx.youtube, ctx.hub.notify)
+    ctx.zones = ZoneManager(settings, ctx.sonos, ctx.muxer, ctx.router, ctx.hub.notify)
+    ctx.router.zone_owner = ctx.zones.owns
+    ctx.router.zone_pause = lambda coord: ctx.zones.transport(coord, "pause")
+    ctx.router.zone_transport = ctx.zones.transport
     ctx.art = ArtProxy(lambda: {sp.ip for sp in ctx.sonos.speakers.values()})
 
     await ctx.muxer.set_state(None, False, force=True)
@@ -70,8 +76,10 @@ async def lifespan(_app: FastAPI):
     ctx.spotify.start()
     ctx.youtube.start()
     ctx.router.start()
+    ctx.zones.start()
     log.info("SonosPulse API ready on :%d", settings.http_port)
     yield
+    await ctx.zones.stop()
     await ctx.sonos.stop()
 
 
@@ -158,6 +166,14 @@ async def _dispatch(action: str, args: dict[str, Any]) -> Any:
         return await r.sleep_start(float(args["minutes"]), float(args.get("fade_minutes", 3)), args.get("uid"))
     if action == "sleep_cancel":
         return await r.sleep_cancel(args.get("uid"))
+    # multiroom zones (2.0)
+    if action == "set_zone_enabled":
+        return await ctx.zones.set_enabled(args["id"], bool(args["enabled"]))
+    if action == "end_zone":
+        zone = ctx.zones.zones.get(args["id"])
+        if not zone:
+            raise KeyError(f"unknown zone {args['id']}")
+        return await ctx.zones.end(zone, "ended from the dashboard")
     # rooms: names & sound (1.1.0)
     if action == "rename_speaker":
         return await r.rename_speaker(args["uid"], args["name"])
@@ -202,6 +218,21 @@ async def api_sleep_start(body: dict = Body(...)):
 @app.post("/api/sleep/cancel")
 async def api_sleep_cancel(body: dict | None = Body(default=None)):
     return _ok(await _dispatch("sleep_cancel", body or {}))
+
+
+@app.get("/api/zones")
+async def api_zones():
+    return ctx.zones.snapshot()
+
+
+@app.post("/api/zones/{zone_id}/enabled")
+async def api_zone_enabled(zone_id: str, body: dict = Body(...)):
+    return _ok(await _dispatch("set_zone_enabled", {"id": zone_id, "enabled": body["enabled"]}))
+
+
+@app.post("/api/zones/{zone_id}/end")
+async def api_zone_end(zone_id: str):
+    return _ok(await _dispatch("end_zone", {"id": zone_id}))
 
 
 @app.post("/api/speakers/{uid}/volume")
@@ -313,7 +344,11 @@ async def api_art(url: str):
 async def internal_youtube(request: Request):
     _local_only(request)
     payload = await request.json()
-    asyncio.create_task(ctx.youtube.handle_webhook(payload))
+    zone_id = payload.get("zone") or "default"
+    if zone_id == "default":
+        asyncio.create_task(ctx.youtube.handle_webhook(payload))
+    elif (zone := ctx.zones.zones.get(zone_id)) and zone.youtube:
+        asyncio.create_task(zone.youtube.handle_webhook(payload))
     return {"ok": True}
 
 
