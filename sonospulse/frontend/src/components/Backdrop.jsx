@@ -20,8 +20,8 @@ export default function Backdrop({ cover }) {
           className="absolute inset-[-15%] bg-cover bg-center transition-opacity duration-[1400ms] ease-soft"
           style={{
             backgroundImage: l.src ? `url("${l.src}")` : 'none',
-            filter: 'blur(80px) saturate(1.5) brightness(0.75)',
-            opacity: i === layers.length - 1 ? 0.65 : 0,
+            filter: 'blur(80px) saturate(1.5) brightness(var(--bd-bright))',
+            opacity: i === layers.length - 1 ? 'var(--bd-opacity)' : 0,
             animation: i === layers.length - 1 ? 'bg-fade-in 1.4s cubic-bezier(.22,.61,.36,1) both' : 'none',
             transform: 'scale(1.2)',
           }}

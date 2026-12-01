@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiGet } from '../lib/api.js';
 import { useOwner } from '../lib/owner.js';
+import { useTheme } from '../lib/theme.js';
 import { Sheet, Toggle } from './Controls.jsx';
 import Diagnostics from './Diagnostics.jsx';
 import { useFrameHouse } from './Screensaver.jsx';
@@ -58,6 +59,7 @@ function ZoneList({ zones, command, onError }) {
 export default function InfoSheet({ open, onClose, state, connected, command, onError, tabletMode, setTabletMode }) {
   const [frameHouse, setFrameHouse] = useFrameHouse();
   const [owner, setOwner] = useOwner();
+  const [themePref, setThemePref] = useTheme();
   const [profiles, setProfiles] = useState([]);
   useEffect(() => {
     if (open) apiGet('music/youtube/profiles').then(setProfiles).catch(() => setProfiles([]));
@@ -76,6 +78,18 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
             hint="Statt des großen Covers: dein Haus mit den Räumen, in denen gerade Musik läuft."
             checked={frameHouse} onChange={setFrameHouse} />
         )}
+      </div>
+      <div className="mb-5 rounded-2xl bg-white/5 p-4">
+        <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Darstellung (dieses Gerät)</div>
+        <div className="mt-2 flex gap-1 rounded-2xl bg-white/5 p-1">
+          {[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setThemePref(id)}
+              className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${themePref === id ? 'bg-white text-black' : 'text-white/60 hover:text-white'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-white/45">„Automatisch“ folgt deinem Handy bzw. Computer (tagsüber hell, nachts dunkel, wenn dort so eingestellt). Der Bilderrahmen bleibt immer dunkel.</p>
       </div>
       {profiles.length > 0 && (
         <div className="mb-5 rounded-2xl bg-white/5 p-4">

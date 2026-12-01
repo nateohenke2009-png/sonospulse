@@ -36,7 +36,7 @@ function Plate({ name }) {
   return (
     <div className="absolute inset-0 flex items-center justify-center">
       <div className="h-[78%] w-[88%] rounded-[28px] border border-white/15 bg-white/[0.04]"
-        style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px)', backgroundSize: '40px 40px' }}>
+        style={{ backgroundImage: 'linear-gradient(rgb(var(--fg) / .06) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--fg) / .06) 1px, transparent 1px)', backgroundSize: '40px 40px' }}>
         <div className="p-4 text-sm font-semibold text-white/30">{name}</div>
       </div>
     </div>
@@ -62,7 +62,7 @@ function GroupLines({ floor, state }) {
         <line key={l.key} x1={l.a[0] * 100} y1={l.a[1] * 100} x2={l.b[0] * 100} y2={l.b[1] * 100}
           vectorEffect="non-scaling-stroke" strokeWidth={l.playing ? 3 : 2} strokeLinecap="round"
           strokeDasharray="6 7" className={l.playing ? 'house-flow' : ''}
-          style={{ stroke: l.playing ? 'rgb(var(--accent))' : 'rgba(255,255,255,.3)' }} />
+          style={{ stroke: l.playing ? 'rgb(var(--accent))' : 'rgb(var(--fg) / .3)' }} />
       ))}
     </svg>
   );

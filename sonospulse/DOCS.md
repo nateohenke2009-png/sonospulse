@@ -38,6 +38,12 @@ Den Code zeigt SonosPulse im ⓘ-Menü oben rechts.
 
 **Favoriten & Radio:** Oben rechts **Musik** → **Favoriten** – ein Tipp startet einen gespeicherten Sonos-Favoriten.
 
+## Hell oder dunkel (ab 2.6)
+
+ⓘ-Menü → **Darstellung**: Automatisch, Hell oder Dunkel – für jedes Gerät einzeln. „Automatisch“
+folgt dem Handy/Computer. In der Android-App braucht „Automatisch“ das App-Update 2.6 (die App
+meldet sich selbst mit „Update verfügbar“). Der Bilderrahmen bleibt immer dunkel.
+
 ## Startseite und Player (ab 2.4)
 
 **Startseite:** Begrüßung mit Szenen-Schnellstart, **Weiterhören**, **Räume** (antippen = Raum

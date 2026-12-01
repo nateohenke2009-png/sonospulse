@@ -2,6 +2,18 @@
 const cache = new Map();
 const FALLBACK = '255 122 89';
 
+/** Accent for the active theme: on light backgrounds a bright cover colour is too pale for text. */
+export function accentFor(rgb, theme) {
+  if (theme !== 'light') return rgb;
+  let [r, g, b] = rgb.split(' ').map(Number);
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  if (lum > 120) {
+    const f = 120 / lum;
+    [r, g, b] = [r, g, b].map((v) => v * f);
+  }
+  return `${Math.round(r)} ${Math.round(g)} ${Math.round(b)}`;
+}
+
 export function dominantColor(src) {
   if (!src) return Promise.resolve(FALLBACK);
   if (cache.has(src)) return Promise.resolve(cache.get(src));

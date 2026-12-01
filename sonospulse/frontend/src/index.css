@@ -2,9 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 2.6: colour roles. "white" = foreground, "black" = background side, "ink" = page.
+   Dark is the default; html.light flips them. .dark-scope forces dark (photo frame). */
+:root,
+.dark-scope {
+  --fg: 255 255 255;
+  --bg: 0 0 0;
+  --ink: 7 7 10;
+  --bd-bright: 0.75;
+  --bd-opacity: 0.65;
+  --scroll: rgba(255, 255, 255, 0.15);
+}
 :root {
   --accent: 255 122 89;
   color-scheme: dark;
+}
+html.light {
+  --fg: 20 20 28;
+  --bg: 255 255 255;
+  --ink: 244 243 247;
+  --bd-bright: 1.12;
+  --bd-opacity: 0.5;
+  --scroll: rgba(20, 20, 28, 0.18);
+  color-scheme: light;
+}
+html.light .dark-scope {
+  color-scheme: dark;
+}
+.dark-scope {
+  color: rgb(var(--fg));
 }
 
 html,
@@ -39,13 +65,13 @@ body {
 
 .scroll-thin {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+  scrollbar-color: var(--scroll) transparent;
 }
 .scroll-thin::-webkit-scrollbar {
   width: 6px;
 }
 .scroll-thin::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--scroll);
   border-radius: 9999px;
 }
 
@@ -83,7 +109,7 @@ body {
 
 @keyframes bg-fade-in {
   from { opacity: 0; }
-  to { opacity: 0.65; }
+  to { opacity: var(--bd-opacity); }
 }
 
 @keyframes fade-in {
@@ -112,3 +138,24 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .house-flow { animation: none; }
 }
+
+/* 2.6 light mode: glass reads as frosted white, status colours get enough contrast on light */
+html.light .glass {
+  background-color: rgb(255 255 255 / 0.55);
+  border-color: rgb(20 20 28 / 0.08);
+}
+html.light .glass-strong {
+  background-color: rgb(255 255 255 / 0.72);
+  border-color: rgb(20 20 28 / 0.08);
+}
+html.light .shadow-cover {
+  box-shadow: 0 30px 70px -25px rgba(30, 20, 40, 0.35), 0 10px 25px -12px rgba(30, 20, 40, 0.25);
+}
+html.light .text-red-200,
+html.light .text-red-300 { color: #b91c1c; }
+html.light .text-emerald-200 { color: #047857; }
+html.light .text-amber-100 { color: #92400e; }
+html.light .text-amber-100\/70 { color: rgb(146 64 14 / 0.8); }
+html.light .bg-amber-500\/15 { background-color: rgb(245 158 11 / 0.18); }
+html.light .text-\[\#5ef08f\] { color: #15803d; }
+html.light .text-\[\#ff6b84\] { color: #be123c; }

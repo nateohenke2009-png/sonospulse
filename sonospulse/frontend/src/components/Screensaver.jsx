@@ -66,7 +66,7 @@ export default function Screensaver({ enabled, np, groupName, lyrics, clockOffse
   const date = now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex cursor-pointer items-center justify-center overflow-hidden bg-ink" onPointerDown={() => setIdle(false)}>
+    <div className="dark-scope fixed inset-0 z-[60] flex cursor-pointer items-center justify-center overflow-hidden bg-ink" onPointerDown={() => setIdle(false)}>
       {cover && (
         <div className="absolute inset-[-10%] bg-cover bg-center opacity-50"
           style={{ backgroundImage: `url("${cover}")`, filter: 'blur(70px) saturate(1.4)' }} />

@@ -4,11 +4,14 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -61,6 +64,7 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setUserAgentString(s.getUserAgentString() + " SonosPulseApp/" + BuildConfigVersion.name(this));
         web.addJavascriptInterface(new Bridge(), "SonosPulseApp");
+        applyBars(isNight()); // the dashboard corrects this once it knows the chosen theme
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -239,8 +243,47 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** System dark mode on? (2.6: "Automatisch" in the dashboard follows the phone.) */
+    private boolean isNight() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** Status / navigation bar and page background matching the dashboard's light or dark look. */
+    private void applyBars(boolean dark) {
+        int c = Color.parseColor(dark ? "#07070A" : "#F4F3F7");
+        Window w = getWindow();
+        w.setStatusBarColor(c);
+        w.setNavigationBarColor(c);
+        if (web != null) web.setBackgroundColor(c);
+        View d = w.getDecorView();
+        int f = d.getSystemUiVisibility();
+        f = dark ? (f & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) : (f | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            f = dark ? (f & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) : (f | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
+        d.setSystemUiVisibility(f);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // the phone switched light/dark: let the dashboard re-evaluate "Automatisch"
+        if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('sonospulse-theme'))", null);
+    }
+
     /** Called from the offline / loading pages. */
     private class Bridge {
+        @JavascriptInterface
+        public boolean isNight() {
+            return MainActivity.this.isNight();
+        }
+
+        @JavascriptInterface
+        public void setDarkBars(boolean dark) {
+            runOnUiThread(() -> applyBars(dark));
+        }
+
         @JavascriptInterface
         public void retry() {
             runOnUiThread(MainActivity.this::connect);

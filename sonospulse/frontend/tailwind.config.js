@@ -4,7 +4,11 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: '#07070a',
+        ink: 'rgb(var(--ink) / <alpha-value>)',
+        white: 'rgb(var(--fg) / <alpha-value>)',
+        black: 'rgb(var(--bg) / <alpha-value>)',
+        'pure-white': '#ffffff',
+        'pure-black': '#000000',
         accent: 'rgb(var(--accent) / <alpha-value>)',
       },
       fontFamily: {

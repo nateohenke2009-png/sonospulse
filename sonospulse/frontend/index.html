@@ -15,6 +15,18 @@
     <title>SonosPulse</title>
   </head>
   <body class="bg-ink text-white antialiased">
+    <script>
+      // theme before the first paint (no dark flash on a light phone)
+      try {
+        var t = localStorage.getItem('sonospulse.theme');
+        if (t !== 'light' && t !== 'dark') {
+          var app = window.SonosPulseApp;
+          t = app && app.isNight ? (app.isNight() ? 'dark' : 'light')
+            : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        }
+        if (t === 'light') document.documentElement.classList.add('light');
+      } catch (e) {}
+    </script>
     <div id="root"></div>
     <script type="module" src="./src/main.jsx"></script>
   </body>

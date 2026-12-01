@@ -12,7 +12,8 @@ import { useLyrics } from './components/Lyrics.jsx';
 import RoomsPanel from './components/RoomsPanel.jsx';
 import { useSonosPulse } from './hooks/useSonosPulse.js';
 import { artUrl } from './lib/api.js';
-import { dominantColor } from './lib/color.js';
+import { accentFor, dominantColor } from './lib/color.js';
+import { useTheme } from './lib/theme.js';
 
 function useIsDesktop() {
   const q = '(min-width: 1024px)';
@@ -114,6 +115,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
   useKioskWakeLock();
   const [tabletMode, setTabletMode] = useTabletMode();
+  const [, , theme] = useTheme(); // 2.6: light / dark
 
   const np = state?.now_playing ?? {};
   const lyrics = useLyrics(np);
@@ -126,10 +128,10 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     dominantColor(cover).then((rgb) => {
-      if (alive) document.documentElement.style.setProperty('--accent', rgb);
+      if (alive) document.documentElement.style.setProperty('--accent', accentFor(rgb, theme));
     });
     return () => { alive = false; };
-  }, [cover]);
+  }, [cover, theme]);
 
   const toastTimer = useRef(null);
   const onError = useCallback((e) => {
@@ -236,7 +238,7 @@ export default function App() {
         state={state} command={command} onError={onError} />
 
       {toast && (
-        <div className="animate-in fixed bottom-40 left-1/2 z-50 -translate-x-1/2 rounded-full bg-red-500/90 px-5 py-2.5 text-sm font-medium shadow-xl lg:bottom-28">
+        <div className="animate-in fixed bottom-40 left-1/2 z-50 -translate-x-1/2 rounded-full bg-red-500/90 px-5 py-2.5 text-sm font-medium text-pure-white shadow-xl lg:bottom-28">
           {toast}
         </div>
       )}

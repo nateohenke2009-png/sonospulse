@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.0 – Heller Modus
+- **Darstellung Automatisch / Hell / Dunkel** im ⓘ-Menü, pro Gerät. „Automatisch“ folgt dem Handy
+  bzw. Computer. Hell: weiße, milchige Flächen, dunkle Schrift, das Cover färbt den Hintergrund
+  sanft ein; Akzentfarben werden für hellen Hintergrund abgedunkelt, damit sie lesbar bleiben.
+- Der Bilderrahmen (Tablet-Modus) bleibt immer dunkel.
+- Android-App: Statusleiste passt sich an; mit dem App-Update folgt „Automatisch“ auch in der App
+  dem Hell-/Dunkel-Modus des Handys (die App fragt nach dem Update automatisch).
+
 ## 2.5.3
 - Startseite: Karten werden auch am linken Rand nicht mehr abgeschnitten (Handy und Tablet).
 
