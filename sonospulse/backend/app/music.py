@@ -349,7 +349,12 @@ async def account_name(ytm) -> str | None:
         return None
 
 
-ROTATE_URL = "https://accounts.google.com/RotateCookies"
+# The cookie is copied from music.youtube.com, so its own domain rotates it (the YouTube page loads
+# accounts.youtube.com/RotateCookiesPage for that); accounts.google.com is the fallback.
+ROTATE_ENDPOINTS = (
+    ("youtube", "https://accounts.youtube.com/RotateCookies", "https://accounts.youtube.com"),
+    ("google", "https://accounts.google.com/RotateCookies", "https://accounts.google.com"),
+)
 KEEPALIVE_S = 540  # what a browser tab does roughly every 10 minutes
 _DEFAULT_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                "Chrome/130.0 Safari/537.36")
@@ -391,14 +396,22 @@ class YtProfiles:
         cookies = parse_cookie(data.get(key, ""))
         if not cookies:
             raise ValueError("kein Cookie gespeichert")
-        r = await http.post(ROTATE_URL, content='[000,"-0000000000000000000"]', timeout=20.0, headers={
-            "cookie": cookie_header(cookies),
-            "origin": "https://accounts.google.com",
-            "content-type": "application/json",
-            "user-agent": data.get("user-agent") or _DEFAULT_UA,
-        })
-        if r.status_code == 401:
-            self.keepalive[pid] = {"ok": False, "at": time.time(), "detail": "Google hat die Sitzung beendet"}
+        tried = []
+        r = None
+        for label, url, origin in ROTATE_ENDPOINTS:
+            r = await http.post(url, content='[000,"-0000000000000000000"]', timeout=20.0, headers={
+                "cookie": cookie_header(cookies),
+                "origin": origin,
+                "content-type": "application/json",
+                "user-agent": data.get("user-agent") or _DEFAULT_UA,
+            })
+            tried.append(f"{label} {r.status_code}")
+            if r.status_code < 400:
+                break
+        else:
+            # refused everywhere – this alone does not mean logged out (the account check decides)
+            self.keepalive[pid] = {"ok": False, "at": time.time(),
+                                   "detail": f"Erneuern abgelehnt ({', '.join(tried)})"}
             return False
         updates = {}
         for raw in r.headers.get_list("set-cookie"):
@@ -412,9 +425,10 @@ class YtProfiles:
             tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             tmp.replace(path)
             self._clients.pop(pid, None)  # next request uses the fresh cookie
-        self.keepalive[pid] = {"ok": r.status_code < 400, "at": time.time(),
-                               "detail": f"erneuert ({len(updates)} Werte)" if updates else f"HTTP {r.status_code}"}
-        return r.status_code < 400
+        self.keepalive[pid] = {"ok": True, "at": time.time(),
+                               "detail": f"erneuert über {tried[-1].split()[0]} ({len(updates)} Werte)" if updates
+                               else f"bestätigt über {tried[-1].split()[0]}"}
+        return True
 
     async def keepalive_loop(self, http: httpx.AsyncClient) -> None:
         await asyncio.sleep(30)
@@ -423,7 +437,8 @@ class YtProfiles:
                 try:
                     ok = await self.refresh_cookie(p["id"], http)
                     if not ok:
-                        log.warning("YouTube Music profile %r: Google ended the session – log in again", p["name"])
+                        log.warning("YouTube Music profile %r: cookie renewal refused (%s)", p["name"],
+                                    self.keepalive[p["id"]]["detail"])
                 except Exception as exc:  # noqa: BLE001 – network hiccup: try again next round
                     self.keepalive[p["id"]] = {"ok": None, "at": time.time(), "detail": str(exc)[:120]}
                     log.info("cookie keep-alive for %r failed: %s", p["name"], exc)

@@ -471,6 +471,7 @@ async def _cookie_keepalive():
 
     def handler(request):
         seen["cookie"] = request.headers.get("cookie")
+        seen.setdefault("hosts", []).append(request.url.host)
         if "dead" in seen["cookie"]:
             return httpx.Response(401)
         return httpx.Response(200, headers=[
@@ -490,9 +491,12 @@ async def _cookie_keepalive():
             assert saved["__Secure-1PSIDTS"] == "NEW1" and saved["__Secure-3PSIDTS"] == "NEW3" and saved["SAPISID"] == "a"
             assert "nate" not in p._clients, "client is rebuilt with the fresh cookie"
             assert "__Secure-1PSIDTS=OLD" in seen["cookie"]
+            assert seen["hosts"] == ["accounts.youtube.com"], seen["hosts"]  # YouTube cookie -> YouTube rotation
+            assert "youtube" in p.keepalive["nate"]["detail"]
             p.auth_file("dad").write_text(_json.dumps({"cookie": "SAPISID=dead"}), encoding="utf-8")
             assert await p.refresh_cookie("dad", http) is False
             assert p.keepalive["dad"]["ok"] is False
+            assert "youtube 401" in p.keepalive["dad"]["detail"] and "google 401" in p.keepalive["dad"]["detail"]
     print("cookie keep-alive ok")
 
 

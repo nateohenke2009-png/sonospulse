@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.1
+- Cookie-Erhalt für YouTube Music: erneuert jetzt über **accounts.youtube.com** (der Cookie stammt
+  von YouTube, nicht von google.com) und fällt auf Google zurück. Wird das Erneuern abgelehnt,
+  sagt der Selbsttest das ehrlich, statt fälschlich „Sitzung beendet“ zu melden.
+
 ## 2.5.0 – Haus-Ansicht und YouTube-Anmeldung, die hält
 - **YouTube-Music-Anmeldung bleibt bestehen:** Google tauscht einen Teil des Login-Cookies
   regelmäßig aus. Bisher lief die Anmeldung darum nach einiger Zeit ab („nicht angemeldet“).
