@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.2
+- Räume zeigen den echten Zustand: Spielt SonosPulse (Spotify/YouTube) und ist pausiert, zeigt die
+  Karte „Pausiert“ mit Song und Cover statt „SonosPulse“ und einem falschen „läuft“.
+- Raum-Karten: Cover rechts, dazu verschwommen als Hintergrund der ganzen Kachel.
+- Android-App: sucht alle 3 Stunden nach Updates (statt 12) und ruht im Hintergrund komplett
+  (keine Rechenarbeit, schont den Akku). Das Dashboard rechnet in verdeckten Tabs nicht mehr mit.
+
 ## 2.6.1
 - Heller Modus: graue Nebentexte (z. B. „frei“, Künstler) besser lesbar; Menüs heben sich mit
   leichtem Schatten und abgedunkeltem Hintergrund klar ab.

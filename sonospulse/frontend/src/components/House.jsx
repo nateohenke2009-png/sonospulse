@@ -3,6 +3,7 @@ import { apiGet, apiSend, artUrl } from '../lib/api.js';
 import { useLongPress, useSwipe } from '../lib/gestures.js';
 import { Close, Down, Pause, Play, Plus, Up } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
+import { groupNow } from '../lib/groups.js';
 
 const FLOOR_KEY = 'sonospulse.floor';
 const imgUrl = (image) => (image ? `./api/house/img/${image}` : '');
@@ -28,7 +29,8 @@ export function useHouse() {
 function roomInfo(state, uid) {
   const sp = state?.speakers?.find((s) => s.uid === uid);
   const g = state?.groups?.find((x) => x.id === sp?.group || x.members?.includes(uid));
-  return { sp, g, playing: g?.transport === 'PLAYING' };
+  const now = groupNow(g, state);
+  return { sp, g, now, playing: now.playing };
 }
 
 /** Stylised floor plate when no picture is uploaded yet. */
@@ -52,7 +54,7 @@ function GroupLines({ floor, state }) {
     const hub = floor.rooms[g.id] ? g.id : placed[0];
     for (const uid of placed) {
       if (uid === hub) continue;
-      lines.push({ key: `${hub}-${uid}`, a: floor.rooms[hub], b: floor.rooms[uid], playing: g.transport === 'PLAYING' });
+      lines.push({ key: `${hub}-${uid}`, a: floor.rooms[hub], b: floor.rooms[uid], playing: groupNow(g, state).playing });
     }
   }
   if (!lines.length) return null;
@@ -69,10 +71,10 @@ function GroupLines({ floor, state }) {
 }
 
 function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly }) {
-  const { sp, g, playing } = roomInfo(state, uid);
+  const { sp, g, now, playing } = roomInfo(state, uid);
   const press = useLongPress(() => onToggleGroup?.(uid));
   if (!sp) return null;
-  const t = g?.track ?? {};
+  const t = now;
   const active = g && g.id === state?.active_group;
   return (
     <button type="button" disabled={readOnly} onClick={() => onSelect?.(uid)} {...(readOnly ? {} : press)}
@@ -133,11 +135,11 @@ function FloorCanvas({ floor, children, canvasRef, maxH = 'calc(100vh - 300px)' 
 
 /** Bar for the tapped room: play/pause, volume, control here, join/leave the active group. */
 function RoomBar({ uid, state, command, onError, onClose }) {
-  const { sp, g, playing } = roomInfo(state, uid);
+  const { sp, g, now, playing } = roomInfo(state, uid);
   if (!sp) return null;
   const active = state?.groups?.find((x) => x.id === state?.active_group);
   const inActive = active?.members?.includes(uid);
-  const t = g?.track ?? {};
+  const t = now;
   return (
     <div className="glass-strong animate-in mt-3 flex flex-wrap items-center gap-3 rounded-2xl p-3 ring-1 ring-white/10">
       <div className="min-w-0 flex-1">

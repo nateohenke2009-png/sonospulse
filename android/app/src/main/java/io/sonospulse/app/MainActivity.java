@@ -112,7 +112,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
-        updater.check(false); // at most every 12 h
+        web.resumeTimers(); // 2.6.2: paused while in the background
+        updater.check(false); // at most every 3 h
 
         // back from the background (maybe left home): make sure the address still works
         final String base = currentBase;
@@ -125,6 +126,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         web.onPause();
+        web.pauseTimers(); // 2.6.2: no JavaScript work (battery) while the app is not visible
         super.onPause();
     }
 

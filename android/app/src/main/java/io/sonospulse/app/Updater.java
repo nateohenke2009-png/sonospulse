@@ -31,7 +31,7 @@ final class Updater {
     // serving the previous file for a few minutes after a new release.
     private static final String RELEASE_API =
             "https://api.github.com/repos/nateohenke2009-png/sonospulse/releases/tags/android-latest";
-    private static final long CHECK_EVERY_MS = 12L * 60 * 60 * 1000;
+    private static final long CHECK_EVERY_MS = 3L * 60 * 60 * 1000; // 2.6.2: was 12 h
 
     private final Activity activity;
     private final SharedPreferences prefs;

@@ -14,6 +14,7 @@ import { useSonosPulse } from './hooks/useSonosPulse.js';
 import { artUrl } from './lib/api.js';
 import { accentFor, dominantColor } from './lib/color.js';
 import { useTheme } from './lib/theme.js';
+import { groupNow } from './lib/groups.js';
 
 function useIsDesktop() {
   const q = '(min-width: 1024px)';
@@ -88,13 +89,13 @@ function GroupPicker({ state, command, onError }) {
               className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition hover:bg-white/10 ${g.id === active?.id ? 'bg-white/10' : ''}`}>
               <span className="min-w-0">
                 <span className="block truncate font-medium">{g.name}</span>
-                {g.transport === 'PLAYING' && g.track?.title && (
+                {groupNow(g, state).playing && groupNow(g, state).title && (
                   <span className="block truncate text-xs text-white/45">
-                    {g.track.title}{g.zoneName ? ` · ${g.zoneName}` : ''}
+                    {groupNow(g, state).title}{g.zoneName ? ` · ${g.zoneName}` : ''}
                   </span>
                 )}
               </span>
-              {g.transport === 'PLAYING' && <span className="ml-2 h-2 w-2 shrink-0 rounded-full bg-accent" />}
+              {groupNow(g, state).playing && <span className="ml-2 h-2 w-2 shrink-0 rounded-full bg-accent" />}
             </button>
           ))}
         </div>

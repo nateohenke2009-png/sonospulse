@@ -112,7 +112,8 @@ export function useTicker(active, ms = 250) {
   const [, setTick] = useState(0);
   useEffect(() => {
     if (!active) return undefined;
-    const t = setInterval(() => setTick((x) => x + 1), ms);
+    // 2.6.2: no re-render while the page is hidden (background tab, phone screen off)
+    const t = setInterval(() => { if (!document.hidden) setTick((x) => x + 1); }, ms);
     return () => clearInterval(t);
   }, [active, ms]);
 }

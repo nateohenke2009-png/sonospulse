@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiGet, artUrl } from '../lib/api.js';
 import { useLongPress } from '../lib/gestures.js';
 import { useOwner } from '../lib/owner.js';
+import { groupNow } from '../lib/groups.js';
 import { Sheet } from './Controls.jsx';
 import { Chevron, Disc, Folder, Pause, Play, PlayNext, Plus, Speaker } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
@@ -89,34 +90,51 @@ function Row({ title, children, action }) {
   );
 }
 
-/** Room card: cover, what plays, play/pause and volume – the whole house from the tablet. */
-function RoomCard({ group, active, command, onError }) {
-  const playing = group.transport === 'PLAYING';
-  const t = group.track ?? {};
+/**
+ * Room card: what really plays (2.6.2 – not the silent SonosPulse stream), the cover on the right
+ * and blurred across the whole card, play/pause and volume – the whole house from the tablet.
+ */
+function RoomCard({ group, state, active, command, onError }) {
+  const now = groupNow(group, state);
+  const live = now.playing || now.paused;
+  const cover = live ? now.cover : '';
+  const line = live && now.title
+    ? `${now.paused ? 'Pausiert · ' : ''}${[now.title, now.artist].filter(Boolean).join(' · ')}`
+    : 'frei';
   return (
-    <div className={`w-64 shrink-0 rounded-2xl p-3 ring-1 transition ${active ? 'bg-white/10 ring-accent/60' : 'bg-white/5 ring-white/10'}`}>
-      <button type="button" onClick={() => command('activate_group', { uid: group.id }).catch(onError)}
-        className="flex w-full items-center gap-3 text-left">
-        <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl">
-          <CoverImg src={playing ? t.cover : null} icon={Speaker} className="h-full w-full" />
-          {playing && <span className="absolute bottom-1 left-1 rounded-full bg-black/60 px-1.5 py-0.5 text-accent"><Eq /></span>}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold">{group.name}</div>
-          <div className="truncate text-xs text-white/50">
-            {playing && t.title ? [t.title, t.artist].filter(Boolean).join(' · ') : group.transport === 'PAUSED_PLAYBACK' && t.title ? `Pausiert · ${t.title}` : 'frei'}
+    <div className={`relative w-72 shrink-0 overflow-hidden rounded-2xl ring-1 transition ${
+      active ? 'ring-accent/70' : 'ring-white/10'} ${cover ? 'dark-scope' : active ? 'bg-white/10' : 'bg-white/5'}`}>
+      {cover && (
+        <>
+          <img key={cover} src={artUrl(cover)} alt="" aria-hidden draggable={false}
+            className="animate-in absolute inset-0 h-full w-full scale-125 object-cover blur-2xl saturate-150" />
+          <div className={`absolute inset-0 ${now.playing ? 'bg-pure-black/45' : 'bg-pure-black/60'}`} />
+        </>
+      )}
+      <div className="relative p-3">
+        <button type="button" onClick={() => command('activate_group', { uid: group.id }).catch(onError)}
+          className="flex w-full items-center gap-3 text-left">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 font-semibold">
+              {now.playing && <Eq className="shrink-0 text-accent" />}
+              <span className="truncate">{group.name}</span>
+            </div>
+            <div className={`truncate text-xs ${cover ? 'text-white/75' : 'text-white/50'}`}>{line}</div>
           </div>
-        </div>
-      </button>
-      <div className="mt-2 flex items-center gap-2">
-        <button type="button" aria-label={playing ? 'Pause' : 'Wiedergabe'}
-          onClick={() => command('transport', { action: playing ? 'pause' : 'play', uid: group.id }).catch(onError)}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/10 transition active:scale-95">
-          {playing ? <Pause size={16} /> : <Play size={16} className="translate-x-[1px]" />}
+          <div className={`h-14 w-14 shrink-0 overflow-hidden rounded-xl ring-1 ring-white/15 ${cover ? 'shadow-cover' : ''} ${now.paused ? 'opacity-70' : ''}`}>
+            <CoverImg src={cover || null} icon={Speaker} className="h-full w-full" />
+          </div>
         </button>
-        <div className="min-w-0 flex-1">
-          <VolumeSlider value={group.volume}
-            onChange={(v, phase) => command('group_volume', { coordinator: group.id, volume: v, phase }).catch(onError)} />
+        <div className="mt-2 flex items-center gap-2">
+          <button type="button" aria-label={now.playing ? 'Pause' : 'Wiedergabe'}
+            onClick={() => command('transport', { action: now.playing ? 'pause' : 'play', uid: group.id }).catch(onError)}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/15 transition active:scale-95">
+            {now.playing ? <Pause size={16} /> : <Play size={16} className="translate-x-[1px]" />}
+          </button>
+          <div className="min-w-0 flex-1">
+            <VolumeSlider value={group.volume}
+              onChange={(v, phase) => command('group_volume', { coordinator: group.id, volume: v, phase }).catch(onError)} />
+          </div>
         </div>
       </div>
     </div>
@@ -199,7 +217,7 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
     if (status?.spotify?.available) apiGet('music/spotify/library').then(setSpotify).catch(() => setSpotify({}));
   }, [status?.spotify?.available]);
 
-  const groups = [...(state?.groups ?? [])].sort((a, b) => (b.transport === 'PLAYING') - (a.transport === 'PLAYING'));
+  const groups = [...(state?.groups ?? [])].sort((a, b) => groupNow(b, state).playing - groupNow(a, state).playing);
   const scenes = state?.scenes ?? [];
   const suggestion = suggestedScene(scenes);
   const favorites = (state?.favorites ?? []).map((f) => ({
@@ -228,7 +246,7 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
 
       {groups.length > 0 && (
         <Row title="Räume">
-          {groups.map((g) => <RoomCard key={g.id} group={g} active={g.id === state?.active_group} command={command} onError={onError} />)}
+          {groups.map((g) => <RoomCard key={g.id} group={g} state={state} active={g.id === state?.active_group} command={command} onError={onError} />)}
         </Row>
       )}
 
