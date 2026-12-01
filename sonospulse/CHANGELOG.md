@@ -27,6 +27,12 @@
   Radio-Mix liefert. Jetzt spielt der Song (in der freien Version), danach der Radio-Mix dieser
   Version – gibt es keinen, läuft der Song allein. Die HTTP-Schnittstelle
   `/api/music/youtube/play` nutzt jetzt denselben Weg (Warteschlange, freie Version).
+- **YouTube-Anmeldung:** Die Anleitung empfiehlt jetzt **Firefox** (privates Fenster). Chrome bindet
+  Google-Anmeldungen seit 2026 an den Computer, ein von dort kopierter Cookie läuft oft schon nach
+  Stunden ab. Die Diagnose zeigt pro Profil „nicht angemeldet seit … (zuletzt angemeldet …)“.
+  Ein abgemeldetes Profil wird nur noch etwa stündlich geprüft statt alle 10 Minuten.
+- Cookie-Erneuerung sicherer: Löscht Google einen Cookie-Wert, wird er auch hier gelöscht (statt als
+  Wert gespeichert), und Cookies von google.com überschreiben nie die von YouTube.
 
 ## 2.7.1 – Korrekturen aus dem Gesamttest
 - Raum-Karten: Nur die Gruppe, in der SonosPulse gerade wirklich spielt, zeigt Song und Cover –

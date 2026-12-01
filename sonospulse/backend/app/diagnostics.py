@@ -95,8 +95,19 @@ async def self_test(ctx) -> list[dict]:
         except Exception as exc:  # noqa: BLE001
             return None, str(exc)[:120]
 
+    def when(ts) -> str:
+        return time.strftime("%d.%m. %H:%M", time.localtime(ts))
+
     logins = await asyncio.gather(*(profile_login(p) for p in profiles))
     for p, (acc, err) in zip(profiles, logins):
+        if acc:
+            ctx.music.profiles.note_login(p["id"], True)
+        elif err.startswith("nicht angemeldet") and p.get("login_lost_at"):
+            # 2.8: since when – shows how long a copied login held
+            err = f"nicht angemeldet seit {when(p['login_lost_at'])}"
+            if p.get("login_ok_at"):
+                err += f" (zuletzt angemeldet {when(p['login_ok_at'])})"
+            err += " – Profil neu anmelden (Anleitung: am besten mit Firefox)"
         ka = ctx.music.profiles.keepalive.get(p["id"])
         if ka:
             mins = int((time.time() - ka["at"]) / 60)

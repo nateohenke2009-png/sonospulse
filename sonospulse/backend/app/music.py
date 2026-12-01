@@ -21,6 +21,7 @@ import re
 import uuid
 import logging
 import time
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
@@ -390,6 +391,20 @@ def cookie_header(cookies: dict[str, str]) -> str:
     return "; ".join(f"{k}={v}" for k, v in cookies.items())
 
 
+def _cookie_gone(attrs: str) -> bool:
+    """Set-Cookie attributes that delete the cookie (Max-Age=0 or an Expires in the past)."""
+    m = re.search(r"max-age\s*=\s*(-?\d+)", attrs, re.I)
+    if m:
+        return int(m.group(1)) <= 0
+    m = re.search(r"expires\s*=\s*([^;]+)", attrs, re.I)
+    if m:
+        try:
+            return parsedate_to_datetime(m.group(1).strip()).timestamp() < time.time()
+        except (TypeError, ValueError, IndexError):
+            return False
+    return False
+
+
 class YtProfiles:
     """Several YouTube Music accounts ("Nate", "Dad"): browser headers -> ytmusicapi auth file.
 
@@ -430,32 +445,81 @@ class YtProfiles:
             self.keepalive[pid] = {"ok": False, "at": time.time(),
                                    "detail": f"Erneuern abgelehnt ({', '.join(tried)})"}
             return False
-        updates = {}
+        updates: dict[str, str] = {}
+        gone: list[str] = []
+        names: list[str] = []
         for raw in r.headers.get_list("set-cookie"):
-            name, sep, value = raw.split(";", 1)[0].strip().partition("=")
-            if sep and name and value:
+            first, _, attrs = raw.partition(";")
+            name, sep, value = first.strip().partition("=")
+            if not (sep and name):
+                continue
+            dom = re.search(r"domain\s*=\s*\.?([^;\s]+)", attrs, re.I)
+            names.append(f"{name} ({dom.group(1) if dom else 'host'})")
+            if dom and not dom.group(1).lower().endswith("youtube.com"):
+                continue  # 2.8: a google.com cookie must never replace the YouTube cookie of the same name
+            if not value or _cookie_gone(attrs):
+                gone.append(name)  # 2.8: Google deletes it -> delete it here too (was kept as a value)
+            else:
                 updates[name] = value
-        if updates and any(cookies.get(k) != v for k, v in updates.items()):
-            cookies.update(updates)
+        if names:
+            log.info("cookie rotation %s: %s", pid, ", ".join(names))  # names only – never the values
+        changed = {k: v for k, v in updates.items() if cookies.get(k) != v}
+        dropped = [k for k in gone if k in cookies]
+        if changed or dropped:
+            cookies.update(changed)
+            for k in dropped:
+                cookies.pop(k, None)
             data[key] = cookie_header(cookies)
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             tmp.replace(path)
             self._clients.pop(pid, None)  # next request uses the fresh cookie
+        via = tried[-1].split()[0]
+        n = len(changed) + len(dropped)
         self.keepalive[pid] = {"ok": True, "at": time.time(),
-                               "detail": f"erneuert über {tried[-1].split()[0]} ({len(updates)} Werte)" if updates
-                               else f"bestätigt über {tried[-1].split()[0]}"}
+                               "detail": f"erneuert über {via} ({n} Werte)" if n else f"bestätigt über {via}"}
         return True
+
+    def note_login(self, pid: str, ok: bool) -> None:
+        """2.8: when a profile was last seen logged in and since when YouTube refuses it – shows how
+        long a copied login holds (diagnostics). login_ok_at is refreshed at most once an hour."""
+        profiles = self.list()
+        entry = next((p for p in profiles if p["id"] == pid), None)
+        if entry is None:
+            return
+        now = int(time.time())
+        changed = False
+        if ok:
+            changed = entry.pop("login_lost_at", None) is not None
+            if now - int(entry.get("login_ok_at") or 0) > 3600:
+                entry["login_ok_at"] = now
+                changed = True
+        elif not entry.get("login_lost_at"):
+            entry["login_lost_at"] = now
+            changed = True
+            log.warning("YouTube Music profile %r is logged out now", entry.get("name"))
+        if changed:
+            self._write(profiles)
 
     async def keepalive_loop(self, http: httpx.AsyncClient) -> None:
         await asyncio.sleep(30)
+        rounds = 0
         while True:
+            rounds += 1
             for p in self.list():
+                if p.get("login_lost_at") and rounds % 6:
+                    continue  # 2.8: a logged-out profile is only looked at about once an hour
                 try:
                     ok = await self.refresh_cookie(p["id"], http)
                     if not ok:
                         log.warning("YouTube Music profile %r: cookie renewal refused (%s)", p["name"],
                                     self.keepalive[p["id"]]["detail"])
+                    # 2.8: Google just answered, so a failed account check really means "logged out"
+                    try:
+                        acc = await asyncio.wait_for(account_name(await self.client(p["id"])), 30)
+                        self.note_login(p["id"], bool(acc))
+                    except asyncio.TimeoutError:
+                        pass  # YouTube slow – next round
                 except Exception as exc:  # noqa: BLE001 – network hiccup: try again next round
                     self.keepalive[p["id"]] = {"ok": None, "at": time.time(), "detail": str(exc)[:120]}
                     log.info("cookie keep-alive for %r failed: %s", p["name"], exc)
@@ -502,7 +566,7 @@ class YtProfiles:
             raise ValueError(NOT_LOGGED_IN)
         tmp.replace(self.auth_file(pid))
         self._clients.pop(pid, None)
-        entry = {"id": pid, "name": name, "account": account}
+        entry = {"id": pid, "name": name, "account": account, "login_ok_at": int(time.time())}
         old = next((p for p in self.list() if p["id"] == pid), {})
         if old.get("greet"):
             entry["greet"] = old["greet"]  # a re-login keeps the greeting name

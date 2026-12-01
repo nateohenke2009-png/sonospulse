@@ -103,8 +103,16 @@ nicht sein – die Punkte setzt du selbst.
 ## YouTube-Music-Anmeldung
 
 Seit 2.5 erneuert SonosPulse den Cookie selbst alle ~10 Minuten (wie ein offener Browser-Tab).
-Wichtig bleibt: Cookie im **Inkognito-Fenster** holen und das Fenster danach **nur schließen**, nicht
-abmelden. Wer sich im selben Browser abmeldet, beendet die Sitzung auch für SonosPulse.
+Wichtig bleibt: Cookie in einem **privaten Fenster** holen und das Fenster danach **nur schließen**,
+nicht abmelden. Wer sich im selben Browser abmeldet, beendet die Sitzung auch für SonosPulse.
+
+**Am besten mit Firefox** (privates Fenster: Strg+Umschalt+P). Chrome bindet Google-Anmeldungen
+seit 2026 an den Computer („Device Bound Session Credentials“). Ein aus Chrome kopierter Cookie läuft
+dann oft schon nach Stunden ab, egal wie oft SonosPulse ihn erneuert. Die Schritte stehen im
+YouTube-Reiter unter „＋ Profil“ bzw. „neu anmelden“.
+
+**Seit wann abgemeldet?** ⓘ-Menü → Diagnose zeigt bei jedem Profil „nicht angemeldet seit …
+(zuletzt angemeldet …)“. So siehst du, wie lange eine Anmeldung hält.
 
 ## Suchen, Warteschlange und Songtexte (ab 2.2)
 

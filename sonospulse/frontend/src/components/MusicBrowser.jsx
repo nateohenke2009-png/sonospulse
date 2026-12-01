@@ -211,12 +211,12 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
   return (
     <Sheet open={open} onClose={onClose} title={profile ? `„${profile.name}“ neu anmelden` : 'YouTube-Music-Profil hinzufügen'}>
       <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-sm text-white/65">
-        <li>Am <b>PC</b> in Chrome oder Edge ein <b>Inkognito-Fenster</b> öffnen (Strg+Umschalt+N), dort <b>music.youtube.com</b> öffnen und mit dem gewünschten Konto anmelden.</li>
-        <li><b>F12</b> drücken → Reiter <b>„Netzwerk“</b> (Network) → ins Filterfeld <b>browse</b> tippen.</li>
-        <li>Auf der Seite links <b>„Startseite“</b> klicken → einen Eintrag <b>browse?…</b> anklicken → <b>Header</b>.</li>
-        <li>Unter <b>„Anfrage-Header“</b> bei <b>cookie</b> den <b>ganzen langen Wert</b> markieren und kopieren.</li>
-        <li>Unten einfügen – nur den Wert genügt. (Alle Anfrage-Header gehen auch.)</li>
-        <li>Nach dem Speichern das Inkognito-Fenster einfach <b>schließen – nicht abmelden</b>. Sonst macht Google den Cookie ungültig.</li>
+        <li>Am <b>PC</b> in <b>Firefox</b> ein <b>privates Fenster</b> öffnen (Strg+Umschalt+P), dort <b>music.youtube.com</b> öffnen und mit dem gewünschten Konto anmelden.</li>
+        <li><b>F12</b> drücken → Reiter <b>„Netzwerk“</b> → ins Filterfeld <b>browse</b> tippen.</li>
+        <li>Auf der Seite links <b>„Startseite“</b> klicken → einen Eintrag <b>browse?…</b> anklicken → <b>„Kopfzeilen“</b>.</li>
+        <li>Unter <b>„Anfrage-Kopfzeilen“</b> bei <b>Cookie</b> den <b>ganzen langen Wert</b> markieren und kopieren.</li>
+        <li>Unten einfügen – nur den Wert genügt. (Alle Anfrage-Kopfzeilen gehen auch.)</li>
+        <li>Nach dem Speichern das private Fenster einfach <b>schließen – nicht abmelden</b>. Sonst macht Google den Cookie ungültig.</li>
       </ol>
       <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="yt-name">Name</label>
       <input id="yt-name" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="z. B. Nate"
@@ -226,6 +226,11 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
         placeholder="YSC=…; SAPISID=…; …"
         className="mb-2 w-full select-text rounded-xl bg-white/10 px-3 py-2.5 font-mono text-xs outline-none ring-1 ring-white/10 focus:ring-accent" />
       {error && <p className="mb-3 rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-200">{error}</p>}
+      <p className="mb-3 rounded-xl bg-amber-500/15 px-3 py-2 text-xs text-amber-100">
+        <b>Warum Firefox?</b> Chrome (und Edge) binden die Google-Anmeldung inzwischen an den Computer – ein von dort
+        kopierter Cookie läuft oft schon nach Stunden ab. Geht es nur mit Chrome: gleiche Schritte im Inkognito-Fenster
+        (Strg+Umschalt+N), Reiter „Network“ → „Headers“ → „Request Headers“.
+      </p>
       <p className="mb-4 text-xs text-white/40">Den Cookie nirgends sonst einfügen oder verschicken – er ist wie ein Schlüssel zu deinem Konto. Die Daten bleiben auf deinem Home Assistant. Läuft die Anmeldung irgendwann ab, einfach neu einfügen.</p>
       <button type="button" disabled={busy || !name.trim() || !headers.trim()} onClick={save}
         className="w-full rounded-xl bg-accent py-3 font-semibold text-black transition active:scale-95 disabled:opacity-40">

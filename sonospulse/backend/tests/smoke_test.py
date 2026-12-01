@@ -472,23 +472,28 @@ async def _cookie_keepalive():
     def handler(request):
         seen["cookie"] = request.headers.get("cookie")
         seen.setdefault("hosts", []).append(request.url.host)
-        if "dead" in seen["cookie"]:
+        if "dead" in seen["cookie"] or ("ytdown" in seen["cookie"] and request.url.host == "accounts.youtube.com"):
             return httpx.Response(401)
+        if request.url.host == "accounts.google.com":  # only reached when YouTube refused
+            return httpx.Response(200, headers=[
+                ("set-cookie", "__Secure-1PSIDTS=GOOGLE; Domain=.google.com; Path=/; Secure; HttpOnly")])
         return httpx.Response(200, headers=[
-            ("set-cookie", "__Secure-1PSIDTS=NEW1; Domain=.google.com; Path=/; Secure; HttpOnly"),
-            ("set-cookie", "__Secure-3PSIDTS=NEW3; Domain=.google.com; Path=/; Secure"),
+            ("set-cookie", "__Secure-1PSIDTS=NEW1; Domain=.youtube.com; Path=/; Secure; HttpOnly"),
+            ("set-cookie", "__Secure-3PSIDTS=NEW3; Domain=.youtube.com; Path=/; Secure"),
+            ("set-cookie", "SIDCC=EXPIRED; Domain=.youtube.com; Expires=Thu, 01-Jan-1970 00:00:10 GMT; Path=/"),
         ])
 
     with tempfile.TemporaryDirectory() as d:
         p = YtProfiles(d)
         p.dir.mkdir(parents=True)
-        p.auth_file("nate").write_text(_json.dumps({"cookie": "SAPISID=a; __Secure-1PSIDTS=OLD; __Secure-3PAPISID=b",
+        p.auth_file("nate").write_text(_json.dumps({"cookie": "SAPISID=a; __Secure-1PSIDTS=OLD; __Secure-3PAPISID=b; SIDCC=c",
                                                      "x-goog-authuser": "0"}), encoding="utf-8")
         p._clients["nate"] = object()
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
             assert await p.refresh_cookie("nate", http) is True
             saved = parse_cookie(_json.loads(p.auth_file("nate").read_text(encoding="utf-8"))["cookie"])
             assert saved["__Secure-1PSIDTS"] == "NEW1" and saved["__Secure-3PSIDTS"] == "NEW3" and saved["SAPISID"] == "a"
+            assert "SIDCC" not in saved, "a cookie Google deletes is deleted here too (2.8)"
             assert "nate" not in p._clients, "client is rebuilt with the fresh cookie"
             assert "__Secure-1PSIDTS=OLD" in seen["cookie"]
             assert seen["hosts"] == ["accounts.youtube.com"], seen["hosts"]  # YouTube cookie -> YouTube rotation
@@ -497,6 +502,25 @@ async def _cookie_keepalive():
             assert await p.refresh_cookie("dad", http) is False
             assert p.keepalive["dad"]["ok"] is False
             assert "youtube 401" in p.keepalive["dad"]["detail"] and "google 401" in p.keepalive["dad"]["detail"]
+            # 2.8: the google.com fallback must not overwrite YouTube cookies of the same name
+            p.auth_file("mom").write_text(_json.dumps({"cookie": "SAPISID=ytdown; __Secure-1PSIDTS=KEEP"}), encoding="utf-8")
+            assert await p.refresh_cookie("mom", http) is True
+            kept = parse_cookie(_json.loads(p.auth_file("mom").read_text(encoding="utf-8"))["cookie"])
+            assert kept["__Secure-1PSIDTS"] == "KEEP", kept
+            assert p.keepalive["mom"]["detail"] == "bestätigt über google", p.keepalive["mom"]
+
+        # 2.8: since when a profile is logged out (first failure counts, a login clears it)
+        p._write([{"id": "nate", "name": "Nate"}])
+        p.note_login("nate", True)
+        e = p.list()[0]
+        assert e["login_ok_at"] > 0 and "login_lost_at" not in e, e
+        p.note_login("nate", False)
+        lost = p.list()[0]["login_lost_at"]
+        p.note_login("nate", False)
+        assert p.list()[0]["login_lost_at"] == lost, "the first failed check counts"
+        p.note_login("nate", True)
+        assert "login_lost_at" not in p.list()[0]
+        p.note_login("unknown", False)  # no such profile: ignored
     print("cookie keep-alive ok")
 
 
