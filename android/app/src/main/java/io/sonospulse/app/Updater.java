@@ -27,12 +27,26 @@ import java.net.URL;
  */
 final class Updater {
     static final String ACTION_STATUS = "io.sonospulse.app.INSTALL_STATUS";
-    private static final String BASE = "https://github.com/nateohenke2009-png/sonospulse/releases/download/android-latest/";
+    // GitHub API instead of the /releases/download/ links: those sit behind a CDN that keeps
+    // serving the previous file for a few minutes after a new release.
+    private static final String RELEASE_API =
+            "https://api.github.com/repos/nateohenke2009-png/sonospulse/releases/tags/android-latest";
     private static final long CHECK_EVERY_MS = 12L * 60 * 60 * 1000;
 
     private final Activity activity;
     private final SharedPreferences prefs;
     private AlertDialog progress;
+    private String apkAssetUrl;
+
+    /** asset name -> API url (download with Accept: application/octet-stream) */
+    private static String assetUrl(JSONObject release, String name) throws Exception {
+        org.json.JSONArray assets = release.getJSONArray("assets");
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject a = assets.getJSONObject(i);
+            if (name.equals(a.optString("name"))) return a.getString("url");
+        }
+        throw new IllegalStateException(name + " fehlt im Release");
+    }
 
     Updater(Activity activity, SharedPreferences prefs) {
         this.activity = activity;
@@ -54,7 +68,11 @@ final class Updater {
         if (!manual && System.currentTimeMillis() - last < CHECK_EVERY_MS) return;
         new Thread(() -> {
             try {
-                JSONObject v = new JSONObject(new String(download(BASE + "version.json", 10000), "UTF-8"));
+                JSONObject release = new JSONObject(new String(
+                        download(RELEASE_API, 10000, "application/vnd.github+json"), "UTF-8"));
+                apkAssetUrl = assetUrl(release, "SonosPulse.apk");
+                JSONObject v = new JSONObject(new String(
+                        download(assetUrl(release, "version.json"), 10000, "application/octet-stream"), "UTF-8"));
                 prefs.edit().putLong("update_checked", System.currentTimeMillis()).apply();
                 long remote = v.getLong("versionCode");
                 String name = v.optString("versionName", "");
@@ -98,7 +116,8 @@ final class Updater {
                 .show();
         new Thread(() -> {
             try {
-                byte[] apk = download(BASE + "SonosPulse.apk", 60000);
+                if (apkAssetUrl == null) throw new IllegalStateException("bitte erst nach Updates suchen");
+                byte[] apk = download(apkAssetUrl, 60000, "application/octet-stream");
                 PackageInstaller installer = activity.getPackageManager().getPackageInstaller();
                 PackageInstaller.SessionParams params =
                         new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
@@ -144,11 +163,13 @@ final class Updater {
         Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
     }
 
-    private static byte[] download(String url, int timeoutMs) throws Exception {
+    private static byte[] download(String url, int timeoutMs, String accept) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(timeoutMs);
         c.setReadTimeout(timeoutMs);
-        c.setInstanceFollowRedirects(true); // GitHub redirects to its download CDN (https -> https)
+        c.setRequestProperty("Accept", accept);
+        c.setRequestProperty("User-Agent", "SonosPulse-App"); // required by the GitHub API
+        c.setInstanceFollowRedirects(true); // asset downloads redirect to a signed URL (https -> https)
         try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             if (c.getResponseCode() != 200) throw new IllegalStateException("HTTP " + c.getResponseCode());
             byte[] buf = new byte[16384];
