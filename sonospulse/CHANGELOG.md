@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.7.0 – Eigene Spotify-Verbindung
+- **Nie mehr „Spotify bremst“ (429):** Optional eine eigene, kostenlose Spotify-App (Client-ID) verbinden.
+  Bibliothek, Suche und Playlists laufen dann über eigene Limits statt über die weltweit geteilte
+  Kennung. Einrichtung mit Assistent: ⓘ-Menü → Spotify → „Einrichten“ (oder Banner im Reiter Spotify).
+  Anmeldung per PKCE ohne Geheimnis, die Verbindung erneuert sich selbst.
+- Abspielen bleibt unverändert über „Sonos“ als Spotify-Gerät.
+
 ## 2.6.4
 - **Gruppieren gleicht die Lautstärke an:** „Alle gruppieren“ setzt alle Räume auf die Lautstärke des
   Chefs (Koordinator), „Dazuschalten“ den neuen Raum ebenso – danach frei einstellbar.

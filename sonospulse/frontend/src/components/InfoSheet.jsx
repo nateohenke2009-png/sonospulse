@@ -5,6 +5,7 @@ import { useTheme } from '../lib/theme.js';
 import { Sheet, Toggle } from './Controls.jsx';
 import Diagnostics from './Diagnostics.jsx';
 import Updates from './Updates.jsx';
+import SpotifySetup, { useSpotifyApp } from './SpotifySetup.jsx';
 import { useFrameHouse } from './Screensaver.jsx';
 
 function Row({ label, children }) {
@@ -21,6 +22,29 @@ function Dot({ ok }) {
 }
 
 const KIND = { room: 'Raum', verbund: 'Verbund', scene: 'Szene', virtual: 'Test' };
+
+/** 2.7: own Spotify connection – status and the setup assistant. */
+function SpotifyCard() {
+  const [open, setOpen] = useState(false);
+  const [st, reload] = useSpotifyApp([open]);
+  return (
+    <div className="mb-5 rounded-2xl bg-white/5 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Spotify</div>
+          <div className="mt-0.5 text-sm">
+            {st?.connected ? <>Eigene Verbindung ✓{st.user ? ` · ${st.user}` : ''}</> : 'Gemeinsame Kennung – kann gebremst werden'}
+          </div>
+        </div>
+        <button type="button" onClick={() => setOpen(true)}
+          className="shrink-0 rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold ring-1 ring-white/10 transition active:scale-95">
+          {st?.connected ? 'Verwalten' : 'Einrichten'}
+        </button>
+      </div>
+      <SpotifySetup open={open} onClose={() => setOpen(false)} onChanged={reload} />
+    </div>
+  );
+}
 
 function ZoneList({ zones, command, onError }) {
   if (!zones?.length) return null;
@@ -71,6 +95,7 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
   return (
     <Sheet open={open} onClose={onClose} title="System">
       <Updates onError={onError} />
+      <SpotifyCard />
       <div className="mb-5 rounded-2xl bg-white/5 px-4">
         <Toggle label="Tablet-Modus (dieses Gerät)"
           hint="Nach 3 Minuten ohne Berührung: großes Cover mit Uhr. In der Android-App bleibt das Display an."

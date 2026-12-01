@@ -38,6 +38,22 @@ Den Code zeigt SonosPulse im ⓘ-Menü oben rechts.
 
 **Favoriten & Radio:** Oben rechts **Musik** → **Favoriten** – ein Tipp startet einen gespeicherten Sonos-Favoriten.
 
+## Eigene Spotify-Verbindung (ab 2.7)
+
+Ohne eigene Verbindung fragt SonosPulse Spotify mit einer Kennung, die viele freie Spotify-Programme
+teilen – dann kann Spotify bremsen („Limit erreicht“). Mit einer eigenen, kostenlosen Spotify-App nicht.
+
+1. ⓘ-Menü → **Spotify → Einrichten** (am besten am PC).
+2. Auf **developer.spotify.com/dashboard** anmelden → **Create app** → bei *Redirect URIs* die Adresse
+   aus dem Assistenten eintragen (`http://127.0.0.1:8077/api/spotify/callback`) → *Web API* ankreuzen → Save.
+3. Unter *Settings* die **Client ID** kopieren → in SonosPulse einfügen → **Weiter**.
+4. **Bei Spotify anmelden** → *Agree*. Der Browser zeigt danach „Seite nicht erreichbar“ – das ist richtig:
+   die **Adresse aus der Adresszeile** kopieren und in SonosPulse einfügen → **Verbinden**.
+
+Meldet Spotify, dass dein Konto nicht zugelassen ist: im Dashboard bei der App unter *User Management*
+deine Spotify-E-Mail eintragen. Spotify-eigene Mix-Playlists (Daily Mix, Mix der Woche) geben neue Apps
+nicht mehr heraus; eigene Playlists, Lieblingssongs, Alben und Suche gehen.
+
 ## Hell oder dunkel (ab 2.6)
 
 ⓘ-Menü → **Darstellung**: Automatisch, Hell oder Dunkel – für jedes Gerät einzeln. „Automatisch“

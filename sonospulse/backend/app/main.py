@@ -377,6 +377,46 @@ async def api_lyrics(title: str, artist: str = "", album: str = "", duration: fl
     return await ctx.lyrics.get(title, artist, album, duration)
 
 
+# ---------------------------------------------------------------------- 2.7: own Spotify app
+@app.get("/api/spotify/app")
+async def api_spotify_app():
+    return ctx.music.sp_app.status()
+
+
+@app.post("/api/spotify/app/begin")
+async def api_spotify_app_begin(body: dict = Body(...)):
+    return _ok(ctx.music.sp_app.begin(body.get("client_id", "")))
+
+
+@app.post("/api/spotify/app/finish")
+async def api_spotify_app_finish(body: dict = Body(...)):
+    status = await ctx.music.sp_app.finish(body.get("url", ""))
+    ctx.music._sp_blocked_until = 0.0  # fresh limits with the own app
+    ctx.music._sp_cache.clear()
+    return _ok(status)
+
+
+@app.delete("/api/spotify/app")
+async def api_spotify_app_delete():
+    ctx.music.sp_app.disconnect()
+    ctx.music._sp_cache.clear()
+    return _ok()
+
+
+@app.get("/api/spotify/callback")
+async def api_spotify_callback(request: Request):
+    """Only reached when the login happens on the Home Assistant machine itself (127.0.0.1)."""
+    from fastapi.responses import HTMLResponse
+    try:
+        await ctx.music.sp_app.finish(str(request.url))
+        ctx.music._sp_blocked_until = 0.0
+        ctx.music._sp_cache.clear()
+        msg = "Spotify ist verbunden – du kannst dieses Fenster schließen."
+    except ValueError as exc:
+        msg = f"Spotify-Verbindung fehlgeschlagen: {exc}"
+    return HTMLResponse(f"<!doctype html><meta charset=utf-8><body style='font-family:sans-serif;padding:2rem'>{msg}</body>")
+
+
 @app.get("/api/update-check")
 async def api_update_check(force: bool = False):
     """2.6.3: newer SonosPulse on GitHub? (cached 5 min, a tap refreshes)"""

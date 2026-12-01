@@ -1,19 +1,7 @@
 import { useState } from 'react';
 import { apiGet } from '../lib/api.js';
+import { copyText } from '../lib/clipboard.js';
 
-function copyText(text) {
-  // http (no secure context) has no navigator.clipboard -> textarea fallback
-  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
-  document.body.appendChild(ta);
-  ta.select();
-  const ok = document.execCommand('copy');
-  document.body.removeChild(ta);
-  return ok ? Promise.resolve() : Promise.reject(new Error('Kopieren nicht möglich – Text bitte markieren.'));
-}
 
 /** Self-test + live log + "copy report" – for quick help when something does not play. */
 export default function Diagnostics({ state, onError }) {

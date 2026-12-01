@@ -27,6 +27,7 @@ from typing import Any
 import httpx
 
 from .config import Settings
+from .spotify_app import SpotifyApp
 
 log = logging.getLogger("sonospulse.music")
 SPOTIFY_API = "https://api.spotify.com/v1"
@@ -59,18 +60,24 @@ class MusicService:
         self._token: tuple[str, float] | None = None
         self._ytm = None
         self.profiles = YtProfiles(settings.data_dir)  # 2.2: YouTube Music accounts
+        self.sp_app = SpotifyApp(settings.data_dir, self.http)  # 2.7: own Spotify app (optional)
         # 2.6.4: Spotify Web API rate limit (429) – respect Retry-After, cache answers
         self._sp_blocked_until = 0.0
         self._sp_cache: dict[str, tuple[float, Any]] = {}
 
     # ------------------------------------------------------------------ status
     async def status(self) -> dict:
-        sp = {"available": False, "reason": ""}
+        sp = {"available": False, "reason": "", "via": "app" if self.sp_app.connected else "shared"}
         try:
-            await self._spotify_token()
+            if self.sp_app.connected:
+                await self.sp_app.token()  # own app: browsing works even before "Sonos" was picked once
+            else:
+                await self._spotify_token()
             sp["available"] = True
         except RuntimeError as exc:
             sp["reason"] = str(exc)
+        except httpx.HTTPError as exc:
+            sp["reason"] = f"Spotify nicht erreichbar ({exc})"
         yt = {"available": True, "reason": ""}
         try:
             await self._ytmusic()
@@ -98,11 +105,18 @@ class MusicService:
         self._token = (token, time.monotonic() + 600)  # session tokens live ~1 h; refresh early
         return token
 
+    async def _web_token(self) -> str:
+        """Web API token: the own Spotify app when connected (2.7), else go-librespot's session token."""
+        if self.sp_app.connected:
+            return await self.sp_app.token()
+        return await self._spotify_token()
+
     def _sp_wait_text(self) -> str:
         left = max(0.0, self._sp_blocked_until - time.monotonic())
         when = f"ca. {max(1, round(left / 3600))} Std." if left >= 5400 else f"ca. {max(1, round(left / 60))} Min."
+        hint = "" if self.sp_app.connected else " Dauerhaft lösen: ⓘ-Menü → Spotify → „Eigene Verbindung einrichten“."
         return ("Spotify bremst die Anfragen gerade (Limit erreicht). Abspielen über die Spotify-App geht weiter – "
-                f"Bibliothek und Suche hier wieder in {when}")
+                f"Bibliothek und Suche hier wieder in {when}.{hint}")
 
     async def _spotify_get(self, path: str, params: dict | None = None) -> dict:
         key = f"{path}?{sorted((params or {}).items())}"
@@ -111,12 +125,14 @@ class MusicService:
             return hit[1]
         if self._sp_blocked_until > time.monotonic():
             raise RuntimeError(self._sp_wait_text())  # do not hammer Spotify while it throttles us
-        token = await self._spotify_token()
+        token = await self._web_token()
         r = await self.http.get(f"{SPOTIFY_API}{path}", params=params,
                                 headers={"Authorization": f"Bearer {token}"})
         if r.status_code == 401:
             self._token = None
-            token = await self._spotify_token()
+            if getattr(self, "sp_app", None) is not None:
+                self.sp_app.expire()
+            token = await self._web_token()
             r = await self.http.get(f"{SPOTIFY_API}{path}", params=params,
                                     headers={"Authorization": f"Bearer {token}"})
         if r.status_code == 429:

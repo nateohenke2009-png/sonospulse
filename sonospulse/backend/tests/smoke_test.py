@@ -603,7 +603,8 @@ async def _spotify_rate_limit():
     async def token():
         return "t"
 
-    svc = SimpleNamespace(http=Http(), _sp_blocked_until=0.0, _sp_cache={}, _token=None, _spotify_token=token)
+    svc = SimpleNamespace(http=Http(), _sp_blocked_until=0.0, _sp_cache={}, _token=None, _spotify_token=token,
+                          _web_token=token, sp_app=SimpleNamespace(connected=False, expire=lambda: None))
     svc._sp_wait_text = lambda: MusicService._sp_wait_text(svc)
     get = lambda path: MusicService._spotify_get(svc, path)
     assert await get("/me/playlists") == {"items": [1]}
@@ -622,6 +623,86 @@ async def _spotify_rate_limit():
     assert len(calls) == 2, "no request to Spotify while it throttles"
     assert await get("/me/playlists") == {"items": [1]}, "cached answers still work while blocked"
     print("spotify rate limit ok")
+
+
+async def _spotify_own_app():
+    """2.7: own Spotify app – PKCE login via pasted address, token refresh, refused account."""
+    import base64 as _b64
+    import hashlib as _hl
+    import json as _json
+    from urllib.parse import parse_qs as _qs, urlparse as _up
+
+    import httpx
+    from app.spotify_app import SpotifyApp, parse_redirect, pkce_pair
+
+    v, c = pkce_pair()
+    assert c == _b64.urlsafe_b64encode(_hl.sha256(v.encode()).digest()).rstrip(b"=").decode() and 43 <= len(v) <= 128
+    assert parse_redirect("http://127.0.0.1:8077/api/spotify/callback?code=ABC123&state=s1")["code"] == "ABC123"
+    assert parse_redirect("127.0.0.1:8077/api/spotify/callback?code=X&state=s")["state"] == "s"
+    assert parse_redirect("...callback?error=access_denied&state=s")["error"] == "access_denied"
+    for bad in ("", "hallo"):
+        try:
+            parse_redirect(bad)
+            raise AssertionError(bad)
+        except ValueError:
+            pass
+
+    seen = {"refreshes": 0, "me": 200}
+
+    def handler(request):
+        if request.url.path == "/api/token":
+            form = {k: v[0] for k, v in _qs(request.content.decode()).items()}
+            if form["grant_type"] == "authorization_code":
+                assert form["code"] == "GOODCODE" and form["code_verifier"] and "client_secret" not in form
+                return httpx.Response(200, json={"access_token": "A1", "refresh_token": "R1", "expires_in": 3600})
+            seen["refreshes"] += 1
+            if form["refresh_token"] == "DEAD":
+                return httpx.Response(400, json={"error": "invalid_grant"})
+            return httpx.Response(200, json={"access_token": f"A{seen['refreshes'] + 1}", "expires_in": 3600})
+        if request.url.path == "/v1/me":
+            return httpx.Response(seen["me"], json={"display_name": "Nate"})
+        return httpx.Response(404)
+
+    with tempfile.TemporaryDirectory() as d:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            app = SpotifyApp(d, http)
+            try:
+                app.begin("nicht-gueltig")
+                raise AssertionError("client id must be validated")
+            except ValueError:
+                pass
+            begun = app.begin("0123456789abcdef0123456789ABCDEF")
+            q = {k: v[0] for k, v in _qs(_up(begun["authorize_url"]).query).items()}
+            assert q["code_challenge_method"] == "S256" and q["redirect_uri"].startswith("http://127.0.0.1:8077/")
+            try:
+                await app.finish(f"http://127.0.0.1:8077/api/spotify/callback?code=GOODCODE&state=OTHER")
+                raise AssertionError("stale state must be refused")
+            except ValueError:
+                pass
+            st = await app.finish(f"http://127.0.0.1:8077/api/spotify/callback?code=GOODCODE&state={q['state']}")
+            assert st["connected"] and st["user"] == "Nate" and await app.token() == "A1"
+            saved = _json.loads(app.path.read_text(encoding="utf-8"))
+            assert saved["refresh_token"] == "R1" and "pending" not in saved
+            app.expire()
+            assert await app.token() == "A2" and seen["refreshes"] == 1, "expired token is refreshed"
+            assert SpotifyApp(d, http).connected, "survives a restart"
+            app.data["refresh_token"] = "DEAD"
+            app.expire()
+            try:
+                await app.token()
+                raise AssertionError("dead refresh token")
+            except RuntimeError as exc:
+                assert "neu verbinden" in str(exc) and not app.connected
+            # an account that is not on the app's user list (development mode) -> not connected
+            seen["me"] = 403
+            begun = app.begin("0123456789abcdef0123456789abcdef")
+            state = _qs(_up(begun["authorize_url"]).query)["state"][0]
+            try:
+                await app.finish(f"...callback?code=GOODCODE&state={state}")
+                raise AssertionError("403 must fail")
+            except ValueError as exc:
+                assert "User Management" in str(exc) and not app.connected
+    print("spotify own app ok")
 
 
 def test_align_volumes():
@@ -785,6 +866,7 @@ if __name__ == "__main__":
     test_align_volumes()
     asyncio.run(_yt_premium_fallback())
     asyncio.run(_spotify_rate_limit())
+    asyncio.run(_spotify_own_app())
     test_update_versions()
     test_greet_name()
     asyncio.run(_cookie_keepalive())

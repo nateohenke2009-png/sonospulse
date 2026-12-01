@@ -4,6 +4,7 @@ import { Sheet } from './Controls.jsx';
 import Home, { Eq, ItemMenu, isPlayingItem } from './Home.jsx';
 import { useLongPress } from '../lib/gestures.js';
 import { getOwner } from '../lib/owner.js';
+import SpotifySetup from './SpotifySetup.jsx';
 import { Chevron, Close, Disc, Play, PlayNext, Plus, Search, Shuffle, Star } from './Icons.jsx';
 
 const TABS = [
@@ -367,6 +368,7 @@ function YouTubeHome({ onAction, busy, onError }) {
 export default function MusicBrowser({ state, np, command, onError, onPlayed }) {
   const [tab, setTab] = useState('home');
   const [menu, setMenu] = useState(null); // 2.4: long-press menu
+  const [spSetup, setSpSetup] = useState(false); // 2.7: own Spotify connection
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState(null);
   const [library, setLibrary] = useState(null);
@@ -495,6 +497,15 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed }) 
             {tab === 'home' && (
               <Home state={state} np={np} command={command} onAction={onAction} onMenu={setMenu} onError={onError} status={status} />
             )}
+            {tab === 'spotify' && status && status.spotify?.via !== 'app' && (
+              <div className="mb-4 flex items-center gap-3 rounded-2xl bg-[#1db954]/10 p-3 ring-1 ring-[#1db954]/25">
+                <div className="min-w-0 flex-1 text-xs text-white/70">
+                  <b className="text-white/90">Eigene Spotify-Verbindung</b> – nie mehr „Spotify bremst“. Einmalig ca. 5 Minuten.
+                </div>
+                <button type="button" onClick={() => setSpSetup(true)}
+                  className="shrink-0 rounded-xl bg-[#1db954] px-3 py-2 text-xs font-semibold text-pure-black transition active:scale-95">Einrichten</button>
+              </div>
+            )}
             {unavailable && (
               <div className="rounded-2xl bg-white/5 p-5 text-center text-sm text-white/60">
                 <Star className="mx-auto mb-2 text-white/30" size={28} />
@@ -519,6 +530,8 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed }) 
           </>
         )}
       </div>
+      <SpotifySetup open={spSetup} onClose={() => setSpSetup(false)}
+        onChanged={() => { setLibrary(null); apiGet('music/status').then(setStatus).catch(() => {}); }} />
       <ItemMenu item={menu} groups={state?.groups ?? []} activeId={state?.active_group} onClose={() => setMenu(null)}
         onAction={onAction} onPlayIn={playIn} />
     </div>
