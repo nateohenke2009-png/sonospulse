@@ -15,8 +15,12 @@ YouTube Music
 from __future__ import annotations
 
 import asyncio
+import json
+import re
+import uuid
 import logging
 import time
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -53,6 +57,7 @@ class MusicService:
         self.yt = f"http://127.0.0.1:{settings.yt_control_port}"
         self._token: tuple[str, float] | None = None
         self._ytm = None
+        self.profiles = YtProfiles(settings.data_dir)  # 2.2: YouTube Music accounts
 
     # ------------------------------------------------------------------ status
     async def status(self) -> dict:
@@ -110,7 +115,8 @@ class MusicService:
             return {"service": "spotify", "kind": "track", "id": it["uri"], "title": it["name"],
                     "subtitle": ", ".join(a["name"] for a in it.get("artists", [])),
                     "cover": _img((it.get("album") or {}).get("images")),
-                    "context": (it.get("album") or {}).get("uri")}
+                    "context": (it.get("album") or {}).get("uri"),
+                    "duration": (it.get("duration_ms") or 0) / 1000 or None}
         if kind == "album":
             return {"service": "spotify", "kind": "album", "id": it["uri"], "title": it["name"],
                     "subtitle": ", ".join(a["name"] for a in it.get("artists", [])), "cover": _img(it.get("images"))}
@@ -234,3 +240,224 @@ class MusicService:
         if r.status_code >= 400:
             raise RuntimeError(f"YouTube Music konnte nicht starten: {r.text[:160]}")
         return len(ids)
+
+
+# ====================================================================== 2.2
+def _yt_duration(t: dict) -> float | None:
+    if t.get("duration_seconds"):
+        return float(t["duration_seconds"])
+    text = t.get("duration") or t.get("length") or ""
+    try:
+        parts = [int(p) for p in str(text).split(":")]
+    except ValueError:
+        return None
+    total = 0
+    for p in parts:
+        total = total * 60 + p
+    return float(total) or None
+
+
+def _yt_artists(t: dict) -> str:
+    return ", ".join(a.get("name", "") for a in (t.get("artists") or []) if a.get("name"))
+
+
+def yt_track_item(t: dict, cover: str = "") -> dict | None:
+    """ytmusicapi track (album / playlist / watch list) -> queue item."""
+    vid = t.get("videoId")
+    if not vid:
+        return None
+    thumbs = t.get("thumbnails") or t.get("thumbnail") or []
+    return {"source": "youtube", "ref": vid, "title": t.get("title", ""), "subtitle": _yt_artists(t),
+            "cover": _thumb(thumbs) or cover, "duration": _yt_duration(t)}
+
+
+def sp_track_item(t: dict | None, cover: str = "") -> dict | None:
+    if not t or not t.get("uri") or t.get("is_local"):
+        return None
+    return {"source": "spotify", "ref": t["uri"], "title": t.get("name", ""),
+            "subtitle": ", ".join(a["name"] for a in t.get("artists", [])),
+            "cover": _img((t.get("album") or {}).get("images")) or cover,
+            "duration": (t.get("duration_ms") or 0) / 1000 or None}
+
+
+class YtProfiles:
+    """Several YouTube Music accounts ("Nate", "Dad"): browser headers -> ytmusicapi auth file."""
+
+    def __init__(self, data_dir: str) -> None:
+        self.dir = Path(data_dir) / "ytmusic"
+        self.index = self.dir / "profiles.json"
+        self._clients: dict[str, Any] = {}
+
+    def list(self) -> list[dict]:
+        try:
+            return json.loads(self.index.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+
+    def _write(self, profiles: list[dict]) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.index.write_text(json.dumps(profiles, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def auth_file(self, pid: str) -> Path:
+        return self.dir / f"{pid}.json"
+
+    async def save(self, name: str, headers: str, pid: str | None = None) -> dict:
+        name = (name or "").strip()[:30]
+        if not name:
+            raise ValueError("Bitte einen Namen angeben")
+        if not headers or "cookie" not in headers.lower():
+            raise ValueError("Die eingefügten Daten enthalten keinen Cookie – bitte die kompletten "
+                             "Anfrage-Header (Request Headers) kopieren")
+        pid = pid or re.sub(r"[^a-z0-9]", "", name.lower())[:12] or uuid.uuid4().hex[:8]
+        self.dir.mkdir(parents=True, exist_ok=True)
+        from ytmusicapi import YTMusic, setup
+
+        tmp = self.dir / f"{pid}.tmp.json"
+        await asyncio.to_thread(setup, filepath=str(tmp), headers_raw=headers)
+        try:
+            ytm = await asyncio.to_thread(lambda: YTMusic(str(tmp), language="de", location="DE"))
+            await asyncio.to_thread(ytm.get_home, 1)  # proves the login works
+        except Exception as exc:  # noqa: BLE001
+            tmp.unlink(missing_ok=True)
+            raise ValueError(f"Anmeldung bei YouTube Music fehlgeschlagen: {exc}") from exc
+        tmp.replace(self.auth_file(pid))
+        self._clients.pop(pid, None)
+        profiles = [p for p in self.list() if p["id"] != pid] + [{"id": pid, "name": name}]
+        self._write(profiles)
+        return {"id": pid, "name": name}
+
+    def delete(self, pid: str) -> None:
+        self._write([p for p in self.list() if p["id"] != pid])
+        self.auth_file(pid).unlink(missing_ok=True)
+        self._clients.pop(pid, None)
+
+    async def client(self, pid: str):
+        if pid not in self._clients:
+            if not self.auth_file(pid).is_file():
+                raise KeyError(f"Profil {pid} unbekannt")
+            from ytmusicapi import YTMusic
+            self._clients[pid] = await asyncio.to_thread(
+                lambda: YTMusic(str(self.auth_file(pid)), language="de", location="DE"))
+        return self._clients[pid]
+
+
+def _yt_any_item(r: dict) -> dict | None:
+    """Home-shelf / library entry -> browser tile."""
+    title = r.get("title", "")
+    cover = _thumb(r.get("thumbnails"))
+    sub = _yt_artists(r) or r.get("description") or r.get("subtitle") or ""
+    if r.get("videoId"):
+        return {"service": "youtube", "kind": "song", "id": r["videoId"], "title": title, "subtitle": sub or "Song",
+                "cover": cover, "duration": _yt_duration(r)}
+    if r.get("playlistId"):
+        return {"service": "youtube", "kind": "playlist", "id": r["playlistId"], "title": title,
+                "subtitle": sub or "Playlist", "cover": cover}
+    bid = r.get("browseId") or ""
+    if bid.startswith("MPRE"):
+        return {"service": "youtube", "kind": "album", "id": bid, "title": title, "subtitle": sub or "Album",
+                "cover": cover}
+    return None
+
+
+async def search_all(self: MusicService, q: str, favorites: list[dict]) -> dict:
+    """One search for every source; a failing source does not hide the others."""
+    low = q.lower()
+    fav = [{"service": "sonos", "kind": "favorite", "id": f["id"], "title": f["title"],
+            "subtitle": "Sonos-Favorit", "cover": f.get("cover", "")}
+           for f in favorites if low in f["title"].lower()]
+    sp, yt = await asyncio.gather(self.spotify_search(q), self.youtube_search(q), return_exceptions=True)
+    return {
+        "spotify": sp if isinstance(sp, list) else [],
+        "spotify_error": str(sp) if isinstance(sp, Exception) else None,
+        "youtube": yt if isinstance(yt, list) else [],
+        "youtube_error": str(yt) if isinstance(yt, Exception) else None,
+        "favorites": fav,
+    }
+
+
+async def expand(self: MusicService, item: dict, with_radio: bool = False) -> list[dict]:
+    """A browser tile (song / album / playlist / artist) -> list of playable queue items."""
+    svc, kind, ref = item.get("service"), item.get("kind"), item.get("id", "")
+    if svc == "spotify":
+        sid = ref.split(":")[-1]
+        if kind == "track":
+            return [{"source": "spotify", "ref": ref, "title": item.get("title", ""),
+                     "subtitle": item.get("subtitle", ""), "cover": item.get("cover", ""),
+                     "duration": item.get("duration")}]
+        if kind == "album":
+            data = await self._spotify_get(f"/albums/{sid}")
+            cover = _img(data.get("images"))
+            return [x for x in (sp_track_item(t, cover) for t in (data.get("tracks") or {}).get("items", [])) if x]
+        if kind == "playlist":
+            data = await self._spotify_get(f"/playlists/{sid}/tracks", {"limit": 100})
+            return [x for x in (sp_track_item(i.get("track")) for i in data.get("items", [])) if x]
+        if kind == "artist":
+            data = await self._spotify_get(f"/artists/{sid}/top-tracks", {"market": "from_token"})
+            return [x for x in (sp_track_item(t) for t in data.get("tracks", [])) if x]
+    if svc == "youtube":
+        if kind == "song":
+            first = {"source": "youtube", "ref": ref, "title": item.get("title", ""),
+                     "subtitle": item.get("subtitle", ""), "cover": item.get("cover", ""),
+                     "duration": item.get("duration")}
+            if not with_radio:
+                return [first]
+            ytm = await self._ytmusic()
+            watch = await asyncio.to_thread(ytm.get_watch_playlist, ref, None, 25)
+            rest = [x for x in (yt_track_item(t) for t in watch.get("tracks", [])) if x and x["ref"] != ref]
+            return [first] + rest
+        ytm = await self._ytmusic()
+        if kind == "album":
+            album = await asyncio.to_thread(ytm.get_album, ref)
+            cover = _thumb(album.get("thumbnails"))
+            return [x for x in (yt_track_item(t, cover) for t in album.get("tracks", [])) if x]
+        if kind == "playlist":
+            pl = await asyncio.to_thread(ytm.get_playlist, ref, 100)
+            return [x for x in (yt_track_item(t) for t in pl.get("tracks", [])) if x]
+    raise ValueError(f"{svc}/{kind} kann nicht in die Warteschlange")
+
+
+async def start_queue_item(self: MusicService, item: dict, upcoming: dict | None = None) -> None:
+    if item["source"] == "spotify":
+        await self._spotify_token()
+        r = await self.http.post(f"{self.librespot}/player/play", json={"uri": item["ref"]})
+        if r.status_code >= 400:
+            raise RuntimeError(f"Spotify konnte nicht starten (HTTP {r.status_code})")
+    else:
+        r = await self.http.post(f"{self.yt}/control/direct", json={"videos": [item["ref"]], "client": "YTMUSIC"})
+        if r.status_code >= 400:
+            raise RuntimeError(f"YouTube Music konnte nicht starten: {r.text[:160]}")
+    if upcoming and upcoming["source"] == "youtube":
+        # resolve the next YouTube song in the background -> shorter gap between songs
+        asyncio.create_task(self.http.post(f"{self.yt}/control/prefetch", json={"videoId": upcoming["ref"]}))
+
+
+async def youtube_home(self: MusicService, pid: str) -> dict:
+    ytm = await self.profiles.client(pid)
+    home, liked, playlists = await asyncio.gather(
+        asyncio.to_thread(ytm.get_home, 6),
+        asyncio.to_thread(ytm.get_liked_songs, 40),
+        asyncio.to_thread(ytm.get_library_playlists, 25),
+        return_exceptions=True,
+    )
+    if all(isinstance(x, Exception) for x in (home, liked, playlists)):
+        raise RuntimeError(f"Anmeldung abgelaufen oder ungültig – bitte das Profil neu anmelden ({home})")
+    shelves = []
+    for shelf in home if isinstance(home, list) else []:
+        items = [x for x in (_yt_any_item(c) for c in shelf.get("contents") or []) if x]
+        if items:
+            shelves.append({"title": shelf.get("title", ""), "items": items[:12]})
+    if isinstance(liked, dict):
+        items = [x for x in (_yt_any_item(t) for t in liked.get("tracks", [])) if x]
+        if items:
+            shelves.append({"title": "Lieblingssongs", "items": items})
+    if isinstance(playlists, list):
+        items = [x for x in (_yt_any_item(p) for p in playlists) if x]
+        if items:
+            shelves.append({"title": "Deine Playlists", "items": items})
+    return {"shelves": shelves}
+
+
+MusicService.search_all = search_all
+MusicService.expand = expand
+MusicService.start_queue_item = start_queue_item
+MusicService.youtube_home = youtube_home

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { artUrl } from '../lib/api.js';
-import { Disc, Next, Pause, Play, Prev } from './Icons.jsx';
+import { Disc, Mic, Next, Pause, Play, Prev, QueueIcon } from './Icons.jsx';
+import LyricsSheet from './Lyrics.jsx';
+import QueueSheet from './QueueSheet.jsx';
 import ProgressBar from './ProgressBar.jsx';
 import SleepTimer, { SleepBadge } from './SleepTimer.jsx';
 
@@ -27,9 +29,12 @@ export function SourceBadge({ np }) {
 }
 
 export default function NowPlaying({
-  np, groupName, deviceName, clockOffset, command, onError, sleepTimer, compact = false,
+  np, groupName, deviceName, clockOffset, command, onError, sleepTimer, compact = false, queue, lyrics,
 }) {
   const [sleepOpenTick, setSleepOpenTick] = useState(0);
+  const [sheet, setSheet] = useState(null); // 'queue' | 'lyrics'
+  const hasLyrics = lyrics?.found && (lyrics.synced?.length || lyrics.plain);
+  const queued = (queue?.items?.length ?? 0) - Math.max(queue?.index ?? -1, -1) - 1;
   const has = Boolean(np?.title);
   const cover = artUrl(np?.cover);
   const [brokenCover, setBrokenCover] = useState(null); // remembers a cover URL that failed to load
@@ -57,6 +62,12 @@ export default function NowPlaying({
           <SourceBadge np={np} />
           {groupName && <span className="chip bg-white/5 text-white/60 ring-1 ring-white/10">{groupName}</span>}
           <SleepBadge timer={sleepTimer} clockOffset={clockOffset} onClick={() => setSleepOpenTick((t) => t + 1)} />
+          {hasLyrics && (
+            <button type="button" onClick={() => setSheet('lyrics')}
+              className="chip bg-white/10 text-white/80 ring-1 ring-white/15 transition hover:bg-white/15">
+              <Mic size={14} /> Songtext
+            </button>
+          )}
         </div>
         <h1 className={`line-clamp-2 font-bold tracking-tight ${compact ? 'text-2xl' : 'text-3xl xl:text-4xl'}`}>
           {has ? np.title : 'Nichts läuft gerade'}
@@ -72,7 +83,13 @@ export default function NowPlaying({
       </div>
 
       <div className="flex items-center gap-4 sm:gap-8">
-        <span className="h-12 w-12" aria-hidden /> {/* keeps play centred opposite the moon */}
+        <button type="button" aria-label="Warteschlange" title="Warteschlange" onClick={() => setSheet('queue')}
+          className="btn-icon relative h-12 w-12 text-white/70 hover:text-white">
+          <QueueIcon />
+          {queue?.active && queued > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-accent px-1 text-[11px] font-bold leading-[18px] text-black">{queued}</span>
+          )}
+        </button>
         <button type="button" aria-label="Zurück" className="btn-icon h-16 w-16 text-white/90"
           disabled={!np?.can_skip} onClick={() => run('previous')}>
           <Prev size={34} />
@@ -95,6 +112,8 @@ export default function NowPlaying({
         <SleepTimer key={sleepOpenTick} openInitially={sleepOpenTick > 0} timer={sleepTimer} clockOffset={clockOffset}
           groupName={groupName} command={command} onError={onError} disabled={!groupName} />
       </div>
+      <QueueSheet open={sheet === 'queue'} onClose={() => setSheet(null)} queue={queue} onError={onError} />
+      <LyricsSheet open={sheet === 'lyrics'} onClose={() => setSheet(null)} np={np} lyrics={lyrics} clockOffset={clockOffset} />
     </section>
   );
 }

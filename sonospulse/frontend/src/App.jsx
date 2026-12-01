@@ -5,6 +5,7 @@ import { Chevron, Disc, Expand, Info, Rooms, Star } from './components/Icons.jsx
 import InfoSheet from './components/InfoSheet.jsx';
 import Screensaver, { useTabletMode } from './components/Screensaver.jsx';
 import NowPlaying from './components/NowPlaying.jsx';
+import { useLyrics } from './components/Lyrics.jsx';
 import RoomsPanel from './components/RoomsPanel.jsx';
 import { useSonosPulse } from './hooks/useSonosPulse.js';
 import { artUrl } from './lib/api.js';
@@ -110,6 +111,7 @@ export default function App() {
   const [tabletMode, setTabletMode] = useTabletMode();
 
   const np = state?.now_playing ?? {};
+  const lyrics = useLyrics(np);
   const cover = artUrl(np.cover);
   const activeGroup = state?.groups?.find((g) => g.id === state?.active_group);
   const sleepTimer = (state?.sleep_timers ?? []).find(
@@ -162,7 +164,8 @@ export default function App() {
 
   const nowPlaying = (compact) => (
     <NowPlaying np={np} groupName={activeGroup?.name} deviceName={state?.bridges?.spotify?.device_name}
-      clockOffset={clockOffset} command={command} onError={onError} compact={compact} sleepTimer={sleepTimer} />
+      clockOffset={clockOffset} command={command} onError={onError} compact={compact} sleepTimer={sleepTimer}
+      queue={state?.queue} lyrics={lyrics} />
   );
 
   return (
@@ -207,7 +210,7 @@ export default function App() {
         state={state} command={command} onError={onError} />
       <InfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} state={state} connected={connected}
         command={command} onError={onError} tabletMode={tabletMode} setTabletMode={setTabletMode} />
-      <Screensaver enabled={tabletMode} np={np} groupName={activeGroup?.name} />
+      <Screensaver enabled={tabletMode} np={np} groupName={activeGroup?.name} lyrics={lyrics} clockOffset={clockOffset} />
 
       {toast && (
         <div className="animate-in fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-red-500/90 px-5 py-2.5 text-sm font-medium shadow-xl lg:bottom-8">

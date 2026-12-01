@@ -1,0 +1,93 @@
+"""Self-test and recent log for the dashboard's "Diagnose" section (2.2)."""
+from __future__ import annotations
+
+import json
+import platform
+from pathlib import Path
+
+import httpx
+
+LOG_FILE = Path("/tmp/sonospulse.log")
+HA_INTEGRATION = Path("/homeassistant/custom_components/sonospulse/manifest.json")
+BUNDLED_INTEGRATION = Path("/app/ha-integration/sonospulse/manifest.json")
+
+
+def _version(path: Path) -> str | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("version")
+    except (OSError, ValueError):
+        return None
+
+
+def tail_log(lines: int = 300) -> list[str]:
+    try:
+        with LOG_FILE.open("rb") as fh:
+            fh.seek(0, 2)
+            size = fh.tell()
+            fh.seek(max(0, size - 200_000))
+            data = fh.read().decode("utf-8", errors="replace")
+    except OSError:
+        return []
+    return data.splitlines()[-lines:]
+
+
+async def self_test(ctx) -> list[dict]:
+    """Each check: name, ok (True/False/None = info), detail."""
+    checks: list[dict] = []
+
+    def add(name: str, ok, detail: str) -> None:
+        checks.append({"name": name, "ok": ok, "detail": detail})
+
+    sonos = ctx.sonos
+    n = len(sonos.speakers)
+    add("Sonos-Lautsprecher gefunden", n > 0, f"{n} Räume" if n else "keine – static_speaker_ips prüfen")
+    unreachable = [s.name for s in sonos.speakers.values() if not s.reachable]
+    add("Alle Lautsprecher erreichbar", not unreachable, ", ".join(unreachable) if unreachable else "ja")
+    if sonos.last_error:
+        add("Letzter Sonos-Fehler", False, sonos.last_error)
+
+    mux = await ctx.muxer.status()
+    add("Audio-Stream (Muxer)", bool(mux and mux.get("encoder_running")),
+        f"{mux.get('underruns', 0)} Aussetzer, {mux.get('encoder_restarts', 0)} Neustarts" if mux else "läuft nicht")
+
+    lan = ctx.router.lan_ip
+    try:
+        async with httpx.AsyncClient(timeout=4) as http:
+            r = await http.get(f"http://{lan}:{ctx.router.settings.stream_port}/status")
+        add("Stream für Sonos erreichbar", r.status_code == 200, f"http://{lan}:{ctx.router.settings.stream_port}")
+    except httpx.HTTPError as exc:
+        add("Stream für Sonos erreichbar", False, f"{lan}: {exc} – lan_ip in den Optionen setzen")
+
+    sp = ctx.spotify.state
+    add("Spotify-Gerät", sp.online, ("verbunden" if sp.active else "bereit") if sp.online else "offline")
+    yt = ctx.youtube.state
+    add("YouTube-Cast-Empfänger", yt.online, "bereit" if yt.online else "offline")
+
+    zones = ctx.zones.snapshot() if ctx.router.settings.multiroom else []
+    if zones:
+        enabled = [z for z in zones if z["enabled"]]
+        offline = [z["name"] for z in enabled if z["running"] and not (z["spotify_online"] and z["youtube_online"])]
+        add("Raum-Geräte (Mehrraum)", not offline,
+            f"{len(enabled)} aktiv" + (f", noch nicht bereit: {', '.join(offline)}" if offline else ""))
+
+    music = await ctx.music.status()
+    add("Musik-Bereich: Spotify", music["spotify"]["available"], music["spotify"]["reason"] or "verbunden")
+    add("Musik-Bereich: YouTube Music", music["youtube"]["available"], music["youtube"]["reason"] or "bereit")
+    profiles = ctx.music.profiles.list()
+    add("YouTube-Music-Profile", None, ", ".join(p["name"] for p in profiles) or "keine angelegt")
+
+    bundled, installed = _version(BUNDLED_INTEGRATION), _version(HA_INTEGRATION)
+    if bundled:
+        if installed is None:
+            add("Home-Assistant-Integration", None, "nicht installiert (nur im HA-Add-on)")
+        else:
+            add("Home-Assistant-Integration", installed == bundled,
+                f"Version {installed}" + ("" if installed == bundled else f" – {bundled} verfügbar, HA neu starten"))
+
+    try:
+        import yt_dlp.version
+        ytdlp = yt_dlp.version.__version__
+    except Exception:  # noqa: BLE001
+        ytdlp = "?"
+    add("Versionen", None, f"SonosPulse {bundled or '?'} · yt-dlp {ytdlp} · Python {platform.python_version()}")
+    return checks

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTicker } from '../hooks/useSonosPulse.js';
 import { artUrl } from '../lib/api.js';
 import { Disc } from './Icons.jsx';
+import { LyricsLines } from './Lyrics.jsx';
 
 const IDLE_MS = 3 * 60 * 1000;
 const KEY = 'sonospulse.tablet';
@@ -21,7 +22,7 @@ export function useTabletMode() {
 }
 
 /** Picture-frame view after a few idle minutes: big cover, title, clock. Tap to wake. */
-export default function Screensaver({ enabled, np, groupName }) {
+export default function Screensaver({ enabled, np, groupName, lyrics, clockOffset }) {
   const [idle, setIdle] = useState(false);
   useTicker(idle, 15000);
 
@@ -70,6 +71,7 @@ export default function Screensaver({ enabled, np, groupName }) {
               <div className="line-clamp-2 text-3xl font-semibold">{np.title}</div>
               <div className="mt-1 line-clamp-1 text-xl text-white/60">{np.artist}</div>
               {groupName && <div className="mt-3 text-sm uppercase tracking-widest text-white/40">{groupName}</div>}
+              {lyrics?.synced?.length > 0 && <LyricsLines np={np} lyrics={lyrics} clockOffset={clockOffset} />}
             </div>
           )}
         </div>

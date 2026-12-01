@@ -1,4 +1,5 @@
 import { Sheet, Toggle } from './Controls.jsx';
+import Diagnostics from './Diagnostics.jsx';
 
 function Row({ label, children }) {
   return (
@@ -88,6 +89,7 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
         {state?.speakers?.find((s) => s.uid === state?.server?.streaming_on)?.name ?? '—'}
       </Row>
       {state?.health?.sonos_error && <Row label="Letzter Fehler"><span className="text-red-300">{state.health.sonos_error}</span></Row>}
+      <Diagnostics state={state} onError={onError} />
     </Sheet>
   );
 }

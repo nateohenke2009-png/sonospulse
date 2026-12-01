@@ -324,6 +324,80 @@ async def _favorites():
     mgr.executor.shutdown(wait=False)
 
 
+async def _queue():
+    from app.bridges import BridgeState
+    from app.playqueue import PlayQueue
+
+    with tempfile.TemporaryDirectory() as d:
+        started, paused = [], []
+
+        async def start(item):
+            started.append(item["ref"])
+
+        async def pause(source):
+            paused.append(source)
+
+        q = PlayQueue(d, start, pause, notify=lambda: None)
+        yt = lambda ref, dur=200: {"source": "youtube", "ref": ref, "title": ref, "duration": dur}  # noqa: E731
+        sp = lambda ref, dur=180: {"source": "spotify", "ref": ref, "title": ref, "duration": dur}  # noqa: E731
+
+        await q.add([yt("A"), sp("spotify:track:B"), yt("C")])
+        assert started == ["A"] and q.active and q.index == 0
+
+        # YouTube song ends -> Spotify song starts (mixed queue)
+        st = BridgeState("youtube")
+        st.extra, st.duration = {"videoId": "A"}, 200
+        st.set_position(199)
+        await q.on_bridge_event("youtube", "ended", st)
+        assert started[-1] == "spotify:track:B" and q.index == 1
+
+        # Spotify plays B to the end, then its autoplay moves on -> SonosPulse plays C instead
+        ss = BridgeState("spotify")
+        ss.extra, ss.duration = {"uri": "spotify:track:B"}, 180
+        ss.set_position(178)
+        await q.on_bridge_event("spotify", "metadata", ss)
+        q.started_at -= 20
+        ss.extra = {"uri": "spotify:track:AUTOPLAY"}
+        await q.on_bridge_event("spotify", "metadata", ss)
+        assert started[-1] == "C" and q.index == 2, started
+
+        # editing: play next, move, remove, repeat
+        await q.play_next([sp("spotify:track:D")])
+        assert [i["ref"] for i in q.items] == ["A", "spotify:track:B", "C", "spotify:track:D"]
+        d_item = q.items[3]
+        q.move(d_item["qid"], 0)
+        assert q.items[0]["ref"] == "spotify:track:D" and q.current["ref"] == "C"
+        q.remove(d_item["qid"])
+        assert q.current["ref"] == "C" and len(q.items) == 3
+        q.set_repeat("one")
+        await q.next(natural=True)
+        assert started[-1] == "C", "repeat one replays the song"
+        q.set_repeat("off")
+
+        # end of the queue -> stops and pauses the source (no Spotify autoplay takeover)
+        assert await q.next(natural=True) is False
+        assert not q.active and paused == ["youtube"]
+
+        # a phone takes over while the queue plays -> queue steps aside
+        await q.jump(q.items[0]["qid"])
+        q.started_at -= 20
+        await q.on_bridge_event("spotify", "playing", ss)
+        assert not q.active
+
+        # clear keeps only the playing song; state survives a restart
+        q.clear()
+        assert q.items == [] and PlayQueue(d, start, pause, lambda: None).items == []
+
+
+def test_lyrics():
+    from app.lyrics import clean, parse_lrc
+
+    assert clean("Kings of Leon - Use Somebody (Official Video)", "Kings of Leon") == ("Use Somebody", "Kings of Leon")
+    assert clean("Hey You [Remastered 2011]", "Pink Floyd, x") == ("Hey You", "Pink Floyd")
+    assert clean("Song feat. Someone", "A") == ("Song", "A")
+    assert parse_lrc("[00:12.50] first\n[01:02.00]second\nnoise") == [[12.5, "first"], [62.0, "second"]]
+
+
 async def _music():
     from types import SimpleNamespace
 
@@ -366,4 +440,6 @@ if __name__ == "__main__":
     asyncio.run(_sleep_timer())
     test_install_integration()
     asyncio.run(_zones())
+    asyncio.run(_queue())
+    test_lyrics()
     print("smoke tests OK")

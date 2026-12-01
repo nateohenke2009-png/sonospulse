@@ -36,7 +36,38 @@ Spotify Premium ist nötig. Die Verbindung wird gespeichert.
 Taucht es nicht auf: YouTube-App → Einstellungen → *Fernseher ansehen* → *Mit TV-Code verknüpfen*.
 Den Code zeigt SonosPulse im ⓘ-Menü oben rechts.
 
-**Favoriten & Radio:** Oben rechts **Favoriten** – ein Tipp startet einen gespeicherten Sonos-Favoriten.
+**Favoriten & Radio:** Oben rechts **Musik** → **Favoriten** – ein Tipp startet einen gespeicherten Sonos-Favoriten.
+
+## Suchen, Warteschlange und Songtexte (ab 2.2)
+
+**Suche:** Oben rechts **Musik** → Suchfeld. Gesucht wird gleichzeitig in Spotify, YouTube Music und
+den Sonos-Favoriten. Bei jedem Treffer:
+
+- **▶ (Tippen)** – sofort spielen
+- **⤵** – kommt als Nächstes
+- **＋** – hinten an die Warteschlange
+
+Apple Music lässt sich nicht durchsuchen: Apple-Music-Playlists in der Sonos-S1-App als Favorit speichern.
+
+**Warteschlange:** Listen-Symbol links neben ⏮. Songs aus Spotify und YouTube Music dürfen gemischt
+sein. Mit ↑/↓ verschieben, ✕ entfernen, Tippen springt zum Song; dazu Zufall, Wiederholen
+(aus → alle → Song) und Leeren. Spielt jemand vom Handy aus etwas anderes, pausiert die
+Warteschlange – ein Tipp auf einen Song setzt sie fort.
+
+**Songtexte:** Gibt es zum Song einen Text, erscheint unter dem Titel **„Songtext“**. Die aktuelle Zeile
+läuft mit. Im Tablet-Modus zeigt der Bilderrahmen die aktuelle und die nächste Zeile.
+
+## YouTube-Music-Profile (Nate, Dad, …)
+
+Damit jeder seine eigene YouTube-Music-Startseite bekommt (Schnellauswahl, Mixes, Lieblingssongs, Playlists):
+
+1. Am **PC** in Chrome oder Edge **music.youtube.com** öffnen und mit dem Konto anmelden.
+2. **F12** → Reiter **Netzwerk** → im Filterfeld `browse` eingeben → auf der Seite z. B. „Startseite“ klicken.
+3. Einen Eintrag `browse?…` anklicken → **Header** → **Anfrage-Header** auf **Unformatiert** (Raw) stellen.
+4. Alles kopieren → SonosPulse → **Musik** → **YouTube Music** → **+ Profil** → Name eingeben, einfügen, Speichern.
+
+Die Anmeldung bleibt auf deinem Home Assistant. Meldet ein Profil „Anmeldung abgelaufen“, einfach
+**neu anmelden** und die Header erneut einfügen. Ein Profil entfernen: unten „Profil … entfernen“.
 
 ## Räume, Gruppen, Verbund und Szenen
 
@@ -200,7 +231,11 @@ actions:
 | YouTube: „Bestätige, dass du kein Bot bist“ | `cookies.txt` exportieren, nach `/share/sonospulse/` legen, `youtube_cookies_path` setzen. |
 | Lautstärke reagiert minimal verzögert | Normal – SonosPulse bremst Befehle bewusst auf ~8 pro Sekunde, das mögen die S1-Lautsprecher. |
 
-Logs findest du im Reiter **Protokoll**. Zeilen beginnen mit `[api]`, `[muxer]`, `[spotify]` oder `[youtube]`.
+**Diagnose:** ⓘ-Menü → **Selbsttest starten** prüft Lautsprecher, Stream, Spotify, YouTube, Profile
+und Versionen. **Bericht kopieren** legt Ergebnis und Protokoll in die Zwischenablage – zum Einfügen,
+wenn du Hilfe brauchst.
+
+Logs findest du auch im Reiter **Protokoll**. Zeilen beginnen mit `[api]`, `[muxer]`, `[spotify]` oder `[youtube]`.
 
 ## Technik
 

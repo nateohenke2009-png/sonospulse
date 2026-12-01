@@ -1,0 +1,258 @@
+"""
+SonosPulse's own play queue (2.2) – may mix Spotify and YouTube Music.
+
+Items are played one at a time on the default device (which follows the dashboard's active
+group): Spotify tracks via go-librespot /player/play, YouTube songs via the bridge's direct
+playback. When a track ends, the next one starts – switching the source when needed.
+
+End-of-track detection
+  * YouTube: the bridge reports "ended".
+  * Spotify: go-librespot reports not_playing/stopped, or autoplay moves on to another track
+    right after ours was near its end.
+  * Something else starts on a source while ours was NOT near its end -> somebody took over
+    (phone cast, Spotify app) -> the queue steps aside (items are kept).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import random
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Awaitable, Callable
+
+log = logging.getLogger("sonospulse.queue")
+
+NEAR_END_S = 6.0
+START_GRACE_S = 8.0
+REPEAT_MODES = ("off", "all", "one")
+
+
+class PlayQueue:
+    def __init__(self, data_dir: str, start_item: Callable[[dict], Awaitable[None]],
+                 pause_source: Callable[[str], Awaitable[None]], notify: Callable[[], None]) -> None:
+        self.path = Path(data_dir) / "queue.json"
+        self.start_item = start_item  # plays one item on its source
+        self.pause_source = pause_source
+        self.notify = notify
+        self.items: list[dict] = []
+        self.index = -1
+        self.repeat = "off"
+        self.shuffle = False
+        self.active = False
+        self.started_at = 0.0
+        self.last_pos = 0.0
+        self.last_dur: float | None = None
+        self._lock = asyncio.Lock()
+        self._load()
+
+    # ------------------------------------------------------------------ persistence
+    def _load(self) -> None:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            self.items = [i for i in data.get("items", []) if i.get("source") in ("spotify", "youtube")]
+            self.index = min(int(data.get("index", -1)), len(self.items) - 1)
+            self.repeat = data.get("repeat", "off") if data.get("repeat") in REPEAT_MODES else "off"
+            self.shuffle = bool(data.get("shuffle"))
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def _save(self) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps({"items": self.items, "index": self.index, "repeat": self.repeat,
+                                             "shuffle": self.shuffle}, ensure_ascii=False), encoding="utf-8")
+        except OSError as exc:
+            log.debug("queue save failed: %s", exc)
+
+    def _changed(self) -> None:
+        self._save()
+        self.notify()
+
+    @property
+    def current(self) -> dict | None:
+        return self.items[self.index] if 0 <= self.index < len(self.items) else None
+
+    def snapshot(self) -> dict:
+        return {"active": self.active, "index": self.index, "repeat": self.repeat, "shuffle": self.shuffle,
+                "items": self.items}
+
+    @staticmethod
+    def _new(items: list[dict]) -> list[dict]:
+        out = []
+        for it in items:
+            if it.get("source") not in ("spotify", "youtube") or not it.get("ref"):
+                continue
+            out.append({"qid": uuid.uuid4().hex[:10], "source": it["source"], "ref": it["ref"],
+                        "title": it.get("title", ""), "subtitle": it.get("subtitle", ""),
+                        "cover": it.get("cover", ""), "duration": it.get("duration")})
+        return out
+
+    # ------------------------------------------------------------------ editing
+    async def play_now(self, items: list[dict]) -> None:
+        new = self._new(items)
+        if not new:
+            raise ValueError("nichts zum Abspielen")
+        async with self._lock:
+            pos = self.index + 1 if self.active and self.current else len(self.items)
+            if not self.active:
+                pos = len(self.items)
+            self.items[pos:pos] = new
+            await self._start(pos)
+
+    async def play_next(self, items: list[dict]) -> None:
+        new = self._new(items)
+        if not new:
+            raise ValueError("nichts hinzuzufügen")
+        async with self._lock:
+            pos = self.index + 1 if self.current else len(self.items)
+            self.items[pos:pos] = new
+            if not self.active:
+                await self._start(pos)
+                return
+            self._changed()
+
+    async def add(self, items: list[dict]) -> None:
+        new = self._new(items)
+        if not new:
+            raise ValueError("nichts hinzuzufügen")
+        async with self._lock:
+            self.items.extend(new)
+            if not self.active:
+                await self._start(len(self.items) - len(new))
+                return
+            self._changed()
+
+    def remove(self, qid: str) -> None:
+        for i, it in enumerate(self.items):
+            if it["qid"] == qid:
+                del self.items[i]
+                if i < self.index:
+                    self.index -= 1
+                elif i == self.index:
+                    self.index -= 1  # the playing song keeps playing; next() continues after it
+                self._changed()
+                return
+        raise KeyError(f"unknown queue item {qid}")
+
+    def move(self, qid: str, to: int) -> None:
+        i = next((n for n, it in enumerate(self.items) if it["qid"] == qid), None)
+        if i is None:
+            raise KeyError(f"unknown queue item {qid}")
+        to = max(0, min(int(to), len(self.items) - 1))
+        cur = self.current
+        item = self.items.pop(i)
+        self.items.insert(to, item)
+        if cur:
+            self.index = self.items.index(cur)
+        self._changed()
+
+    def clear(self) -> None:
+        """Remove everything except the song that is playing right now."""
+        cur = self.current if self.active else None
+        self.items = [cur] if cur else []
+        self.index = 0 if cur else -1
+        self._changed()
+
+    def set_repeat(self, mode: str) -> None:
+        if mode not in REPEAT_MODES:
+            raise ValueError(f"repeat must be one of {REPEAT_MODES}")
+        self.repeat = mode
+        self._changed()
+
+    def set_shuffle(self, on: bool) -> None:
+        """Shuffle the songs AFTER the current one (once, like Spotify)."""
+        self.shuffle = bool(on)
+        if on:
+            upcoming = self.items[self.index + 1:]
+            random.shuffle(upcoming)
+            self.items[self.index + 1:] = upcoming
+        self._changed()
+
+    async def jump(self, qid: str) -> None:
+        async with self._lock:
+            i = next((n for n, it in enumerate(self.items) if it["qid"] == qid), None)
+            if i is None:
+                raise KeyError(f"unknown queue item {qid}")
+            await self._start(i)
+
+    # ------------------------------------------------------------------ playback
+    async def _start(self, i: int) -> None:
+        self.index = i
+        item = self.items[i]
+        self.active = True
+        self.started_at = time.monotonic()
+        self.last_pos, self.last_dur = 0.0, item.get("duration")
+        log.info("queue: %d/%d %s – %s (%s)", i + 1, len(self.items), item["title"], item["subtitle"], item["source"])
+        self._changed()
+        try:
+            await self.start_item(item)
+        except Exception:
+            self.active = False
+            self._changed()
+            raise
+
+    def upcoming(self) -> dict | None:
+        return self.items[self.index + 1] if self.index + 1 < len(self.items) else None
+
+    async def next(self, natural: bool = False) -> bool:
+        async with self._lock:
+            if natural and self.repeat == "one" and self.current:
+                await self._start(self.index)
+                return True
+            if self.index + 1 < len(self.items):
+                await self._start(self.index + 1)
+                return True
+            if self.repeat == "all" and self.items:
+                await self._start(0)
+                return True
+            # end of the queue
+            cur = self.current
+            self.active = False
+            self._changed()
+            if natural and cur:
+                await self.pause_source(cur["source"])  # stop Spotify autoplay from taking over
+            return False
+
+    async def previous(self, position: float) -> None:
+        async with self._lock:
+            if position > 5 or self.index <= 0:
+                await self._start(max(self.index, 0))  # restart the current song
+            else:
+                await self._start(self.index - 1)
+
+    async def on_bridge_event(self, source: str, event: str, state: Any) -> None:
+        """Called for every event of the default Spotify / YouTube bridge."""
+        cur = self.current
+        if not self.active or not cur:
+            return
+        now = time.monotonic()
+        if source != cur["source"]:
+            # the other source started on its own (phone cast) -> step aside
+            if event in ("playing", "loading", "senderConnect") and now - self.started_at > START_GRACE_S:
+                log.info("queue: %s took over – queue paused", source)
+                self.active = False
+                self._changed()
+            return
+        extra = getattr(state, "extra", {}) or {}
+        ref_now = extra.get("uri") if source == "spotify" else extra.get("videoId")
+        if ref_now == cur["ref"]:
+            self.last_pos = state.current_position()
+            self.last_dur = state.duration or self.last_dur
+            near_end = bool(self.last_dur) and self.last_pos >= self.last_dur - NEAR_END_S
+            if source == "youtube" and event == "ended":
+                await self.next(natural=True)
+            elif source == "spotify" and event in ("not_playing", "stopped") and near_end:
+                await self.next(natural=True)
+            return
+        if not ref_now or now - self.started_at < START_GRACE_S:
+            return  # our start is still settling
+        near_end = bool(self.last_dur) and self.last_pos >= self.last_dur - NEAR_END_S
+        if near_end:
+            await self.next(natural=True)  # Spotify autoplay moved on after our song -> our next song
+        else:
+            log.info("queue: something else plays on %s – queue paused", source)
+            self.active = False
+            self._changed()

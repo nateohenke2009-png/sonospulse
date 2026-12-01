@@ -29,6 +29,22 @@ BACKEND_DIR = Path(__file__).resolve().parent
 YT_BRIDGE_DIR = Path(os.environ.get("SONOSPULSE_YT_BRIDGE_DIR", "/app/yt-bridge"))
 
 
+LOG_FILE = Path("/tmp/sonospulse.log")  # read by the dashboard's "Diagnose" (2.2)
+LOG_MAX_BYTES = 600_000
+
+
+def log_to_file(text: str) -> None:
+    """Append one line; when the file grows too big keep only its second half."""
+    try:
+        with LOG_FILE.open("a", encoding="utf-8") as fh:
+            fh.write(f"{time.strftime('%H:%M:%S')} {text}\n")
+        if LOG_FILE.stat().st_size > LOG_MAX_BYTES:
+            data = LOG_FILE.read_bytes()[-LOG_MAX_BYTES // 2:]
+            LOG_FILE.write_bytes(data[data.find(b"\n") + 1:])
+    except OSError:
+        pass
+
+
 class Service:
     def __init__(self, name: str, argv: list[str], env: dict | None = None, cwd: str | None = None) -> None:
         self.name = name
@@ -75,7 +91,9 @@ class Service:
             line = await proc.stdout.readline()
             if not line:
                 return
-            print(f"[{self.name}] {line.decode(errors='replace').rstrip()}", flush=True)
+            text = f"[{self.name}] {line.decode(errors='replace').rstrip()}"
+            print(text, flush=True)
+            log_to_file(text)
 
     async def stop(self) -> None:
         self.stopping = True

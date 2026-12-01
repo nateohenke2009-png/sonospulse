@@ -53,6 +53,7 @@ class PlaybackRouter:
         self.zone_owner = lambda _coord: False
         self.zone_pause = None  # async (coord) -> None
         self.zone_transport = None  # async (coord, action, position) -> None
+        self.queue_transport = None  # async (action) -> bool; SonosPulse queue (2.2)
         self.scenes = SceneStore(settings.data_dir)
         self.sleep = SleepTimers(sonos, self.pause_group, notify)
         self._manual_removed: dict[str, float] = {}
@@ -381,6 +382,11 @@ class PlaybackRouter:
         src = self.source
         target = self.group_of(uid) if uid else None
         # 2.0: the group plays an extra zone (Spotify/YouTube device of a room/scene) -> its bridge
+        # 2.2: next/previous walk the SonosPulse queue while it is playing on the default device
+        if (uid is None and action in ("next", "previous") and self.queue_transport
+                and not self.zone_owner(self.active_group) and await self.queue_transport(action)):
+            self.notify()
+            return
         zone_coord = target or self.active_group
         if self.zone_pause and zone_coord and self.zone_owner(zone_coord):
             await self.zone_transport(zone_coord, action, position)

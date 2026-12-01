@@ -109,6 +109,14 @@ jobs:
           m=$(curl -sf -m 20 http://127.0.0.1:8077/api/music/status); echo "$m"
           echo "$m" | jq -e '.spotify.available == false and (.spotify.reason | length) > 0 and .youtube.available == true'
 
+      - name: 2.2 APIs answer (diagnostics, queue, lyrics endpoint)
+        run: |
+          d=$(curl -sf -m 30 http://127.0.0.1:8077/api/diagnostics); echo "$d" | jq '.checks'
+          echo "$d" | jq -e '(.checks | length) > 3 and (.log | type) == "string"'
+          curl -sf -m 5 -X POST -H 'content-type: application/json' -d '{"mode":"all"}' http://127.0.0.1:8077/api/queue/repeat | jq -e '.result.repeat == "all"'
+          curl -sf -m 5 http://127.0.0.1:8077/api/music/youtube/profiles | jq -e 'type == "array"'
+          curl -sf -m 5 http://127.0.0.1:8077/api/state | jq -e '.queue.repeat == "all"'
+
       - name: Dashboard is served
         run: curl -sf -m 5 http://127.0.0.1:8077/ | grep -q '<div id="root">'
 

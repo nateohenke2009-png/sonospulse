@@ -15,6 +15,7 @@ import YouTubeCastReceiver, * as ytcr from 'yt-cast-receiver';
 import { config, log } from './config.js';
 import { JsonFileDataStore } from './datastore.js';
 import { SonosPulsePlayer } from './player.js';
+import { resolveVideo } from './resolver.js';
 
 const zones = new Map();
 
@@ -66,6 +67,13 @@ class CastZone {
       stop: async () => this.player.stop(),
       seek: async (body) => this.player.seek(Number(body?.position) || 0),
       direct: async (body) => this.playDirect(body?.videos, body?.client),
+      // resolve the next queue song early (yt-dlp takes a few seconds) -> short gap between songs
+      prefetch: async (body) => {
+        if (/^[\w-]{6,20}$/.test(body?.videoId || '')) {
+          resolveVideo(body.videoId, 'YTMUSIC').catch((err) => log.debug('prefetch failed:', err.message));
+        }
+        return true;
+      },
     };
   }
 
@@ -84,7 +92,13 @@ class CastZone {
     if (!d) return false;
     const i = d.index + delta;
     if (i < 0 || i >= d.list.length) {
-      if (delta > 0) this.direct = null; // end of the list
+      if (delta > 0) {
+        // end of a dashboard-started list: SonosPulse's own queue decides what comes next.
+        // Returning true keeps the receiver from pausing/stopping on its own – that could
+        // race with (and cancel) the next song the queue is already starting.
+        this.direct = null;
+        return true;
+      }
       return false;
     }
     d.index = i;

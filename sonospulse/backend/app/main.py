@@ -25,7 +25,10 @@ from .config import load_settings, setup_logging
 from .hub import Hub
 from .router import PlaybackRouter
 from .sonos import SonosManager
+from .diagnostics import self_test, tail_log
+from .lyrics import Lyrics
 from .music import MusicService
+from .playqueue import PlayQueue
 from .zones import ZoneManager
 
 settings = load_settings()
@@ -42,6 +45,8 @@ class Ctx:
     youtube: YouTubeBridge
     zones: ZoneManager
     music: MusicService
+    lyrics: Lyrics
+    queue: PlayQueue
     art: ArtProxy
 
 
@@ -57,10 +62,26 @@ async def lifespan(_app: FastAPI):
     async def on_bridge_event(source: str, event: str) -> None:
         try:
             await ctx.router.on_bridge_event(source, event)
+            bridge = ctx.spotify if source == "spotify" else ctx.youtube
+            await ctx.queue.on_bridge_event(source, event, bridge.state)
         except Exception:  # noqa: BLE001
             log.exception("bridge event %s/%s failed", source, event)
 
-    ctx.hub = Hub(lambda: ctx.zones.augment(ctx.router.snapshot()))
+    async def queue_transport(action: str) -> bool:
+        """Next / previous walk the SonosPulse queue while it is in charge."""
+        if not ctx.queue.active:
+            return False
+        if action == "next":
+            await ctx.queue.next()
+        elif action == "previous":
+            cur = ctx.queue.current
+            bridge = ctx.spotify if cur and cur["source"] == "spotify" else ctx.youtube
+            await ctx.queue.previous(bridge.state.current_position())
+        else:
+            return False
+        return True
+
+    ctx.hub = Hub(lambda: {**ctx.zones.augment(ctx.router.snapshot()), "queue": ctx.queue.snapshot()})
     ctx.sonos = SonosManager(settings, on_sonos_change)
     ctx.muxer = MuxerClient(settings)
     ctx.spotify = SpotifyBridge(settings, on_bridge_event)
@@ -72,6 +93,14 @@ async def lifespan(_app: FastAPI):
     ctx.router.zone_transport = ctx.zones.transport
     ctx.art = ArtProxy(lambda: {sp.ip for sp in ctx.sonos.speakers.values()})
     ctx.music = MusicService(settings, ctx.router)
+    ctx.lyrics = Lyrics()
+    ctx.queue = PlayQueue(
+        settings.data_dir,
+        start_item=lambda item: ctx.music.start_queue_item(item, ctx.queue.upcoming()),
+        pause_source=ctx.router._pause_bridge,
+        notify=ctx.hub.notify,
+    )
+    ctx.router.queue_transport = queue_transport
 
     await ctx.muxer.set_state(None, False, force=True)
     ctx.hub.start()
@@ -163,6 +192,7 @@ async def _dispatch(action: str, args: dict[str, Any]) -> Any:
     if action == "ungroup_all":
         return await r.ungroup_all()
     if action == "play_favorite":
+        ctx.queue.active = False  # a Sonos favorite plays natively – the queue steps aside
         return await r.play_favorite(args.get("id"), args.get("uid"), args.get("title"))
     # sleep timer (1.2.0)
     if action == "sleep_start":
@@ -221,6 +251,70 @@ async def api_sleep_start(body: dict = Body(...)):
 @app.post("/api/sleep/cancel")
 async def api_sleep_cancel(body: dict | None = Body(default=None)):
     return _ok(await _dispatch("sleep_cancel", body or {}))
+
+
+# ---------------------------------------------------------------------- 2.2: search, queue, profiles, lyrics, diagnose
+@app.get("/api/music/search")
+async def api_music_search(q: str):
+    return await ctx.music.search_all(q, ctx.sonos.favorites)
+
+
+@app.post("/api/queue/{action}")
+async def api_queue(action: str, body: dict | None = Body(default=None)):
+    b = body or {}
+    q = ctx.queue
+    if action in ("play", "next", "add"):
+        item = b["item"]
+        radio = action == "play" and item.get("service") == "youtube" and item.get("kind") == "song" and not q.active
+        items = await ctx.music.expand(item, with_radio=radio)
+        await {"play": q.play_now, "next": q.play_next, "add": q.add}[action](items)
+        return _ok(len(items))
+    if action == "remove":
+        q.remove(b["qid"])
+    elif action == "move":
+        q.move(b["qid"], int(b["to"]))
+    elif action == "clear":
+        q.clear()
+    elif action == "jump":
+        await q.jump(b["qid"])
+    elif action == "repeat":
+        q.set_repeat(b["mode"])
+    elif action == "shuffle":
+        q.set_shuffle(bool(b.get("on")))
+    else:
+        raise ValueError(f"unknown queue action {action}")
+    return _ok(q.snapshot())
+
+
+@app.get("/api/music/youtube/profiles")
+async def api_yt_profiles():
+    return ctx.music.profiles.list()
+
+
+@app.post("/api/music/youtube/profiles")
+async def api_yt_profile_save(body: dict = Body(...)):
+    return _ok(await ctx.music.profiles.save(body.get("name", ""), body.get("headers", ""), body.get("id")))
+
+
+@app.delete("/api/music/youtube/profiles/{pid}")
+async def api_yt_profile_delete(pid: str):
+    ctx.music.profiles.delete(pid)
+    return _ok()
+
+
+@app.get("/api/music/youtube/home")
+async def api_yt_home(profile: str):
+    return await ctx.music.youtube_home(profile)
+
+
+@app.get("/api/lyrics")
+async def api_lyrics(title: str, artist: str = "", album: str = "", duration: float | None = None):
+    return await ctx.lyrics.get(title, artist, album, duration)
+
+
+@app.get("/api/diagnostics")
+async def api_diagnostics():
+    return {"checks": await self_test(ctx), "log": tail_log(300)}
 
 
 # ---------------------------------------------------------------------- music browser (2.1)

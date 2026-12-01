@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.2.0 – Suche, Warteschlange, Songtexte
+- **Eine Suche für alles** (Knopf „Musik“): durchsucht Spotify, YouTube Music und deine
+  Sonos-Favoriten gleichzeitig. Bei jedem Treffer: ▶ jetzt spielen, ⤵ als Nächstes, ＋ zur Warteschlange.
+- **Eigene Warteschlange** (Listen-Symbol links neben ⏮): Spotify- und YouTube-Songs gemischt.
+  Reihenfolge ändern, entfernen, zu einem Song springen, leeren, Zufall und Wiederholen (aus/alle/Song).
+  ⏮/⏭ laufen durch die Warteschlange.
+- **YouTube-Music-Profile** (z. B. „Nate“ und „Dad“): Startseite wie in der App – Schnellauswahl,
+  Mixes, Lieblingssongs, Playlists. Einrichtung im Reiter YouTube Music → „+ Profil“.
+- **Songtexte** (LRCLIB): Knopf „Songtext“ mit mitlaufender Zeile; im Tablet-Modus erscheinen die
+  aktuellen Zeilen unter dem Titel.
+- **Diagnose** im ⓘ-Menü: Selbsttest, Protokoll und „Bericht kopieren“ für schnelle Hilfe.
+
 ## 2.1.0 – Musik & Tablet
 - **Musik direkt im Dashboard** (Knopf „Musik“): Spotify – deine Playlists, Lieblingssongs, zuletzt
   gehört und Suche; YouTube Music – Suche nach Songs, Alben, Playlists (ein Song startet einen Mix).

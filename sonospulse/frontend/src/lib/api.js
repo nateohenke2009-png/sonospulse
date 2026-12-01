@@ -18,7 +18,10 @@ export function artUrl(url) {
 
 export async function apiGet(path) {
   const r = await fetch(`./api/${path}`, { cache: 'no-store' });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) {
+    const data = await r.json().catch(() => ({}));
+    throw new Error(data.error || `HTTP ${r.status}`);
+  }
   return r.json();
 }
 
@@ -35,7 +38,7 @@ export async function apiPost(path, body) {
 
 const enc = encodeURIComponent;
 
-async function apiSend(method, path, body) {
+export async function apiSend(method, path, body) {
   const r = await fetch(`./api/${path}`, {
     method,
     headers: { 'content-type': 'application/json' },
