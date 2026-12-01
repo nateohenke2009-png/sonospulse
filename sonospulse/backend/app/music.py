@@ -59,6 +59,9 @@ class MusicService:
         self._token: tuple[str, float] | None = None
         self._ytm = None
         self.profiles = YtProfiles(settings.data_dir)  # 2.2: YouTube Music accounts
+        # 2.6.4: Spotify Web API rate limit (429) – respect Retry-After, cache answers
+        self._sp_blocked_until = 0.0
+        self._sp_cache: dict[str, tuple[float, Any]] = {}
 
     # ------------------------------------------------------------------ status
     async def status(self) -> dict:
@@ -95,7 +98,19 @@ class MusicService:
         self._token = (token, time.monotonic() + 600)  # session tokens live ~1 h; refresh early
         return token
 
+    def _sp_wait_text(self) -> str:
+        left = max(0.0, self._sp_blocked_until - time.monotonic())
+        when = f"ca. {max(1, round(left / 3600))} Std." if left >= 5400 else f"ca. {max(1, round(left / 60))} Min."
+        return ("Spotify bremst die Anfragen gerade (Limit erreicht). Abspielen über die Spotify-App geht weiter – "
+                f"Bibliothek und Suche hier wieder in {when}")
+
     async def _spotify_get(self, path: str, params: dict | None = None) -> dict:
+        key = f"{path}?{sorted((params or {}).items())}"
+        hit = self._sp_cache.get(key)
+        if hit and hit[0] > time.monotonic():
+            return hit[1]
+        if self._sp_blocked_until > time.monotonic():
+            raise RuntimeError(self._sp_wait_text())  # do not hammer Spotify while it throttles us
         token = await self._spotify_token()
         r = await self.http.get(f"{SPOTIFY_API}{path}", params=params,
                                 headers={"Authorization": f"Bearer {token}"})
@@ -104,9 +119,22 @@ class MusicService:
             token = await self._spotify_token()
             r = await self.http.get(f"{SPOTIFY_API}{path}", params=params,
                                     headers={"Authorization": f"Bearer {token}"})
+        if r.status_code == 429:
+            try:
+                wait = float(r.headers.get("retry-after") or 60)
+            except ValueError:
+                wait = 60.0
+            self._sp_blocked_until = time.monotonic() + max(30.0, wait)
+            log.warning("Spotify Web API rate limit – waiting %.0f s (Retry-After)", wait)
+            raise RuntimeError(self._sp_wait_text())
         if r.status_code >= 400:
             raise RuntimeError(f"Spotify: {r.status_code} {r.text[:160]}")
-        return r.json()
+        data = r.json()
+        self._sp_cache[key] = (time.monotonic() + 600, data)  # 10 min: library and searches change rarely
+        if len(self._sp_cache) > 200:
+            for k in sorted(self._sp_cache, key=lambda k: self._sp_cache[k][0])[:50]:
+                self._sp_cache.pop(k, None)
+        return data
 
     @staticmethod
     def _sp_item(it: dict, kind: str) -> dict | None:
@@ -607,9 +635,53 @@ def _yt_error(r) -> str:
     err = str(err or f"HTTP {r.status_code}")
     if "Sign in to confirm your age" in err or "age" in err.lower() and "confirm" in err.lower():
         return "Altersbeschränkt – YouTube verlangt eine Anmeldung"
+    if "premium" in err.lower():
+        return "bei YouTube nur für Music-Premium freigegeben"
     if "not available" in err.lower():
         return "in deinem Land nicht verfügbar oder entfernt"
     return err.replace("ERROR: ", "")[:200]
+
+
+# 2.6.4: YouTube refuses some album tracks (Premium-only, region locks, removed uploads) –
+# then the same song is usually free as the official music video or another upload.
+_ALTERNATIVE_HINTS = ("premium", "not available", "unavailable", "private video", "removed", "blocked",
+                      "copyright", "nicht verfügbar")
+
+
+def needs_alternative(reason: str) -> bool:
+    low = (reason or "").lower()
+    return any(h in low for h in _ALTERNATIVE_HINTS)
+
+
+async def _yt_direct(self: MusicService, ref: str):
+    return await self.http.post(f"{self.yt}/control/direct", json={"videos": [ref], "client": "YTMUSIC"},
+                                timeout=60.0)  # yt-dlp may need a while on small hosts
+
+
+async def _yt_alternative(self: MusicService, item: dict) -> str | None:
+    """A freely playable version of the same song: the music video YouTube Music links to it
+    ("counterpart"), else the first matching video of a search for title + artist."""
+    ref = item["ref"]
+    ytm = await self._ytmusic()
+    try:
+        watch = await asyncio.to_thread(ytm.get_watch_playlist, ref, None, 1)
+        for t in (watch.get("tracks") or [])[:1]:
+            alt = (t.get("counterpart") or {}).get("videoId")
+            if alt and alt != ref:
+                return alt
+    except Exception as exc:  # noqa: BLE001
+        log.info("no counterpart for %s: %s", ref, exc)
+    query = " ".join(x for x in (item.get("title"), item.get("subtitle")) if x).strip()
+    if not query:
+        return None
+    try:
+        for r in await asyncio.to_thread(ytm.search, query, "videos", None, 5):
+            vid = r.get("videoId")
+            if vid and vid != ref:
+                return vid
+    except Exception as exc:  # noqa: BLE001
+        log.info("video search for %r failed: %s", query, exc)
+    return None
 
 
 async def _ytm_for(self: MusicService, item: dict):
@@ -629,10 +701,20 @@ async def start_queue_item(self: MusicService, item: dict, upcoming: dict | None
         if r.status_code >= 400:
             raise RuntimeError(f"Spotify konnte nicht starten (HTTP {r.status_code})")
     else:
-        r = await self.http.post(f"{self.yt}/control/direct", json={"videos": [item["ref"]], "client": "YTMUSIC"},
-                                 timeout=60.0)  # yt-dlp may need a while on small hosts
+        r = await _yt_direct(self, item["ref"])
         if r.status_code >= 400:
-            raise RuntimeError(f"„{item.get('title') or item['ref']}“ lässt sich nicht abspielen: {_yt_error(r)}")
+            reason = _yt_error(r)
+            alt = await _yt_alternative(self, item) if needs_alternative(reason) else None
+            if alt:
+                log.info("YouTube %s %r: %s – playing the free version %s instead", item["ref"],
+                         item.get("title"), reason, alt)
+                # the queue keeps this very dict: it now follows the version that really plays
+                item["alt_of"], item["ref"] = item["ref"], alt
+                r = await _yt_direct(self, alt)
+                if r.status_code >= 400:
+                    reason = f"{reason}; auch die freie Version geht nicht ({_yt_error(r)})"
+            if r.status_code >= 400:
+                raise RuntimeError(f"„{item.get('title') or item['ref']}“ lässt sich nicht abspielen: {reason}")
     if upcoming and upcoming["source"] == "youtube":
         # resolve the next YouTube song in the background -> shorter gap between songs
         asyncio.create_task(self.http.post(f"{self.yt}/control/prefetch", json={"videoId": upcoming["ref"]}))

@@ -448,6 +448,7 @@ class PlaybackRouter:
             return
         if want:
             await self.sonos.join(uid, coord)
+            self._align_volumes(coord, [uid])  # 2.6.4: the new room starts at the coordinator's volume
             return
         if len(g.members) <= 1:
             raise ValueError("a group needs at least one room")
@@ -540,7 +541,21 @@ class PlaybackRouter:
             self.active_speaker = coord
 
     async def group_all(self) -> None:
-        await self.sonos.group_all(self._require_group())
+        coord = self._require_group()
+        await self.sonos.group_all(coord)
+        # 2.6.4: "calibrate" – every room starts at the coordinator's volume, then free to adjust
+        self._align_volumes(coord, list(self.sonos.speakers))
+
+    def _align_volumes(self, coord: str, uids: list[str]) -> None:
+        """Set rooms that were just grouped to the volume of the group's coordinator ("Chef")."""
+        chef = self.sonos.speakers.get(coord)
+        if chef is None:
+            return
+        for uid in uids:
+            sp = self.sonos.speakers.get(uid)
+            if sp is not None and uid != coord and sp.volume != chef.volume:
+                self.sonos.set_volume(uid, chef.volume)
+        log.info("grouped rooms set to the coordinator's volume %d", chef.volume)
 
     async def ungroup_all(self) -> None:
         keep = self._require_group()

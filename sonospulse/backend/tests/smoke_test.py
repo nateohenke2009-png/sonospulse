@@ -531,6 +531,121 @@ def test_update_versions():
     print("update versions ok")
 
 
+async def _yt_premium_fallback():
+    """2.6.4: a Premium-only YouTube song plays its free music-video version instead."""
+    from types import SimpleNamespace
+
+    import httpx
+    from app import music as m
+
+    played = []
+
+    class Http:
+        async def post(self, url, json=None, timeout=None):
+            vid = (json or {}).get("videos", [None])[0]
+            played.append(vid)
+            if vid in ("PREM", "PREM2"):
+                return httpx.Response(409, json={"ok": False, "status": {
+                    "error": f"ERROR: [youtube] {vid}: This video is only available to Music Premium members"}})
+            return httpx.Response(200, json={"ok": True})
+
+    class Ytm:
+        def get_watch_playlist(self, videoId, playlistId=None, limit=25):
+            return {"tracks": [{"videoId": videoId, "counterpart": {"videoId": "OMV1"} if videoId == "PREM" else None}]}
+
+        def search(self, query, filter=None, scope=None, limit=20):
+            return [{"videoId": "PREM2"}, {"videoId": "FOUND"}] if "Lied" in query else []
+
+    async def ytmusic():
+        return Ytm()
+
+    fake = SimpleNamespace(http=Http(), yt="http://yt", _ytmusic=ytmusic)
+    item = {"source": "youtube", "ref": "PREM", "title": "Mein Heroin", "subtitle": "Danger Dan"}
+    await m.start_queue_item(fake, item)
+    assert played == ["PREM", "OMV1"] and item["ref"] == "OMV1" and item["alt_of"] == "PREM", (played, item)
+
+    # no counterpart -> search; the first hit that is not the refused id
+    played.clear()
+    item = {"source": "youtube", "ref": "PREM2", "title": "Lied", "subtitle": "X"}
+    await m.start_queue_item(fake, item)
+    assert played == ["PREM2", "FOUND"] and item["ref"] == "FOUND", played
+
+    # nothing found -> clear German error
+    played.clear()
+    item = {"source": "youtube", "ref": "PREM2", "title": "Unbekannt", "subtitle": ""}
+    try:
+        await m.start_queue_item(fake, item)
+        raise AssertionError("must fail")
+    except RuntimeError as exc:
+        assert "Premium" in str(exc) and item["ref"] == "PREM2", exc
+    assert m.needs_alternative("This video is only available to Music Premium members")
+    assert not m.needs_alternative("HTTP Error 503")
+    print("youtube premium fallback ok")
+
+
+async def _spotify_rate_limit():
+    """2.6.4: a 429 blocks further Spotify calls for Retry-After seconds; answers are cached."""
+    import time as _time
+    from types import SimpleNamespace
+
+    import httpx
+    from app.music import MusicService
+
+    calls = []
+
+    class Http:
+        async def get(self, url, params=None, headers=None):
+            calls.append(url)
+            if "limited" in url:
+                return httpx.Response(429, headers={"retry-after": "7200"}, json={"error": {"status": 429}})
+            return httpx.Response(200, json={"items": [1]})
+
+    async def token():
+        return "t"
+
+    svc = SimpleNamespace(http=Http(), _sp_blocked_until=0.0, _sp_cache={}, _token=None, _spotify_token=token)
+    svc._sp_wait_text = lambda: MusicService._sp_wait_text(svc)
+    get = lambda path: MusicService._spotify_get(svc, path)
+    assert await get("/me/playlists") == {"items": [1]}
+    assert await get("/me/playlists") == {"items": [1]} and len(calls) == 1, "second call from the cache"
+    try:
+        await get("/limited")
+        raise AssertionError("must fail")
+    except RuntimeError as exc:
+        assert "Spotify bremst" in str(exc) and "2 Std." in str(exc), exc
+    assert svc._sp_blocked_until > _time.monotonic() + 7000
+    try:
+        await get("/me/tracks")
+        raise AssertionError("blocked")
+    except RuntimeError:
+        pass
+    assert len(calls) == 2, "no request to Spotify while it throttles"
+    assert await get("/me/playlists") == {"items": [1]}, "cached answers still work while blocked"
+    print("spotify rate limit ok")
+
+
+def test_align_volumes():
+    """2.6.4: grouped rooms start at the coordinator's ("Chef") volume."""
+    from types import SimpleNamespace
+
+    from app.router import PlaybackRouter
+
+    calls = []
+    speakers = {u: SimpleNamespace(volume=v) for u, v in {"CHEF": 35, "A": 10, "B": 60, "C": 35}.items()}
+
+    def set_volume(uid, value):
+        calls.append((uid, value))
+        speakers[uid].volume = value
+
+    fake = SimpleNamespace(sonos=SimpleNamespace(speakers=speakers, set_volume=set_volume))
+    PlaybackRouter._align_volumes(fake, "CHEF", list(speakers))
+    assert sorted(calls) == [("A", 35), ("B", 35)], calls  # coordinator and equal rooms untouched
+    calls.clear()
+    PlaybackRouter._align_volumes(fake, "CHEF", ["GONE"])  # unknown room: ignored
+    assert not calls
+    print("align volumes ok")
+
+
 def test_history_house():
     """2.4: "Weiterhören" history and the prepared house store."""
     from app.history import History, HouseStore
@@ -667,6 +782,9 @@ if __name__ == "__main__":
     test_lyrics()
     test_yt_headers()
     test_history_house()
+    test_align_volumes()
+    asyncio.run(_yt_premium_fallback())
+    asyncio.run(_spotify_rate_limit())
     test_update_versions()
     test_greet_name()
     asyncio.run(_cookie_keepalive())

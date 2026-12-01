@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.6.4
+- **Gruppieren gleicht die Lautstärke an:** „Alle gruppieren“ setzt alle Räume auf die Lautstärke des
+  Chefs (Koordinator), „Dazuschalten“ den neuen Raum ebenso – danach frei einstellbar.
+- **Lautstärke-Regler am Handy:** Ziehen am Knopf, Tippen auf die Leiste springt dorthin; wer über
+  einen Regler scrollt, verstellt die Lautstärke nicht mehr.
+- **YouTube-Songs nur für Premium** (oder in deinem Land gesperrt): SonosPulse spielt automatisch die
+  frei verfügbare Version (offizielles Musikvideo bzw. passende Version aus der Suche).
+- **Spotify-Limit (429):** SonosPulse hält sich an die Wartezeit von Spotify, merkt sich Bibliothek und
+  Suchergebnisse 10 Minuten und zeigt eine klare Meldung statt des Rohfehlers.
+
 ## 2.6.3
 - ⓘ-Menü: **„Nach Updates suchen“** ganz oben. Zeigt die laufende SonosPulse-Version (und die
   App-Version), prüft auf GitHub, ob es eine neuere gibt, und sagt, wo man aktualisiert. In der
