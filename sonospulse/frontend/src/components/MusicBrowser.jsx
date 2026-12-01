@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { apiGet, apiPost, apiSend, artUrl } from '../lib/api.js';
 import { Sheet } from './Controls.jsx';
 import { FavoritesGrid } from './Favorites.jsx';
-import { Close, Disc, Play, PlayNext, Plus, Search, Star } from './Icons.jsx';
+import { Chevron, Close, Disc, Play, PlayNext, Plus, Search, Shuffle, Star } from './Icons.jsx';
 
 const TABS = [
   ['spotify', 'Spotify'],
@@ -11,6 +11,8 @@ const TABS = [
 ];
 const KIND = { track: 'Song', song: 'Song', album: 'Album', playlist: 'Playlist', artist: 'Künstler', favorite: 'Favorit' };
 const SERVICE = { spotify: 'Spotify', youtube: 'YouTube Music', sonos: 'Sonos' };
+const CONTAINERS = new Set(['album', 'playlist', 'artist']);
+const isContainer = (it) => it.service !== 'sonos' && CONTAINERS.has(it.kind);
 
 /** Slide-over panel on tablets / desktops. */
 export function MusicDrawer({ open, onClose, ...props }) {
@@ -41,12 +43,15 @@ function Cover({ src, size = 'h-14 w-14' }) {
   );
 }
 
-/** One result row: tap = play now; buttons for "play next" and "add to queue". */
+/** One result row: tap = play now (songs) or open (playlists, albums, artists);
+ *  buttons for "play", "play next" and "add to queue". */
 function Tile({ item, onAction, busy }) {
   const queueable = item.service !== 'sonos';
+  const container = isContainer(item);
   return (
     <div className="group flex items-center gap-3 rounded-2xl p-2 transition hover:bg-white/5">
-      <button type="button" disabled={!!busy} onClick={() => onAction('play', item)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+      <button type="button" disabled={!!busy} onClick={() => onAction(container ? 'open' : 'play', item)}
+        className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <div className="relative">
           <Cover src={item.cover} />
           <div className={`absolute inset-0 flex items-center justify-center rounded-xl bg-black/45 transition ${busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
@@ -57,9 +62,14 @@ function Tile({ item, onAction, busy }) {
           <div className="truncate font-medium">{item.title}</div>
           <div className="truncate text-sm text-white/50">{KIND[item.kind] ?? item.kind}{item.subtitle ? ` · ${item.subtitle}` : ''}</div>
         </div>
+        {container && <Chevron size={16} className="ml-auto shrink-0 -rotate-90 text-white/30" />}
       </button>
       {queueable && (
         <div className="flex shrink-0 gap-1">
+          {container && (
+            <button type="button" aria-label="Abspielen" title="Abspielen" disabled={!!busy} onClick={() => onAction('play', item)}
+              className="btn-icon h-10 w-10 text-white/60 hover:text-white"><Play size={18} /></button>
+          )}
           <button type="button" aria-label="Als Nächstes" title="Als Nächstes" disabled={!!busy} onClick={() => onAction('next', item)}
             className="btn-icon h-10 w-10 text-white/60 hover:text-white"><PlayNext /></button>
           <button type="button" aria-label="Zur Warteschlange" title="Zur Warteschlange" disabled={!!busy} onClick={() => onAction('add', item)}
@@ -80,6 +90,85 @@ function Section({ title, items, onAction, busy, error }) {
         {items.map((it) => <Tile key={`${it.service}:${it.kind}:${it.id}`} item={it} onAction={onAction} busy={busy === it.id && busy} />)}
       </div>
     </section>
+  );
+}
+
+/** 2.3: a playlist / album / artist opened – all songs, play all, shuffle, play from a song on. */
+function Detail({ item, onBack, onError, onPlayed, onNotice }) {
+  const [tracks, setTracks] = useState(null);
+  const [busy, setBusy] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    apiPost('music/open', { item }).then((r) => alive && setTracks(r.tracks ?? []))
+      .catch((e) => alive && setTracks({ error: e.message }));
+    return () => { alive = false; };
+  }, [item]);
+  const list = Array.isArray(tracks) ? tracks : [];
+
+  const send = async (key, action, body, notice) => {
+    setBusy(key);
+    try {
+      await apiPost(`queue/${action}`, body);
+      if (action === 'play') onPlayed?.();
+      else onNotice(notice);
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div>
+      <button type="button" onClick={onBack} className="mb-3 flex items-center gap-1 rounded-xl px-1 py-1 text-sm font-semibold text-white/70 hover:text-white">
+        <Chevron size={18} className="rotate-90" /> Zurück
+      </button>
+      <div className="mb-4 flex items-center gap-4">
+        <Cover src={item.cover} size="h-28 w-28" />
+        <div className="min-w-0">
+          <div className="text-xs font-semibold uppercase tracking-widest text-white/45">{KIND[item.kind]} · {SERVICE[item.service]}</div>
+          <h3 className="line-clamp-2 text-2xl font-bold leading-tight">{item.title}</h3>
+          {item.subtitle && <div className="truncate text-sm text-white/55">{item.subtitle}</div>}
+          {list.length > 0 && <div className="mt-0.5 text-xs text-white/40">{list.length} Songs</div>}
+        </div>
+      </div>
+      <div className="mb-4 flex gap-2">
+        <button type="button" disabled={!list.length || busy !== null} onClick={() => send('all', 'play', { tracks: list })}
+          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent py-2.5 font-semibold text-black transition active:scale-95 disabled:opacity-40">
+          <Play size={18} /> Alle abspielen
+        </button>
+        <button type="button" disabled={!list.length || busy !== null} onClick={() => send('shuffle', 'play', { tracks: list, shuffle: true })}
+          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-white/10 py-2.5 font-semibold ring-1 ring-white/10 transition active:scale-95 disabled:opacity-40">
+          <Shuffle size={18} /> Zufällig
+        </button>
+      </div>
+      {tracks === null && <div className="py-6 text-center text-white/50">Lade Songs …</div>}
+      {tracks?.error && <div className="py-6 text-center text-sm text-red-300">{tracks.error}</div>}
+      {Array.isArray(tracks) && !list.length && <div className="py-6 text-center text-white/50">Keine Songs gefunden.</div>}
+      <ol className="space-y-0.5">
+        {list.map((t, i) => (
+          <li key={`${t.ref}-${i}`} className="group flex items-center gap-2 rounded-2xl p-1.5 transition hover:bg-white/5">
+            <button type="button" disabled={busy !== null} onClick={() => send(i, 'play', { tracks: list.slice(i) })}
+              className="flex min-w-0 flex-1 items-center gap-3 text-left">
+              <span className="w-6 shrink-0 text-right text-sm tabular-nums text-white/35">
+                {busy === i ? <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : i + 1}
+              </span>
+              <Cover src={t.cover} size="h-10 w-10" />
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium">{t.title}</div>
+                <div className="truncate text-xs text-white/50">{t.subtitle}</div>
+              </div>
+            </button>
+            <button type="button" aria-label="Als Nächstes" title="Als Nächstes" disabled={busy !== null}
+              onClick={() => send(`n${i}`, 'next', { tracks: [t] }, `„${t.title}“ kommt als Nächstes`)}
+              className="btn-icon h-9 w-9 shrink-0 text-white/55 hover:text-white"><PlayNext size={16} /></button>
+            <button type="button" aria-label="Zur Warteschlange" title="Zur Warteschlange" disabled={busy !== null}
+              onClick={() => send(`a${i}`, 'add', { tracks: [t] }, `„${t.title}“ zur Warteschlange hinzugefügt`)}
+              className="btn-icon h-9 w-9 shrink-0 text-white/55 hover:text-white"><Plus size={16} /></button>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -217,6 +306,7 @@ export default function MusicBrowser({ state, command, onError, onPlayed }) {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [opened, setOpened] = useState(null); // 2.3: playlist / album / artist detail view
   const q = useDebounced(query.trim(), 450);
   const seq = useRef(0);
   const activeName = state?.groups?.find((g) => g.id === state?.active_group)?.name;
@@ -231,6 +321,7 @@ export default function MusicBrowser({ state, command, onError, onPlayed }) {
 
   useEffect(() => {
     setResults(null);
+    if (q) setOpened(null);
     if (!q) return;
     const my = ++seq.current;
     setLoading(true);
@@ -241,6 +332,10 @@ export default function MusicBrowser({ state, command, onError, onPlayed }) {
   }, [q]);
 
   const onAction = async (action, item) => {
+    if (action === 'open') {
+      setOpened(item);
+      return;
+    }
     setBusy(item.id);
     try {
       if (item.service === 'sonos') {
@@ -279,7 +374,7 @@ export default function MusicBrowser({ state, command, onError, onPlayed }) {
         )}
       </div>
 
-      {!q && (
+      {!q && !opened && (
         <div className="mb-3 flex gap-1 rounded-2xl bg-white/5 p-1">
           {TABS.map(([id, label]) => (
             <button key={id} type="button" onClick={() => setTab(id)}
@@ -294,7 +389,9 @@ export default function MusicBrowser({ state, command, onError, onPlayed }) {
       {notice && <div className="animate-in mb-2 rounded-xl bg-emerald-500/15 px-3 py-2 text-sm text-emerald-200">{notice}</div>}
 
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto pb-6">
-        {q ? (
+        {opened ? (
+          <Detail item={opened} onBack={() => setOpened(null)} onError={onError} onPlayed={onPlayed} onNotice={setNotice} />
+        ) : q ? (
           <>
             {loading && <div className="py-6 text-center text-white/50">Suche in allen Quellen …</div>}
             {results?.error && <div className="py-6 text-center text-red-300">{results.error}</div>}

@@ -49,6 +49,10 @@ den Sonos-Favoriten. Bei jedem Treffer:
 
 Apple Music lässt sich nicht durchsuchen: Apple-Music-Playlists in der Sonos-S1-App als Favorit speichern.
 
+**Playlists und Alben öffnen:** Ein Tipp auf eine Playlist, ein Album oder einen Künstler zeigt alle
+Songs. **Alle abspielen**, **Zufällig** oder ein Tipp auf einen Song (spielt ab dort weiter).
+Der ▶-Knopf daneben spielt die ganze Playlist sofort, ohne sie zu öffnen.
+
 **Warteschlange:** Listen-Symbol links neben ⏮. Songs aus Spotify und YouTube Music dürfen gemischt
 sein. Mit ↑/↓ verschieben, ✕ entfernen, Tippen springt zum Song; dazu Zufall, Wiederholen
 (aus → alle → Song) und Leeren. Spielt jemand vom Handy aus etwas anderes, pausiert die

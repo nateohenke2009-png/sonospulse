@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0 – Playlists öffnen
+- **Playlists, Alben und Künstler öffnen:** Ein Tipp zeigt alle Songs. Oben **Alle abspielen** und
+  **Zufällig**; ein Tipp auf einen Song spielt ab dort weiter (wie in der App). Bei jedem Song
+  ⤵ als Nächstes und ＋ zur Warteschlange. Funktioniert bei Suche, Spotify-Bibliothek und
+  YouTube-Music-Startseite. Direkt abspielen ohne Öffnen: der ▶-Knopf neben der Playlist.
+
 ## 2.2.3
 - YouTube Music aus dem Dashboard: Pause/Stopp funktioniert wieder zuverlässig, am Ende der
   Warteschlange hält die Musik an (keine Endlosschleife der letzten Sekunde mehr), ein neu

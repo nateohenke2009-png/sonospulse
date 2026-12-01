@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -259,14 +260,27 @@ async def api_music_search(q: str):
     return await ctx.music.search_all(q, ctx.sonos.favorites)
 
 
+@app.post("/api/music/open")
+async def api_music_open(body: dict = Body(...)):
+    """2.3: songs of a playlist / album / artist, for the detail view."""
+    return {"tracks": await ctx.music.expand(body["item"], with_radio=False)}
+
+
 @app.post("/api/queue/{action}")
 async def api_queue(action: str, body: dict | None = Body(default=None)):
     b = body or {}
     q = ctx.queue
     if action in ("play", "next", "add"):
-        item = b["item"]
-        radio = action == "play" and item.get("service") == "youtube" and item.get("kind") == "song" and not q.active
-        items = await ctx.music.expand(item, with_radio=radio)
+        if b.get("tracks"):
+            # 2.3: already expanded songs, e.g. "play this playlist from song 5 on"
+            items = [t for t in b["tracks"] if isinstance(t, dict)]
+        else:
+            item = b["item"]
+            radio = (action == "play" and item.get("service") == "youtube" and item.get("kind") == "song"
+                     and not q.active)
+            items = await ctx.music.expand(item, with_radio=radio)
+        if b.get("shuffle"):
+            random.shuffle(items)
         await {"play": q.play_now, "next": q.play_next, "add": q.add}[action](items)
         return _ok(len(items))
     if action == "remove":
