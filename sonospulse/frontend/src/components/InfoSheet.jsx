@@ -4,6 +4,7 @@ import { useOwner } from '../lib/owner.js';
 import { useTheme } from '../lib/theme.js';
 import { Sheet, Toggle } from './Controls.jsx';
 import Diagnostics from './Diagnostics.jsx';
+import Updates from './Updates.jsx';
 import { useFrameHouse } from './Screensaver.jsx';
 
 function Row({ label, children }) {
@@ -69,6 +70,7 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
   const sp = b.spotify ?? {};
   return (
     <Sheet open={open} onClose={onClose} title="System">
+      <Updates onError={onError} />
       <div className="mb-5 rounded-2xl bg-white/5 px-4">
         <Toggle label="Tablet-Modus (dieses Gerät)"
           hint="Nach 3 Minuten ohne Berührung: großes Cover mit Uhr. In der Android-App bleibt das Display an."

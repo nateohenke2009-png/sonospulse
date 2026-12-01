@@ -115,6 +115,8 @@ jobs:
           echo "$d" | jq -e '(.checks | length) > 3 and (.log | type) == "string"'
           curl -sf -m 5 -X POST -H 'content-type: application/json' -d '{"mode":"all"}' http://127.0.0.1:8077/api/queue/repeat | jq -e '.result.repeat == "all"'
           curl -sf -m 5 http://127.0.0.1:8077/api/music/youtube/profiles | jq -e 'type == "array"'
+          u=$(curl -sf -m 20 http://127.0.0.1:8077/api/update-check); echo "$u"
+          echo "$u" | jq -e 'has("current") and has("latest") and has("update")'
           curl -sf -m 5 http://127.0.0.1:8077/api/state | jq -e '.queue.repeat == "all"'
 
       - name: Dashboard is served

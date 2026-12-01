@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.3
+- ⓘ-Menü: **„Nach Updates suchen“** ganz oben. Zeigt die laufende SonosPulse-Version (und die
+  App-Version), prüft auf GitHub, ob es eine neuere gibt, und sagt, wo man aktualisiert. In der
+  Android-App startet der Knopf zusätzlich die App-Update-Suche (ab diesem App-Update).
+
 ## 2.6.2
 - Räume zeigen den echten Zustand: Spielt SonosPulse (Spotify/YouTube) und ist pausiert, zeigt die
   Karte „Pausiert“ mit Song und Cover statt „SonosPulse“ und einem falschen „läuft“.

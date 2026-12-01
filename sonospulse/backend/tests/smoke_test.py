@@ -519,6 +519,18 @@ def test_greet_name():
     print("greet name ok")
 
 
+def test_update_versions():
+    """2.6.3: version comparison for "Nach Updates suchen"."""
+    from app.updates import is_newer, parse_version
+
+    assert parse_version("2.6.3") == (2, 6, 3) and parse_version("v2.10.0") == (2, 10, 0)
+    assert is_newer("2.6.3", "2.6.2") is True
+    assert is_newer("2.10.0", "2.9.9") is True, "numeric, not alphabetic"
+    assert is_newer("2.6.2", "2.6.2") is False and is_newer("2.6.1", "2.6.2") is False
+    assert is_newer("2.6.3", "dev") is None, "dev builds cannot be compared"
+    print("update versions ok")
+
+
 def test_history_house():
     """2.4: "Weiterhören" history and the prepared house store."""
     from app.history import History, HouseStore
@@ -655,6 +667,7 @@ if __name__ == "__main__":
     test_lyrics()
     test_yt_headers()
     test_history_house()
+    test_update_versions()
     test_greet_name()
     asyncio.run(_cookie_keepalive())
     asyncio.run(_queue_preempt())

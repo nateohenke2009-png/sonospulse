@@ -286,6 +286,12 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> applyBars(dark));
         }
 
+        /** 2.6.3: "Nach Updates suchen" in the dashboard's ⓘ menu – same as the back-button menu. */
+        @JavascriptInterface
+        public void checkUpdates() {
+            runOnUiThread(() -> updater.check(true));
+        }
+
         @JavascriptInterface
         public void retry() {
             runOnUiThread(MainActivity.this::connect);

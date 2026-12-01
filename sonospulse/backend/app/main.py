@@ -28,6 +28,7 @@ from .router import PlaybackRouter
 from .sonos import SonosManager
 from .diagnostics import self_test, tail_log
 from .history import History, HouseStore
+from . import updates
 from .lyrics import Lyrics
 from .music import MusicService
 from .playqueue import PlayQueue
@@ -374,6 +375,12 @@ async def api_yt_home(profile: str):
 @app.get("/api/lyrics")
 async def api_lyrics(title: str, artist: str = "", album: str = "", duration: float | None = None):
     return await ctx.lyrics.get(title, artist, album, duration)
+
+
+@app.get("/api/update-check")
+async def api_update_check(force: bool = False):
+    """2.6.3: newer SonosPulse on GitHub? (cached 5 min, a tap refreshes)"""
+    return await updates.check(ctx.music.http, force=force)
 
 
 @app.get("/api/diagnostics")
