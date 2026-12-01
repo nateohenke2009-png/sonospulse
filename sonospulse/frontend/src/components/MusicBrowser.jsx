@@ -469,7 +469,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed }) 
       {activeName && (tab !== 'home' || q || opened) && <div className="mb-2 px-1 text-xs text-white/45">Spielt in: <b className="text-white/70">{activeName}</b> (oben wechseln)</div>}
       {notice && <div className="animate-in mb-2 rounded-xl bg-emerald-500/15 px-3 py-2 text-sm text-emerald-200">{notice}</div>}
 
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto pb-6">
+      <div className="scroll-thin -mx-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-6">
         {opened ? (
           <Detail item={opened} onBack={() => setOpened(null)} onError={onError} onPlayed={onPlayed} onNotice={setNotice} />
         ) : q ? (

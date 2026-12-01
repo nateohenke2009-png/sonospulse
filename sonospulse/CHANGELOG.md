@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.5.3
+- Startseite: Karten werden auch am linken Rand nicht mehr abgeschnitten (Handy und Tablet).
+
 ## 2.5.2
 - **„Dieses Gerät gehört“** (ⓘ-Menü): Nates Handy begrüßt immer Nate, das von Dad immer
   „Oliver“ – mit den eigenen Mixes, auch wenn man zwischendurch ein anderes Profil anschaut.
