@@ -456,7 +456,16 @@ async def api_youtube_search(q: str):
 
 @app.post("/api/music/youtube/play")
 async def api_youtube_play(body: dict = Body(...)):
-    return _ok(await ctx.music.youtube_play(body["kind"], body["id"], body.get("uid")))
+    # 2.8: same way as the dashboard (queue, radio, free version of Premium-only songs) – the old
+    # direct start failed with "Internal Server Error" on songs YouTube locks for this account
+    if body.get("uid"):
+        await _dispatch("activate_group", {"uid": body["uid"]})
+    item = {"service": "youtube", "kind": body["kind"], "id": body["id"]}
+    items = await ctx.music.expand(item, with_radio=body["kind"] == "song")
+    if not items:
+        raise RuntimeError("Nichts zum Abspielen gefunden")
+    await ctx.queue.play_now(items)
+    return _ok(len(items))
 
 
 @app.get("/api/zones")

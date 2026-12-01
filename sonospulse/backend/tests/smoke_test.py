@@ -615,6 +615,43 @@ async def _yt_premium_fallback():
         assert "Premium" in str(exc) and item["ref"] == "PREM2", exc
     assert m.needs_alternative("This video is only available to Music Premium members")
     assert not m.needs_alternative("HTTP Error 503")
+
+    # 2.8: "play" on a locked song – YouTube has no radio for it ("No content returned"). Before,
+    # that failed the whole play with HTTP 500; now the radio of the free version follows the song.
+    class LockedYtm(Ytm):
+        def get_watch_playlist(self, videoId, playlistId=None, limit=25):
+            if videoId == "LOCKED":
+                raise RuntimeError("No content returned by the server.")
+            return {"tracks": [{"videoId": videoId, "title": "Mein Heroin (Official Video)"},
+                               {"videoId": "R1", "title": "Nächster Song", "artists": [{"name": "A"}]},
+                               {"videoId": "LOCKED", "title": "Mein Heroin"},
+                               {"videoId": "R2", "title": "Noch einer", "artists": [{"name": "B"}]}]}
+
+    async def locked_ytm():
+        return LockedYtm()
+
+    async def ytm_for(_item):
+        return LockedYtm()
+
+    radio_svc = SimpleNamespace(http=Http(), yt="http://yt", _ytmusic=locked_ytm, _ytm_for=ytm_for)
+    song = {"service": "youtube", "kind": "song", "id": "LOCKED", "title": "Mein Heroin", "subtitle": "Danger Dan"}
+    items = await m.expand(radio_svc, song, with_radio=True)
+    assert [x["ref"] for x in items] == ["LOCKED", "R1", "R2"], items
+    assert items[0]["title"] == "Mein Heroin", "the song itself comes first (its free version plays when it starts)"
+
+    class NoRadioYtm(LockedYtm):
+        def get_watch_playlist(self, videoId, playlistId=None, limit=25):
+            raise RuntimeError("No content returned by the server.")
+
+        def search(self, query, filter=None, scope=None, limit=20):
+            return []
+
+    async def no_radio():
+        return NoRadioYtm()
+
+    bare = SimpleNamespace(http=Http(), yt="http://yt", _ytmusic=no_radio, _ytm_for=lambda _i: no_radio())
+    items = await m.expand(bare, song, with_radio=True)
+    assert [x["ref"] for x in items] == ["LOCKED"], "no radio and no free version: the song alone, no error"
     print("youtube premium fallback ok")
 
 

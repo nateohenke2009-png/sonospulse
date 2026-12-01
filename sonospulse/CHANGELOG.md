@@ -22,6 +22,11 @@
 - Der große Player wird nach dem Schließen ganz ausgeblendet (keine unsichtbare Weichzeichner-Ebene,
   per Tab-Taste nicht mehr erreichbar). Tastatur-Fokus ist sichtbar.
 - Aufgeräumt: alter, nicht mehr genutzter Favoriten- und Musik-Seitenbereich entfernt.
+- **Fehler behoben:** Ein YouTube-Song, den YouTube für dieses Konto sperrt (nur Premium, z. B.
+  „Mein Heroin“), brach beim Antippen mit „Internal Server Error“ ab, weil YouTube dafür keinen
+  Radio-Mix liefert. Jetzt spielt der Song (in der freien Version), danach der Radio-Mix dieser
+  Version – gibt es keinen, läuft der Song allein. Die HTTP-Schnittstelle
+  `/api/music/youtube/play` nutzt jetzt denselben Weg (Warteschlange, freie Version).
 
 ## 2.7.1 – Korrekturen aus dem Gesamttest
 - Raum-Karten: Nur die Gruppe, in der SonosPulse gerade wirklich spielt, zeigt Song und Cover –

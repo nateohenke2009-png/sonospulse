@@ -260,33 +260,6 @@ class MusicService:
             out.append(item)
         return out[:30]
 
-    async def _youtube_video_ids(self, kind: str, ref: str) -> list[str]:
-        ytm = await self._ytmusic()
-        if kind == "song":
-            # the song first, then a matching radio mix (like "start radio" in YT Music)
-            watch = await asyncio.to_thread(ytm.get_watch_playlist, ref, None, 25)
-            ids = [t["videoId"] for t in watch.get("tracks", []) if t.get("videoId")]
-            return [ref] + [i for i in ids if i != ref]
-        if kind == "album":
-            album = await asyncio.to_thread(ytm.get_album, ref)
-            return [t["videoId"] for t in album.get("tracks", []) if t.get("videoId")]
-        if kind == "playlist":
-            pl = await asyncio.to_thread(ytm.get_playlist, ref, 100)
-            return [t["videoId"] for t in pl.get("tracks", []) if t.get("videoId")]
-        raise ValueError(f"unknown kind {kind}")
-
-    async def youtube_play(self, kind: str, ref: str, uid: str | None = None) -> int:
-        ids = await self._youtube_video_ids(kind, ref)
-        if not ids:
-            raise RuntimeError("Nichts zum Abspielen gefunden")
-        if uid:
-            await self.router.activate_group(uid)
-        r = await self.http.post(f"{self.yt}/control/direct", json={"videos": ids[:100], "client": "YTMUSIC"},
-                                 timeout=60.0)
-        if r.status_code >= 400:
-            raise RuntimeError(f"YouTube Music konnte nicht starten: {_yt_error(r)}")
-        return len(ids)
-
 
 # ====================================================================== 2.2
 def _yt_duration(t: dict) -> float | None:
@@ -627,10 +600,7 @@ async def expand(self: MusicService, item: dict, with_radio: bool = False) -> li
                      "duration": item.get("duration")}
             if not with_radio:
                 return [first]
-            ytm = await self._ytm_for(item)
-            watch = await asyncio.to_thread(ytm.get_watch_playlist, ref, None, 25)
-            rest = [x for x in (yt_track_item(t) for t in watch.get("tracks", [])) if x and x["ref"] != ref]
-            return [first] + rest
+            return [first] + await _song_radio(self, await self._ytm_for(item), first)
         ytm = await self._ytm_for(item)  # private playlists ("Musik, die ich mag") need the profile login
         if kind == "album":
             album = await asyncio.to_thread(ytm.get_album, ref)
@@ -743,6 +713,27 @@ async def _yt_alternative(self: MusicService, item: dict) -> str | None:
     if pick is None:
         log.info("no free version of %r found", title)
     return pick["videoId"] if pick else None
+
+
+async def _song_radio(self: MusicService, ytm, song: dict) -> list[dict]:
+    """Radio mix after a song (like "start radio" in YT Music).
+    2.8: YouTube has no radio for a song that is locked for this account (Premium-only, region) –
+    "No content returned by the server" used to fail the whole play. Then the radio of the song's
+    free version is used, and without one the song simply plays alone."""
+    ref, skip = song["ref"], {song["ref"]}
+    try:
+        watch = await asyncio.to_thread(ytm.get_watch_playlist, ref, None, 25)
+    except Exception as exc:  # noqa: BLE001
+        log.info("no radio for %s: %s", ref, exc)
+        watch = {}
+        alt = await _yt_alternative(self, song)
+        if alt:
+            skip.add(alt)  # the free version itself plays as the song, not again in the radio
+            try:
+                watch = await asyncio.to_thread(ytm.get_watch_playlist, alt, None, 25)
+            except Exception as exc2:  # noqa: BLE001
+                log.info("no radio for the free version %s either: %s", alt, exc2)
+    return [x for x in (yt_track_item(t) for t in watch.get("tracks") or []) if x and x["ref"] not in skip]
 
 
 async def _ytm_for(self: MusicService, item: dict):
