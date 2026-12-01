@@ -323,6 +323,17 @@ async def _favorites():
                                              reference=SimpleNamespace(item_class="object.container.album"))}
     await mgr.play_favorite("Z", "f")
     assert mgr.zones["Z"].calls == ["queue"], mgr.zones["Z"].calls
+    # 2.3.2: ... and when the reference has no resource either, via x-rincon-cpcontainer:<item id>
+    zone = Zone(fail={"queue"})
+    enqueued = []
+    zone.avTransport = SimpleNamespace(AddURIToQueue=lambda args: enqueued.append(dict(args)))
+    mgr.zones = {"Z": zone}
+    mgr._fav_objects = {"f": SimpleNamespace(title="AURENZA", get_uri=no_res, resource_meta_data="<DIDL-Lite/>",
+                                             reference=SimpleNamespace(item_class="object.container.person.musicArtist",
+                                                                       item_id="1006abcartist"))}
+    await mgr.play_favorite("Z", "f")
+    assert enqueued and enqueued[0]["EnqueuedURI"] == "x-rincon-cpcontainer:1006abcartist", enqueued
+    assert enqueued[0]["EnqueuedURIMetaData"] == "<DIDL-Lite/>"
     # everything fails -> understandable error
     mgr.zones = {"Z": Zone(fail={"uri+meta", "uri", "queue"})}
     mgr._fav_objects = {"f": fav("x-sonos-spotify:spotify%3atrack%3a1")}

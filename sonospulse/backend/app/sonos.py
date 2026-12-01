@@ -76,6 +76,14 @@ QUEUE_PREFIXES = (
 )
 
 
+def _didl(obj) -> str:
+    try:
+        from soco.data_structures import to_didl_string
+        return to_didl_string(obj)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _safe_uri(obj) -> str:
     """DidlObject.get_uri() raises IndexError when there is no resource."""
     try:
@@ -622,6 +630,22 @@ class SonosManager:
                 z.add_to_queue(ref)
                 z.play_from_queue(0)
 
+            def via_container() -> None:
+                # 2.3.2: music-service containers whose favorite carries no resource at all –
+                # the Sonos app enqueues them as x-rincon-cpcontainer:<item id> with the DIDL
+                # (incl. the service account <desc>) as metadata
+                item_id = getattr(ref, "item_id", "") or ""
+                if not item_id:
+                    raise RuntimeError("keine Inhalts-ID")
+                didl = meta or _didl(ref)
+                z.clear_queue()
+                z.avTransport.AddURIToQueue([
+                    ("InstanceID", 0), ("EnqueuedURI", f"x-rincon-cpcontainer:{item_id}"),
+                    ("EnqueuedURIMetaData", didl), ("DesiredFirstTrackNumberEnqueued", 0),
+                    ("EnqueueAsNext", 0),
+                ])
+                z.play_from_queue(0)
+
             # Sonos favorites can be radio streams, single tracks, playlists or albums of a
             # music service. Each needs a different start; try the likely one first, then the
             # others (like the Sonos app does) before giving up.
@@ -635,6 +659,8 @@ class SonosManager:
                 attempts.append(("uri", lambda: z.play_uri(uri, title=fav.title)))
             if not container and ref is not None:
                 attempts.append(("queue", via_queue))
+            if ref is not None and not uri:
+                attempts.append(("container", via_container))
             errors = []
             for name, fn in attempts:
                 try:

@@ -97,10 +97,12 @@ class PlayQueue:
         if not new:
             raise ValueError("nichts zum Abspielen")
         async with self._lock:
-            pos = self.index + 1 if self.active and self.current else len(self.items)
-            if not self.active:
-                pos = len(self.items)
-            self.items[pos:pos] = new
+            if self.active and self.current:
+                pos = self.index + 1
+                self.items[pos:pos] = new
+            else:
+                # 2.3.2: nothing of ours is playing -> start fresh instead of piling up old songs
+                self.items, pos = new, 0
             launch = self._select(pos)
         await self._launch(*launch)
 

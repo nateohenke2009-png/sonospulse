@@ -30,6 +30,9 @@ RUN npm run build
 
 # ---------------------------------------------------------------- runtime
 FROM node:22-bookworm-slim
+# the Supervisor passes the add-on version from config.yaml
+ARG BUILD_VERSION=dev
+ENV SONOSPULSE_VERSION=${BUILD_VERSION}
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 from pathlib import Path
 
@@ -99,5 +100,6 @@ async def self_test(ctx) -> list[dict]:
         ytdlp = yt_dlp.version.__version__
     except Exception:  # noqa: BLE001
         ytdlp = "?"
-    add("Versionen", None, f"SonosPulse {bundled or '?'} · yt-dlp {ytdlp} · Python {platform.python_version()}")
+    addon = os.environ.get("SONOSPULSE_VERSION") or "?"
+    add("Versionen", None, f"SonosPulse {addon} · Integration {bundled or '?'} · yt-dlp {ytdlp} · Python {platform.python_version()}")
     return checks

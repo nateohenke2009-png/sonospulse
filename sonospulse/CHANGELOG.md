@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.2
+- Sonos-Favoriten, die nur auf einen Ordner beim Musikdienst zeigen (z. B. Apple-Music-Künstler,
+  YouTube-Music-Alben), starten jetzt wie in der Sonos-App über die Container-Adresse.
+- Ein neues Album/eine neue Playlist ersetzt die alte, nicht mehr laufende Warteschlange, statt
+  hinten angehängt zu werden.
+- Selbsttest zeigt die richtige SonosPulse-Version.
+
 ## 2.3.1
 - **YouTube-Music-Profile prüfen jetzt echt, ob YouTube angemeldet ist.** Vorher lud auch ohne
   gültige Anmeldung die allgemeine Startseite – das sah aus wie „klappt“, zeigte aber fremde
