@@ -274,7 +274,58 @@ async def _zones():
         assert any(z["id"] == bad.id and z["enabled"] is False for z in mgr.snapshot())
 
 
+async def _favorites():
+    from types import SimpleNamespace
+
+    class Zone:
+        def __init__(self, fail):
+            self.fail, self.calls = fail, []
+
+        def _maybe_fail(self, name):
+            self.calls.append(name)
+            if name in self.fail:
+                raise RuntimeError(f"UPnP Error 714 ({name})")
+
+        def play_uri(self, uri, meta="", title=""):
+            self._maybe_fail("uri+meta" if meta else "uri")
+
+        def clear_queue(self):
+            pass
+
+        def add_to_queue(self, ref):
+            self._maybe_fail("queue")
+
+        def play_from_queue(self, i):
+            pass
+
+    def fav(uri, item_class="object.item.audioItem.musicTrack"):
+        return SimpleNamespace(title="Hey You", get_uri=lambda: uri, resource_meta_data="<DIDL/>",
+                               reference=SimpleNamespace(item_class=item_class))
+
+    mgr = SonosManager(Settings(), on_change=lambda: None)
+    # single track: meta fails -> plain uri works
+    mgr.zones = {"Z": Zone(fail={"uri+meta"})}
+    mgr._fav_objects = {"f": fav("x-sonos-spotify:spotify%3atrack%3a1")}
+    await mgr.play_favorite("Z", "f")
+    assert mgr.zones["Z"].calls == ["uri+meta", "uri"], mgr.zones["Z"].calls
+    # playlist container is queued first
+    mgr.zones = {"Z": Zone(fail=set())}
+    mgr._fav_objects = {"f": fav("x-rincon-cpcontainer:abc", "object.container.playlistContainer")}
+    await mgr.play_favorite("Z", "f")
+    assert mgr.zones["Z"].calls == ["queue"]
+    # everything fails -> understandable error
+    mgr.zones = {"Z": Zone(fail={"uri+meta", "uri", "queue"})}
+    mgr._fav_objects = {"f": fav("x-sonos-spotify:spotify%3atrack%3a1")}
+    try:
+        await mgr.play_favorite("Z", "f")
+        raise AssertionError("must fail")
+    except RuntimeError as exc:
+        assert "Hey You" in str(exc) and "Spotify" in str(exc), exc
+    mgr.executor.shutdown(wait=False)
+
+
 if __name__ == "__main__":
+    asyncio.run(_favorites())
     test_bond_roles()
     test_scene_store()
     asyncio.run(_volume_scaling())

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1
+- Sonos-Favoriten starten zuverlässiger: SonosPulse probiert wie die Sonos-App mehrere Wege
+  (Stream, Song, Playlist/Album). Klappt keiner, erscheint eine verständliche Meldung mit dem Grund.
+
 ## 2.0.0 – Mehrraum
 - **Verschiedene Musik in verschiedenen Räumen gleichzeitig.** Jeder Raum, jeder Verbund und jede
   Szene erscheint als eigenes Gerät in Spotify und im YouTube-Cast-Menü (z. B. „Bad“, „Party“).

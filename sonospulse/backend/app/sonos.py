@@ -76,6 +76,30 @@ QUEUE_PREFIXES = (
 )
 
 
+def _is_container(fav, uri: str) -> bool:
+    """Playlist / album / saved queue (goes into the queue) vs. stream or single track."""
+    if uri.startswith(QUEUE_PREFIXES):
+        return True
+    ref = getattr(fav, "reference", None)
+    item_class = str(getattr(ref, "item_class", "") or "")
+    return "container" in item_class
+
+
+_SERVICE_HINTS = {
+    "x-sonos-spotify": "Spotify-Inhalt über die Sonos-Spotify-Anbindung",
+    "x-sonosapi-hls-static": "Inhalt eines Musikdienstes",
+    "x-sonosapi-hls": "Inhalt eines Musikdienstes",
+    "x-sonosapi-radio": "Dienst-Radio",
+    "x-sonosapi-stream": "Radiosender",
+    "x-sonos-http": "Song eines Musikdienstes",
+    "x-rincon-cpcontainer": "Playlist/Album eines Musikdienstes",
+}
+
+
+def _service_hint(scheme: str) -> str:
+    return _SERVICE_HINTS.get(scheme, f"Typ {scheme}")
+
+
 def hms_to_seconds(value: str | None) -> float | None:
     if not value or value in ("NOT_IMPLEMENTED", ""):
         return None
@@ -413,7 +437,7 @@ class SonosManager:
                 "id": fid,
                 "title": fav.title,
                 "cover": cover,
-                "kind": "queue" if uri.startswith(QUEUE_PREFIXES) else "radio",
+                "kind": "queue" if _is_container(fav, uri) else "radio",
             })
             objs[fid] = fav
         self.favorites, self._fav_objects = out, objs
@@ -580,19 +604,46 @@ class SonosManager:
             raise KeyError(f"unknown favorite {fav_id}")
         z = self.zone(coord_uid)
 
-        def _do() -> None:
+        def _do() -> str:
             uri = fav.get_uri() or ""
             meta = getattr(fav, "resource_meta_data", "") or ""
-            if uri.startswith(QUEUE_PREFIXES):
-                z.clear_queue()
-                z.add_to_queue(fav.reference)
-                z.play_from_queue(0)
-            elif meta:
-                z.play_uri(uri, meta=meta)
-            else:
-                z.play_uri(uri, title=fav.title)
+            ref = getattr(fav, "reference", None)
 
-        await self.call(_do)
+            def via_queue() -> None:
+                z.clear_queue()
+                z.add_to_queue(ref)
+                z.play_from_queue(0)
+
+            # Sonos favorites can be radio streams, single tracks, playlists or albums of a
+            # music service. Each needs a different start; try the likely one first, then the
+            # others (like the Sonos app does) before giving up.
+            attempts: list[tuple[str, Callable[[], Any]]] = []
+            container = _is_container(fav, uri)
+            if container and ref is not None:
+                attempts.append(("queue", via_queue))
+            if meta and uri:
+                attempts.append(("uri+meta", lambda: z.play_uri(uri, meta=meta)))
+            if uri:
+                attempts.append(("uri", lambda: z.play_uri(uri, title=fav.title)))
+            if not container and ref is not None:
+                attempts.append(("queue", via_queue))
+            errors = []
+            for name, fn in attempts:
+                try:
+                    fn()
+                    return name
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(f"{name}: {exc}")
+                    log.info("favorite %r via %s failed: %s", fav.title, name, exc)
+            scheme = uri.split(":", 1)[0] or "?"
+            log.warning("favorite %r (%s) cannot be started: %s", fav.title, uri[:120], " | ".join(errors))
+            raise RuntimeError(
+                f"„{fav.title}“ lässt sich auf Sonos S1 nicht starten ({_service_hint(scheme)}). "
+                f"Sonos meldet: {errors[-1] if errors else 'keine Adresse'}"
+            )
+
+        how = await self.call(_do)
+        log.info("favorite %r started via %s", fav.title, how)
         self.request_poll()
 
     # ------------------------------------------------------------------ volume
