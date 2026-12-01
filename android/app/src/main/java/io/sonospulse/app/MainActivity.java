@@ -1,0 +1,248 @@
+package io.sonospulse.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+/**
+ * SonosPulse for Android.
+ *
+ * Full-screen WebView around the SonosPulse dashboard. Two addresses can be stored:
+ * "home" (e.g. http://192.168.178.122:8077) and optionally "away" (e.g. a Tailscale address).
+ * On every start / return to the app the first reachable one is used.
+ */
+public class MainActivity extends Activity {
+    private static final String PREFS = "sonospulse";
+    private static final String KEY_HOME = "home";
+    private static final String KEY_AWAY = "away";
+    private static final String DEFAULT_HOME = "http://192.168.178.122:8077";
+    private static final String OFFLINE = "file:///android_asset/offline.html";
+    private static final String LOADING = "file:///android_asset/loading.html";
+
+    private WebView web;
+    private SharedPreferences prefs;
+    private String currentBase;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+
+        web = new WebView(this);
+        web.setBackgroundColor(Color.parseColor("#07070A"));
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setUserAgentString(s.getUserAgentString() + " SonosPulseApp/" + BuildConfigVersion.name(this));
+        web.addJavascriptInterface(new Bridge(), "SonosPulseApp");
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                String url = uri.toString();
+                if (url.startsWith("file:///android_asset/")) return false;
+                if (currentBase != null && url.startsWith(currentBase)) return false;
+                // everything else (e.g. GitHub links) opens in the normal browser
+                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                return true;
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) showOffline();
+            }
+        });
+        setContentView(web);
+
+        if (savedInstanceState != null && savedInstanceState.getString("base") != null) {
+            currentBase = savedInstanceState.getString("base");
+            web.restoreState(savedInstanceState);
+        } else if (!prefs.contains(KEY_HOME)) {
+            showSettings(true);
+        } else {
+            connect();
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("base", currentBase);
+        web.saveState(out);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+        // back from the background (maybe left home): make sure the address still works
+        final String base = currentBase;
+        if (base == null) return;
+        new Thread(() -> {
+            if (!reachable(base)) runOnUiThread(this::connect);
+        }).start();
+    }
+
+    @Override
+    protected void onPause() {
+        web.onPause();
+        super.onPause();
+    }
+
+    // ------------------------------------------------------------------ connecting
+    private void connect() {
+        web.loadUrl(LOADING);
+        final String home = prefs.getString(KEY_HOME, DEFAULT_HOME);
+        final String away = prefs.getString(KEY_AWAY, "");
+        new Thread(() -> {
+            String found = null;
+            for (String candidate : new String[] {home, away}) {
+                if (candidate != null && !candidate.isEmpty() && reachable(candidate)) {
+                    found = candidate;
+                    break;
+                }
+            }
+            final String base = found;
+            runOnUiThread(() -> {
+                if (base == null) {
+                    showOffline();
+                } else {
+                    currentBase = base;
+                    web.clearHistory();
+                    web.loadUrl(base + "/");
+                }
+            });
+        }).start();
+    }
+
+    private static boolean reachable(String base) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(base + "/api/health").openConnection();
+            c.setConnectTimeout(2500);
+            c.setReadTimeout(3000);
+            return c.getResponseCode() == 200;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private void showOffline() {
+        currentBase = null;
+        web.loadUrl(OFFLINE);
+    }
+
+    static String normalize(String input) {
+        String s = input == null ? "" : input.trim();
+        if (s.isEmpty()) return "";
+        if (!s.startsWith("http://") && !s.startsWith("https://")) s = "http://" + s;
+        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
+        // bare IP/host without port -> the SonosPulse default port
+        String hostPart = s.substring(s.indexOf("://") + 3);
+        if (!hostPart.contains(":") && !hostPart.contains("/")) s = s + ":8077";
+        return s;
+    }
+
+    // ------------------------------------------------------------------ settings
+    private void showSettings(boolean firstRun) {
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, pad / 2, pad, 0);
+
+        TextView hint = new TextView(this);
+        hint.setText("Zu Hause (WLAN):");
+        box.addView(hint);
+        final EditText home = new EditText(this);
+        home.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
+        home.setText(prefs.getString(KEY_HOME, DEFAULT_HOME));
+        box.addView(home);
+
+        TextView hint2 = new TextView(this);
+        hint2.setText("\nUnterwegs (optional, z. B. Tailscale-Adresse):");
+        box.addView(hint2);
+        final EditText away = new EditText(this);
+        away.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
+        away.setHint("http://100.x.y.z:8077");
+        away.setText(prefs.getString(KEY_AWAY, ""));
+        box.addView(away);
+
+        AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle(firstRun ? "Willkommen bei SonosPulse" : "Adressen")
+                .setView(box)
+                .setCancelable(!firstRun)
+                .setPositiveButton("Speichern", (d, w) -> {
+                    prefs.edit()
+                            .putString(KEY_HOME, normalize(home.getText().toString()))
+                            .putString(KEY_AWAY, normalize(away.getText().toString()))
+                            .apply();
+                    connect();
+                });
+        if (!firstRun) b.setNegativeButton("Abbrechen", null);
+        b.show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        String url = web.getUrl();
+        boolean onLocalPage = url == null || url.startsWith("file:///android_asset/");
+        if (!onLocalPage && web.canGoBack()) {
+            web.goBack();
+            return;
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("SonosPulse")
+                .setItems(new CharSequence[] {"Adressen ändern", "Neu verbinden", "App schließen"}, (d, which) -> {
+                    if (which == 0) showSettings(false);
+                    else if (which == 1) connect();
+                    else finish();
+                })
+                .show();
+    }
+
+    /** Called from the offline / loading pages. */
+    private class Bridge {
+        @JavascriptInterface
+        public void retry() {
+            runOnUiThread(MainActivity.this::connect);
+        }
+
+        @JavascriptInterface
+        public void settings() {
+            runOnUiThread(() -> showSettings(false));
+        }
+
+        @JavascriptInterface
+        public String addresses() {
+            String away = prefs.getString(KEY_AWAY, "");
+            return prefs.getString(KEY_HOME, DEFAULT_HOME) + (away.isEmpty() ? "" : "\n" + away);
+        }
+    }
+}

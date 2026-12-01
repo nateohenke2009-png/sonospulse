@@ -6,3 +6,6 @@ dist/
 __pycache__/
 *.pyc
 *.tar.gz
+/android/app/build/
+/android/build/
+/android/.gradle/
