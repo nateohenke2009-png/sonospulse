@@ -51,6 +51,35 @@ nächster Song, nach rechts = voriger. Im großen Player nach unten wischen = sc
 **Lange drücken** auf eine Kachel (am PC Rechtsklick): Abspielen, Öffnen, Als Nächstes,
 Zur Warteschlange oder **In anderem Raum spielen**.
 
+## Haus-Ansicht (ab 2.5)
+
+Tablet/PC: oben **Start | Haus**. Handy: Reiter **Haus**. Ein Stockwerk wird groß gezeigt, rechts
+wechselst du das Stockwerk (oder wischst hoch/runter). Ein Punkt ● am Stockwerk heißt: dort läuft Musik.
+
+**Einrichten:** Haus → **Bearbeiten** → Stockwerke anlegen (Reihenfolge oben → unten) → pro
+Stockwerk **Bild hochladen** → Räume aus der Liste links auf die richtige Stelle im Bild ziehen.
+Ohne Bild zeigt SonosPulse eine einfache Fläche – die Räume kannst du trotzdem platzieren.
+
+**Bilder mit Gemini erzeugen** – pro Stockwerk ein Bild, alle im selben Gespräch:
+
+> Isometrische 3D-Ansicht von schräg oben eines einzelnen Stockwerks eines Wohnhauses, ohne Dach und
+> ohne Decke, aufgeschnitten wie ein Puppenhaus. Räume: Wohnzimmer mit Sofa, offene Küche,
+> Esszimmer, Flur. Moderner Stil, warme Holzböden, weiche Schatten, einfarbig dunkler Hintergrund
+> (fast schwarz), keine Beschriftungen, kein Text, Querformat 16:9.
+
+Für die weiteren Stockwerke: „Jetzt das **1. Obergeschoss** im **gleichen Stil und gleicher
+Perspektive**: Schlafzimmer Nate, Bad, …“. Tipps: dunkler Hintergrund passt zum SonosPulse-Look;
+Räume grob in der echten Lage beschreiben („Küche links hinten, Wohnzimmer vorne“); genau muss es
+nicht sein – die Punkte setzt du selbst.
+
+**Bilderrahmen:** ⓘ-Menü → Tablet-Modus → „Bilderrahmen zeigt das Haus“.
+
+## YouTube-Music-Anmeldung
+
+Seit 2.5 erneuert SonosPulse den Cookie selbst alle ~10 Minuten (wie ein offener Browser-Tab).
+Wichtig bleibt: Cookie im **Inkognito-Fenster** holen und das Fenster danach **nur schließen**, nicht
+abmelden. Wer sich im selben Browser abmeldet, beendet die Sitzung auch für SonosPulse.
+
 ## Suchen, Warteschlange und Songtexte (ab 2.2)
 
 **Suche:** Oben rechts **Musik** → Suchfeld. Gesucht wird gleichzeitig in Spotify, YouTube Music und

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.5.0 – Haus-Ansicht und YouTube-Anmeldung, die hält
+- **YouTube-Music-Anmeldung bleibt bestehen:** Google tauscht einen Teil des Login-Cookies
+  regelmäßig aus. Bisher lief die Anmeldung darum nach einiger Zeit ab („nicht angemeldet“).
+  SonosPulse erneuert den Cookie jetzt wie ein offener Browser-Tab alle ~10 Minuten selbst.
+  Der Selbsttest zeigt pro Profil „Cookie-Erhalt: erneuert (vor x min)“.
+- **Haus-Ansicht** (Tablet: oben „Start | Haus“, Handy: Reiter „Haus“): ein Bild pro Stockwerk,
+  deine Räume als Punkte darauf. Spielende Räume zeigen ihr Cover mit pulsierendem Ring,
+  gruppierte Räume sind durch eine leuchtende Linie verbunden. Rechts Stockwerk wechseln
+  (oder hoch/runter wischen), Raum antippen = ⏯, Lautstärke, „zu Gruppe“, „Hier steuern“;
+  gedrückt halten = zur aktiven Gruppe dazu/weg.
+- **Bearbeiten:** Stockwerke anlegen, umbenennen, sortieren; Bild hochladen (PNG/JPG/WebP);
+  Räume aus der Liste aufs Bild ziehen, zum Entfernen wieder wegziehen.
+- **Bilderrahmen** (Tablet-Modus): optional das Haus mit den spielenden Räumen statt des Covers.
+
 ## 2.4.1
 - YouTube-Music-Profile haben einen eigenen **Begrüßungsnamen**: Das Profil heißt z. B. „Dad“,
   die Startseite sagt aber „Hallo, Oli“. Ändern im Reiter YouTube Music → „Begrüßung … Ändern“.

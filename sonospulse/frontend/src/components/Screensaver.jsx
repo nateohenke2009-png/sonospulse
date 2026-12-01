@@ -3,10 +3,23 @@ import { createPortal } from 'react-dom';
 import { useTicker } from '../hooks/useSonosPulse.js';
 import { artUrl } from '../lib/api.js';
 import { Disc } from './Icons.jsx';
+import HouseView from './House.jsx';
 import { LyricsLines } from './Lyrics.jsx';
 
 const IDLE_MS = 3 * 60 * 1000;
 const KEY = 'sonospulse.tablet';
+
+const HOUSE_KEY = 'sonospulse.ssHouse';
+
+/** 2.5: the photo frame can show the house with the playing rooms instead of the big cover. */
+export function useFrameHouse() {
+  const [on, setOn] = useState(() => localStorage.getItem(HOUSE_KEY) === '1');
+  const set = (v) => {
+    localStorage.setItem(HOUSE_KEY, v ? '1' : '0');
+    setOn(v);
+  };
+  return [on, set];
+}
 
 export function useTabletMode() {
   const [on, setOn] = useState(() => localStorage.getItem(KEY) === '1');
@@ -22,7 +35,8 @@ export function useTabletMode() {
 }
 
 /** Picture-frame view after a few idle minutes: big cover, title, clock. Tap to wake. */
-export default function Screensaver({ enabled, np, groupName, lyrics, clockOffset }) {
+export default function Screensaver({ enabled, np, groupName, lyrics, clockOffset, state, command, onError }) {
+  const [frameHouse] = useFrameHouse();
   const [idle, setIdle] = useState(false);
   useTicker(idle, 15000);
 
@@ -59,10 +73,16 @@ export default function Screensaver({ enabled, np, groupName, lyrics, clockOffse
       )}
       <div className="absolute inset-0 bg-gradient-to-b from-black/30 to-black/70" />
       <div className="relative flex w-full max-w-5xl flex-col items-center gap-10 px-10 lg:flex-row lg:justify-center">
-        <div className="aspect-square w-[min(60vw,46vh)] overflow-hidden rounded-[32px] bg-white/5 shadow-cover ring-1 ring-white/10 lg:w-[min(38vw,62vh)]">
-          {cover ? <img src={cover} alt="" className="h-full w-full object-cover" />
-            : <div className="flex h-full w-full items-center justify-center text-white/20"><Disc size={120} /></div>}
-        </div>
+        {frameHouse ? (
+          <div className="w-full max-w-3xl flex-1">
+            <HouseView state={state} command={command} onError={onError} readOnly maxH="62vh" />
+          </div>
+        ) : (
+          <div className="aspect-square w-[min(60vw,46vh)] overflow-hidden rounded-[32px] bg-white/5 shadow-cover ring-1 ring-white/10 lg:w-[min(38vw,62vh)]">
+            {cover ? <img src={cover} alt="" className="h-full w-full object-cover" />
+              : <div className="flex h-full w-full items-center justify-center text-white/20"><Disc size={120} /></div>}
+          </div>
+        )}
         <div className="text-center lg:text-left">
           <div className="text-7xl font-bold tabular-nums tracking-tight lg:text-8xl">{time}</div>
           <div className="mt-1 text-lg capitalize text-white/60">{date}</div>

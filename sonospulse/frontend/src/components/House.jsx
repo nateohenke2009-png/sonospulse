@@ -1,0 +1,412 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiGet, apiSend, artUrl } from '../lib/api.js';
+import { useLongPress, useSwipe } from '../lib/gestures.js';
+import { Close, Down, Pause, Play, Plus, Up } from './Icons.jsx';
+import VolumeSlider from './VolumeSlider.jsx';
+
+const FLOOR_KEY = 'sonospulse.floor';
+const imgUrl = (image) => (image ? `./api/house/img/${image}` : '');
+
+/** House layout from the backend + save (debounced). */
+export function useHouse() {
+  const [house, setHouse] = useState(null);
+  const timer = useRef(null);
+  useEffect(() => {
+    apiGet('house').then(setHouse).catch(() => setHouse({ floors: [] }));
+  }, []);
+  const update = useCallback((fn) => {
+    setHouse((h) => {
+      const next = fn(h ?? { floors: [] });
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => apiSend('PUT', 'house', next).catch(() => {}), 400);
+      return next;
+    });
+  }, []);
+  return [house, update];
+}
+
+function roomInfo(state, uid) {
+  const sp = state?.speakers?.find((s) => s.uid === uid);
+  const g = state?.groups?.find((x) => x.id === sp?.group || x.members?.includes(uid));
+  return { sp, g, playing: g?.transport === 'PLAYING' };
+}
+
+/** Stylised floor plate when no picture is uploaded yet. */
+function Plate({ name }) {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center">
+      <div className="h-[78%] w-[88%] rounded-[28px] border border-white/15 bg-white/[0.04]"
+        style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px)', backgroundSize: '40px 40px' }}>
+        <div className="p-4 text-sm font-semibold text-white/30">{name}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Lines between rooms of the same group on this floor (coordinator -> members). */
+function GroupLines({ floor, state }) {
+  const lines = [];
+  for (const g of state?.groups ?? []) {
+    const placed = (g.members ?? []).filter((uid) => floor.rooms[uid]);
+    if (placed.length < 2) continue;
+    const hub = floor.rooms[g.id] ? g.id : placed[0];
+    for (const uid of placed) {
+      if (uid === hub) continue;
+      lines.push({ key: `${hub}-${uid}`, a: floor.rooms[hub], b: floor.rooms[uid], playing: g.transport === 'PLAYING' });
+    }
+  }
+  if (!lines.length) return null;
+  return (
+    <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+      {lines.map((l) => (
+        <line key={l.key} x1={l.a[0] * 100} y1={l.a[1] * 100} x2={l.b[0] * 100} y2={l.b[1] * 100}
+          vectorEffect="non-scaling-stroke" strokeWidth={l.playing ? 3 : 2} strokeLinecap="round"
+          strokeDasharray="6 7" className={l.playing ? 'house-flow' : ''}
+          style={{ stroke: l.playing ? 'rgb(var(--accent))' : 'rgba(255,255,255,.3)' }} />
+      ))}
+    </svg>
+  );
+}
+
+function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly }) {
+  const { sp, g, playing } = roomInfo(state, uid);
+  const press = useLongPress(() => onToggleGroup?.(uid));
+  if (!sp) return null;
+  const t = g?.track ?? {};
+  const active = g && g.id === state?.active_group;
+  return (
+    <button type="button" disabled={readOnly} onClick={() => onSelect?.(uid)} {...(readOnly ? {} : press)}
+      className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 outline-none"
+      style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%` }}>
+      {playing ? (
+        <span className="relative flex h-12 w-12 items-center justify-center lg:h-14 lg:w-14">
+          <span className="absolute inset-0 animate-ping rounded-full bg-accent/40" style={{ animationDuration: '2.4s' }} />
+          <span className={`relative h-full w-full overflow-hidden rounded-full ring-[3px] ${selected ? 'ring-white' : 'ring-accent'} shadow-cover`}>
+            {t.cover ? <img src={artUrl(t.cover)} alt="" className="h-full w-full object-cover" draggable={false} />
+              : <span className="block h-full w-full bg-accent" />}
+          </span>
+        </span>
+      ) : (
+        <span className={`h-4 w-4 rounded-full ring-2 ${selected ? 'bg-white ring-white' : active ? 'bg-accent ring-white/80' : 'bg-white/70 ring-black/40'}`} />
+      )}
+      <span className={`max-w-[11rem] rounded-xl px-2 py-1 text-center leading-tight backdrop-blur ${playing ? 'bg-black/70' : 'bg-black/50'}`}>
+        <span className="block truncate text-xs font-semibold">{sp.name}</span>
+        {playing && t.title && <span className="block truncate text-[11px] text-accent">{t.title} · {sp.volume}</span>}
+      </span>
+    </button>
+  );
+}
+
+function FloorSwitcher({ floors, index, setIndex, playingFloors }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2">
+      <button type="button" aria-label="Stockwerk hoch" disabled={index <= 0} onClick={() => setIndex(index - 1)}
+        className="btn-icon h-10 w-10 text-white/70 disabled:opacity-20"><Up /></button>
+      {floors.map((f, i) => (
+        <button key={f.id} type="button" onClick={() => setIndex(i)}
+          className={`relative min-w-[3.25rem] rounded-full px-3 py-1.5 text-xs font-semibold transition ${i === index ? 'bg-white text-black' : 'bg-white/10 text-white/70'}`}>
+          <span className="block max-w-[7rem] truncate">{f.name}</span>
+          {playingFloors.has(f.id) && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-ink" />}
+        </button>
+      ))}
+      <button type="button" aria-label="Stockwerk runter" disabled={index >= floors.length - 1} onClick={() => setIndex(index + 1)}
+        className="btn-icon h-10 w-10 text-white/70 disabled:opacity-20"><Down /></button>
+    </div>
+  );
+}
+
+/** The picture of one floor (or a plate), sized to the image so room positions stay put. */
+function FloorCanvas({ floor, children, canvasRef, maxH = 'calc(100vh - 300px)' }) {
+  const [ratio, setRatio] = useState(16 / 9);
+  const src = imgUrl(floor.image);
+  return (
+    <div ref={canvasRef} className="relative mx-auto w-full select-none"
+      style={{ aspectRatio: ratio, maxWidth: `calc(${maxH} * ${ratio})` }}>
+      {src ? (
+        <img key={src} src={src} alt="" draggable={false} className="animate-in absolute inset-0 h-full w-full object-contain"
+          onLoad={(e) => e.currentTarget.naturalWidth && setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
+      ) : <Plate name={floor.name} />}
+      {children}
+    </div>
+  );
+}
+
+/** Bar for the tapped room: play/pause, volume, control here, join/leave the active group. */
+function RoomBar({ uid, state, command, onError, onClose }) {
+  const { sp, g, playing } = roomInfo(state, uid);
+  if (!sp) return null;
+  const active = state?.groups?.find((x) => x.id === state?.active_group);
+  const inActive = active?.members?.includes(uid);
+  const t = g?.track ?? {};
+  return (
+    <div className="glass-strong animate-in mt-3 flex flex-wrap items-center gap-3 rounded-2xl p-3 ring-1 ring-white/10">
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-semibold">{sp.name}</div>
+        <div className="truncate text-xs text-white/55">
+          {playing && t.title ? `${t.title}${t.artist ? ` · ${t.artist}` : ''}` : 'frei'}
+          {g?.members?.length > 1 ? ` · Gruppe „${g.name}“` : ''}
+        </div>
+      </div>
+      <button type="button" aria-label={playing ? 'Pause' : 'Wiedergabe'}
+        onClick={() => command('transport', { action: playing ? 'pause' : 'play', uid }).catch(onError)}
+        className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black transition active:scale-95">
+        {playing ? <Pause size={18} /> : <Play size={18} className="translate-x-[1px]" />}
+      </button>
+      <div className="w-40 sm:w-52">
+        <VolumeSlider value={sp.volume} onChange={(v) => command('speaker_volume', { uid, volume: v }).catch(onError)} />
+      </div>
+      {active && active.id !== uid && (
+        <button type="button" onClick={() => command('set_member', { coordinator: active.id, uid, member: !inActive }).catch(onError)}
+          className="chip bg-white/10 px-3 py-2 text-sm ring-1 ring-white/10">
+          {inActive ? 'Aus Gruppe nehmen' : <><Plus size={14} /> zu „{active.name}“</>}
+        </button>
+      )}
+      <button type="button" onClick={() => command('activate_group', { uid }).catch(onError)}
+        className="chip bg-accent/25 px-3 py-2 text-sm ring-1 ring-accent/50">Hier steuern</button>
+      <button type="button" aria-label="Schließen" onClick={onClose} className="btn-icon h-9 w-9 text-white/50"><Close size={16} /></button>
+    </div>
+  );
+}
+
+/**
+ * 2.5: the house – one floor at a time (your picture), rooms as dots, playing rooms with their
+ * cover and a pulsing ring, groups connected by lines. Switch floors on the right or by swiping.
+ */
+export default function HouseView({ state, command, onError, readOnly = false, maxH, house: given, onEdit }) {
+  const [own, update] = useHouse();
+  const house = given ?? own;
+  const floors = house?.floors ?? [];
+  const [index, setIndexRaw] = useState(() => Number(localStorage.getItem(FLOOR_KEY)) || 0);
+  const [dir, setDir] = useState(0);
+  const [selected, setSelected] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const setIndex = (i) => {
+    const n = Math.max(0, Math.min(floors.length - 1, i));
+    setDir(n > index ? 1 : -1);
+    setIndexRaw(n);
+    localStorage.setItem(FLOOR_KEY, String(n));
+    setSelected(null);
+  };
+  const { handlers } = useSwipe({
+    axes: 'y',
+    threshold: 60,
+    onSwipe: (d) => (d === 'up' ? setIndex(index + 1) : d === 'down' ? setIndex(index - 1) : null),
+  });
+
+  const playingFloors = new Set(floors.filter((f) => Object.keys(f.rooms).some((uid) => roomInfo(state, uid).playing)).map((f) => f.id));
+  // the screensaver shows the floor where music plays
+  useEffect(() => {
+    if (!readOnly || !floors.length) return;
+    const i = floors.findIndex((f) => playingFloors.has(f.id));
+    if (i >= 0 && i !== index) setIndexRaw(i);
+  }, [readOnly, floors.length, [...playingFloors].join()]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleGroup = (uid) => {
+    const active = state?.groups?.find((x) => x.id === state?.active_group);
+    if (!active || active.id === uid) return;
+    command('set_member', { coordinator: active.id, uid, member: !active.members.includes(uid) }).catch(onError);
+  };
+
+  if (!house) return <div className="aspect-video w-full animate-pulse rounded-3xl bg-white/5" />;
+  if (editing && !readOnly) {
+    return <HouseEditor house={house} update={update} state={state} onError={onError} onDone={() => setEditing(false)} />;
+  }
+  if (!floors.length) {
+    if (readOnly) return null;
+    return (
+      <div className="rounded-3xl bg-white/5 p-8 text-center ring-1 ring-white/10">
+        <div className="text-xl font-bold">Dein Haus einrichten</div>
+        <p className="mx-auto mt-2 max-w-md text-sm text-white/60">
+          Lege die Stockwerke an, lade für jedes ein Bild hoch (z. B. mit Gemini erzeugt) und zieh deine Räume an die richtige Stelle.
+          Danach siehst du hier auf einen Blick, wo was läuft.
+        </p>
+        <button type="button" onClick={() => setEditing(true)} className="mt-5 rounded-xl bg-accent px-5 py-3 font-semibold text-black">Haus einrichten</button>
+      </div>
+    );
+  }
+  const floor = floors[Math.min(index, floors.length - 1)];
+  const playingHere = Object.keys(floor.rooms).filter((uid) => roomInfo(state, uid).playing).length;
+
+  return (
+    <div>
+      {!readOnly && (
+        <div className="mb-2 flex items-baseline justify-between px-1">
+          <div>
+            <h3 className="text-2xl font-bold tracking-tight">{floor.name}</h3>
+            <div className="text-xs text-white/50">{playingHere ? `${playingHere} ${playingHere === 1 ? 'Raum spielt' : 'Räume spielen'}` : 'Ruhig hier'}</div>
+          </div>
+          <button type="button" onClick={() => (onEdit ? onEdit() : setEditing(true))} className="text-sm font-semibold text-white/60 hover:text-white">Bearbeiten</button>
+        </div>
+      )}
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1 overflow-hidden" {...(readOnly ? {} : handlers)} style={{ touchAction: 'pan-x' }}>
+          <div key={floor.id} style={{ animation: dir ? `${dir > 0 ? 'floor-up' : 'floor-down'} .4s cubic-bezier(.22,.61,.36,1) both` : undefined }}>
+            <FloorCanvas floor={floor} maxH={maxH}>
+              <GroupLines floor={floor} state={state} />
+              {Object.entries(floor.rooms).map(([uid, pos]) => (
+                <Marker key={uid} uid={uid} pos={pos} state={state} selected={selected === uid} readOnly={readOnly}
+                  onSelect={(u) => setSelected((s) => (s === u ? null : u))} onToggleGroup={toggleGroup} />
+              ))}
+            </FloorCanvas>
+          </div>
+        </div>
+        {floors.length > 1 && <FloorSwitcher floors={floors} index={index} setIndex={setIndex} playingFloors={playingFloors} />}
+      </div>
+      {!readOnly && selected && (
+        <RoomBar uid={selected} state={state} command={command} onError={onError} onClose={() => setSelected(null)} />
+      )}
+      {!readOnly && !selected && (
+        <p className="mt-2 px-1 text-xs text-white/40">Raum antippen zum Steuern · gedrückt halten = zur aktiven Gruppe dazu/weg · wischen = Stockwerk wechseln</p>
+      )}
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------------- editor
+function newId() {
+  return `f${Date.now().toString(36).slice(-6)}`;
+}
+
+/** Edit mode: floors (add, rename, order, delete), picture upload, drag rooms onto the picture. */
+function HouseEditor({ house, update, state, onError, onDone }) {
+  const floors = house.floors;
+  const [cur, setCur] = useState(0);
+  const [drag, setDrag] = useState(null); // {uid, x, y}
+  const [uploading, setUploading] = useState(false);
+  const canvas = useRef(null);
+  const floor = floors[Math.min(cur, floors.length - 1)];
+  const placed = new Set(floors.flatMap((f) => Object.keys(f.rooms)));
+  const unplaced = (state?.speakers ?? []).filter((s) => !placed.has(s.uid));
+
+  const setFloors = (fn) => update((h) => ({ ...h, floors: fn(h.floors) }));
+  const patchFloor = (id, patch) => setFloors((fs) => fs.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+  const addFloor = () => {
+    setFloors((fs) => [...fs, { id: newId(), name: fs.length ? 'Neues Stockwerk' : 'Ground floor', image: '', rooms: {} }]);
+    setCur(floors.length);
+  };
+  const move = (i, d) => setFloors((fs) => {
+    const a = [...fs];
+    const j = i + d;
+    if (j < 0 || j >= a.length) return fs;
+    [a[i], a[j]] = [a[j], a[i]];
+    return a;
+  });
+  const remove = (f) => {
+    if (!window.confirm(`Stockwerk „${f.name}“ entfernen? Die Räume darauf kommen zurück in die Liste.`)) return;
+    setFloors((fs) => fs.filter((x) => x.id !== f.id));
+    setCur(0);
+  };
+  const upload = async (file) => {
+    if (!file || !floor) return;
+    setUploading(true);
+    try {
+      const r = await fetch(`./api/house/image?floor=${encodeURIComponent(floor.id)}`, { method: 'POST', body: file });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+      patchFloor(floor.id, { image: data.result.image });
+    } catch (e) {
+      onError(e);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // drag rooms (from the list or already placed) with finger or mouse
+  useEffect(() => {
+    if (!drag) return undefined;
+    const moveFn = (e) => setDrag((d) => d && { ...d, x: e.clientX, y: e.clientY });
+    const up = (e) => {
+      const r = canvas.current?.getBoundingClientRect();
+      const uid = drag.uid;
+      setDrag(null);
+      if (!floor) return;
+      const inside = r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      setFloors((fs) => fs.map((f) => {
+        const rooms = { ...f.rooms };
+        delete rooms[uid];
+        if (inside && f.id === floor.id) rooms[uid] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+        return { ...f, rooms };
+      }));
+    };
+    window.addEventListener('pointermove', moveFn);
+    window.addEventListener('pointerup', up, { once: true });
+    return () => { window.removeEventListener('pointermove', moveFn); window.removeEventListener('pointerup', up); };
+  }, [drag?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startDrag = (uid) => (e) => {
+    e.preventDefault();
+    setDrag({ uid, x: e.clientX, y: e.clientY });
+  };
+  const nameOf = (uid) => state?.speakers?.find((s) => s.uid === uid)?.name ?? uid;
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between px-1">
+        <h3 className="text-2xl font-bold tracking-tight">Haus bearbeiten</h3>
+        <button type="button" onClick={onDone} className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-black">Fertig</button>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <div className="space-y-2">
+          <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Stockwerke (oben → unten)</div>
+          {floors.map((f, i) => (
+            <div key={f.id} className={`flex items-center gap-1 rounded-xl p-1.5 ring-1 ${i === cur ? 'bg-white/10 ring-accent/60' : 'bg-white/5 ring-white/10'}`}>
+              <input value={f.name} maxLength={30} onFocus={() => setCur(i)} onChange={(e) => patchFloor(f.id, { name: e.target.value })}
+                className="min-w-0 flex-1 select-text rounded-lg bg-transparent px-2 py-1.5 text-sm outline-none focus:bg-white/10" />
+              <button type="button" aria-label="Nach oben" onClick={() => move(i, -1)} className="btn-icon h-8 w-8 text-white/50"><Up size={16} /></button>
+              <button type="button" aria-label="Nach unten" onClick={() => move(i, 1)} className="btn-icon h-8 w-8 text-white/50"><Down size={16} /></button>
+              <button type="button" aria-label="Entfernen" onClick={() => remove(f)} className="btn-icon h-8 w-8 text-white/50 hover:text-red-300"><Close size={14} /></button>
+            </div>
+          ))}
+          <button type="button" onClick={addFloor} className="chip w-full justify-center border border-dashed border-white/25 py-2 text-sm text-white/70">
+            <Plus size={14} /> Stockwerk
+          </button>
+          {floor && (
+            <>
+              <div className="pt-3 text-xs font-semibold uppercase tracking-widest text-white/45">Noch nicht platziert</div>
+              <p className="text-xs text-white/40">Auf das Bild von „{floor.name}“ ziehen.</p>
+              <div className="flex flex-wrap gap-1.5">
+                {unplaced.map((s) => (
+                  <button key={s.uid} type="button" onPointerDown={startDrag(s.uid)} style={{ touchAction: 'none' }}
+                    className="chip cursor-grab bg-white/10 px-3 py-1.5 text-sm ring-1 ring-white/10 active:cursor-grabbing">{s.name}</button>
+                ))}
+                {!unplaced.length && <span className="text-xs text-white/40">Alle Räume sind platziert ✓</span>}
+              </div>
+            </>
+          )}
+        </div>
+        {floor ? (
+          <div>
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <label className="chip cursor-pointer bg-accent px-4 py-2 text-sm font-semibold text-black">
+                {uploading ? 'Lade hoch …' : floor.image ? 'Bild ersetzen' : 'Bild hochladen'}
+                <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
+                  onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+              <span className="text-xs text-white/45">PNG, JPG oder WebP · Raum zurück in die Liste: vom Bild wegziehen</span>
+            </div>
+            <div className="rounded-3xl bg-white/5 p-2 ring-1 ring-white/10">
+              <FloorCanvas floor={floor} canvasRef={canvas} maxH="calc(100vh - 320px)">
+                <GroupLines floor={floor} state={state} />
+                {Object.entries(floor.rooms).map(([uid, pos]) => (
+                  <button key={uid} type="button" onPointerDown={startDrag(uid)} style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%`, touchAction: 'none' }}
+                    className={`absolute z-10 flex -translate-x-1/2 -translate-y-1/2 cursor-grab flex-col items-center gap-1 ${drag?.uid === uid ? 'opacity-30' : ''}`}>
+                    <span className="h-4 w-4 rounded-full bg-accent ring-2 ring-white" />
+                    <span className="rounded-lg bg-black/70 px-2 py-0.5 text-xs font-semibold">{nameOf(uid)}</span>
+                  </button>
+                ))}
+              </FloorCanvas>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-center rounded-3xl bg-white/5 p-10 text-sm text-white/50">Lege zuerst ein Stockwerk an.</div>
+        )}
+      </div>
+      {drag && (
+        <div className="pointer-events-none fixed z-[70] -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent px-3 py-1.5 text-sm font-semibold text-black shadow-xl"
+          style={{ left: drag.x, top: drag.y }}>
+          {nameOf(drag.uid)}
+        </div>
+      )}
+    </div>
+  );
+}

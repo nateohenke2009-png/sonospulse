@@ -349,13 +349,85 @@ async def account_name(ytm) -> str | None:
         return None
 
 
+ROTATE_URL = "https://accounts.google.com/RotateCookies"
+KEEPALIVE_S = 540  # what a browser tab does roughly every 10 minutes
+_DEFAULT_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+               "Chrome/130.0 Safari/537.36")
+
+
+def parse_cookie(text: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for part in (text or "").split(";"):
+        name, sep, value = part.strip().partition("=")
+        if sep and name:
+            out[name] = value
+    return out
+
+
+def cookie_header(cookies: dict[str, str]) -> str:
+    return "; ".join(f"{k}={v}" for k, v in cookies.items())
+
+
 class YtProfiles:
-    """Several YouTube Music accounts ("Nate", "Dad"): browser headers -> ytmusicapi auth file."""
+    """Several YouTube Music accounts ("Nate", "Dad"): browser headers -> ytmusicapi auth file.
+
+    2.5: keep-alive. Google rotates part of the login cookie (__Secure-1PSIDTS …) – a browser tab
+    calls accounts.google.com/RotateCookies about every 10 minutes and stores the new values.
+    Without that, a copied cookie stops working after a while ("Profil nicht angemeldet").
+    SonosPulse now does the same for every profile and writes the fresh cookie back.
+    """
 
     def __init__(self, data_dir: str) -> None:
         self.dir = Path(data_dir) / "ytmusic"
         self.index = self.dir / "profiles.json"
         self._clients: dict[str, Any] = {}
+        self.keepalive: dict[str, dict] = {}  # pid -> {"ok", "at", "detail"}
+
+    async def refresh_cookie(self, pid: str, http: httpx.AsyncClient) -> bool:
+        """Rotate the Google session cookie once; True = still logged in (fresh values saved)."""
+        path = self.auth_file(pid)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        key = "cookie" if "cookie" in data else next((k for k in data if k.lower() == "cookie"), "cookie")
+        cookies = parse_cookie(data.get(key, ""))
+        if not cookies:
+            raise ValueError("kein Cookie gespeichert")
+        r = await http.post(ROTATE_URL, content='[000,"-0000000000000000000"]', timeout=20.0, headers={
+            "cookie": cookie_header(cookies),
+            "origin": "https://accounts.google.com",
+            "content-type": "application/json",
+            "user-agent": data.get("user-agent") or _DEFAULT_UA,
+        })
+        if r.status_code == 401:
+            self.keepalive[pid] = {"ok": False, "at": time.time(), "detail": "Google hat die Sitzung beendet"}
+            return False
+        updates = {}
+        for raw in r.headers.get_list("set-cookie"):
+            name, sep, value = raw.split(";", 1)[0].strip().partition("=")
+            if sep and name and value:
+                updates[name] = value
+        if updates and any(cookies.get(k) != v for k, v in updates.items()):
+            cookies.update(updates)
+            data[key] = cookie_header(cookies)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(path)
+            self._clients.pop(pid, None)  # next request uses the fresh cookie
+        self.keepalive[pid] = {"ok": r.status_code < 400, "at": time.time(),
+                               "detail": f"erneuert ({len(updates)} Werte)" if updates else f"HTTP {r.status_code}"}
+        return r.status_code < 400
+
+    async def keepalive_loop(self, http: httpx.AsyncClient) -> None:
+        await asyncio.sleep(30)
+        while True:
+            for p in self.list():
+                try:
+                    ok = await self.refresh_cookie(p["id"], http)
+                    if not ok:
+                        log.warning("YouTube Music profile %r: Google ended the session – log in again", p["name"])
+                except Exception as exc:  # noqa: BLE001 – network hiccup: try again next round
+                    self.keepalive[p["id"]] = {"ok": None, "at": time.time(), "detail": str(exc)[:120]}
+                    log.info("cookie keep-alive for %r failed: %s", p["name"], exc)
+            await asyncio.sleep(KEEPALIVE_S)
 
     def list(self) -> list[dict]:
         try:

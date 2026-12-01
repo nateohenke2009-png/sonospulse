@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Backdrop from './components/Backdrop.jsx';
 import BigPlayer from './components/BigPlayer.jsx';
+import HouseView from './components/House.jsx';
 import MiniPlayer from './components/MiniPlayer.jsx';
 import MusicBrowser from './components/MusicBrowser.jsx';
 import { Chevron, Expand, HomeIcon, Info, Rooms } from './components/Icons.jsx';
@@ -106,6 +107,8 @@ export default function App() {
   const state = useMemo(() => withZones(rawState), [rawState]);
   const desktop = useIsDesktop();
   const [tab, setTab] = useState('home');
+  const [view, setView] = useState(() => localStorage.getItem('sonospulse.view') || 'home'); // 2.5: Start | Haus (tablet)
+  const switchView = (v) => { setView(v); localStorage.setItem('sonospulse.view', v); };
   const [playerOpen, setPlayerOpen] = useState(false); // 2.4: big player over everything
   const [infoOpen, setInfoOpen] = useState(false);
   const [toast, setToast] = useState(null);
@@ -149,6 +152,16 @@ export default function App() {
           <span className="hidden text-lg font-bold tracking-tight sm:inline">SonosPulse</span>
         </div>
         <GroupPicker state={state} command={command} onError={onError} />
+        {desktop && (
+          <div className="ml-2 flex gap-1 rounded-full bg-white/5 p-1 ring-1 ring-white/10">
+            {[['home', 'Start'], ['house', 'Haus']].map(([id, label]) => (
+              <button key={id} type="button" onClick={() => switchView(id)}
+                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${view === id ? 'bg-white text-black' : 'text-white/60 hover:text-white'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="flex items-center gap-1">
         <span title={connected ? 'Live verbunden' : 'Verbinde …'}
@@ -174,7 +187,11 @@ export default function App() {
       {desktop ? (
         <main className="flex min-h-0 flex-1 flex-col px-6 pb-4">
           <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col pt-2">
-            <MusicBrowser state={state} np={np} command={command} onError={onError} />
+            {view === 'house' ? (
+              <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2">
+                <HouseView state={state} command={command} onError={onError} />
+              </div>
+            ) : <MusicBrowser state={state} np={np} command={command} onError={onError} />}
           </div>
           <div className="mx-auto mt-3 w-full max-w-6xl">
             <MiniPlayer np={np} group={activeGroup} clockOffset={clockOffset} command={command} onError={onError}
@@ -185,7 +202,12 @@ export default function App() {
         <>
           <main className="scroll-thin scroll-fade min-h-0 flex-1 overflow-y-auto px-4 py-3">
             {tab === 'home' && <MusicBrowser state={state} np={np} command={command} onError={onError} />}
-            {tab === 'rooms' && <RoomsPanel state={state} command={command} onError={onError} />}
+            {tab === 'rooms' && (
+              <>
+                <HouseView state={state} command={command} onError={onError} maxH="55vh" />
+                <div className="mt-6"><RoomsPanel state={state} command={command} onError={onError} /></div>
+              </>
+            )}
           </main>
           <div className="px-2 pb-2">
             <MiniPlayer np={np} group={activeGroup} clockOffset={clockOffset} command={command} onError={onError}
@@ -194,7 +216,7 @@ export default function App() {
           <nav className="glass-strong pb-safe grid grid-cols-2 border-x-0 border-b-0">
             {[
               ['home', 'Start', HomeIcon],
-              ['rooms', 'Räume', Rooms],
+              ['rooms', 'Haus', Rooms],
             ].map(([id, label, Icon]) => (
               <button key={id} type="button" onClick={() => setTab(id)}
                 className={`flex flex-col items-center gap-1 py-2.5 text-xs font-semibold transition ${tab === id ? 'text-white' : 'text-white/45'}`}>
@@ -210,7 +232,8 @@ export default function App() {
         np={np} lyrics={lyrics} clockOffset={clockOffset} state={state} command={command} onError={onError} />
       <InfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} state={state} connected={connected}
         command={command} onError={onError} tabletMode={tabletMode} setTabletMode={setTabletMode} />
-      <Screensaver enabled={tabletMode} np={np} groupName={activeGroup?.name} lyrics={lyrics} clockOffset={clockOffset} />
+      <Screensaver enabled={tabletMode} np={np} groupName={activeGroup?.name} lyrics={lyrics} clockOffset={clockOffset}
+        state={state} command={command} onError={onError} />
 
       {toast && (
         <div className="animate-in fixed bottom-40 left-1/2 z-50 -translate-x-1/2 rounded-full bg-red-500/90 px-5 py-2.5 text-sm font-medium shadow-xl lg:bottom-28">

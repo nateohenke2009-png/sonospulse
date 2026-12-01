@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import platform
+import time
 from pathlib import Path
 
 import httpx
@@ -85,6 +86,12 @@ async def self_test(ctx) -> list[dict]:
             acc, err = None, str(exc)[:120]
         else:
             err = "nicht angemeldet – Profil neu anmelden"
+        ka = ctx.music.profiles.keepalive.get(p["id"])
+        if ka:
+            mins = int((time.time() - ka["at"]) / 60)
+            err += f" · Cookie-Erhalt: {ka['detail']} (vor {mins} min)"
+            if acc:
+                acc += f" · Cookie-Erhalt: {ka['detail']} (vor {mins} min)"
         add(f"YouTube-Music-Profil „{p['name']}“", bool(acc), f"angemeldet als {acc}" if acc else err)
 
     bundled, installed = _version(BUNDLED_INTEGRATION), _version(HA_INTEGRATION)

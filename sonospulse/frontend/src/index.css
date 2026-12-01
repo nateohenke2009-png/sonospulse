@@ -93,3 +93,22 @@ body {
 .animate-in {
   animation: fade-in 0.35s cubic-bezier(.22,.61,.36,1) both;
 }
+
+/* 2.5 house view: floors slide like an elevator, group lines flow while music plays */
+@keyframes floor-up {
+  from { transform: translateY(18%); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes floor-down {
+  from { transform: translateY(-18%); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes house-flow {
+  to { stroke-dashoffset: -26; }
+}
+.house-flow {
+  animation: house-flow 1.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .house-flow { animation: none; }
+}

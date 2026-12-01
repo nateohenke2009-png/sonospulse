@@ -460,6 +460,42 @@ async def _queue_preempt():
     print("queue preempt ok")
 
 
+async def _cookie_keepalive():
+    """2.5: Google cookie rotation – fresh values are written back, 401 = session ended."""
+    import json as _json
+
+    import httpx
+    from app.music import YtProfiles, parse_cookie
+
+    seen = {}
+
+    def handler(request):
+        seen["cookie"] = request.headers.get("cookie")
+        if "dead" in seen["cookie"]:
+            return httpx.Response(401)
+        return httpx.Response(200, headers=[
+            ("set-cookie", "__Secure-1PSIDTS=NEW1; Domain=.google.com; Path=/; Secure; HttpOnly"),
+            ("set-cookie", "__Secure-3PSIDTS=NEW3; Domain=.google.com; Path=/; Secure"),
+        ])
+
+    with tempfile.TemporaryDirectory() as d:
+        p = YtProfiles(d)
+        p.dir.mkdir(parents=True)
+        p.auth_file("nate").write_text(_json.dumps({"cookie": "SAPISID=a; __Secure-1PSIDTS=OLD; __Secure-3PAPISID=b",
+                                                     "x-goog-authuser": "0"}), encoding="utf-8")
+        p._clients["nate"] = object()
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            assert await p.refresh_cookie("nate", http) is True
+            saved = parse_cookie(_json.loads(p.auth_file("nate").read_text(encoding="utf-8"))["cookie"])
+            assert saved["__Secure-1PSIDTS"] == "NEW1" and saved["__Secure-3PSIDTS"] == "NEW3" and saved["SAPISID"] == "a"
+            assert "nate" not in p._clients, "client is rebuilt with the fresh cookie"
+            assert "__Secure-1PSIDTS=OLD" in seen["cookie"]
+            p.auth_file("dad").write_text(_json.dumps({"cookie": "SAPISID=dead"}), encoding="utf-8")
+            assert await p.refresh_cookie("dad", http) is False
+            assert p.keepalive["dad"]["ok"] is False
+    print("cookie keep-alive ok")
+
+
 def test_greet_name():
     """2.4.1: profile "Dad" greets as "Oli"; resetting to the profile name removes it."""
     import json as _json
@@ -501,6 +537,25 @@ def test_history_house():
                                      "rooms": {"RINCON_1": [0.4, 1.7], "bad": ["x", 1]}}]})
         assert out["floors"][0]["rooms"] == {"RINCON_1": [0.4, 1.0]}, out
         assert HouseStore(d).get() == out
+        # 2.5: floor images – type checked by content, one file per floor, safe names only
+        png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+        img = house.save_image("EG!", png)
+        assert img.startswith("eg.png?v="), img
+        assert house.image_path("eg.png").read_bytes() == png
+        house.save_image("eg", b"\xff\xd8\xff" + b"0" * 20)
+        assert not (house.img_dir / "eg.png").exists() and (house.img_dir / "eg.jpg").exists()
+        for bad in (b"<svg/>", b""):
+            try:
+                house.save_image("eg", bad)
+                raise AssertionError("must reject non-images")
+            except ValueError:
+                pass
+        for name in ("../house.json", "eg.svg", "missing.png"):
+            try:
+                house.image_path(name)
+                raise AssertionError(name)
+            except KeyError:
+                pass
     print("history + house ok")
 
 
@@ -597,5 +652,6 @@ if __name__ == "__main__":
     test_yt_headers()
     test_history_house()
     test_greet_name()
+    asyncio.run(_cookie_keepalive())
     asyncio.run(_queue_preempt())
     print("smoke tests OK")

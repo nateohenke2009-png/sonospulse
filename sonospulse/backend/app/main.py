@@ -115,8 +115,10 @@ async def lifespan(_app: FastAPI):
     ctx.youtube.start()
     ctx.router.start()
     ctx.zones.start()
+    keepalive = asyncio.create_task(ctx.music.profiles.keepalive_loop(ctx.music.http))  # 2.5
     log.info("SonosPulse API ready on :%d", settings.http_port)
     yield
+    keepalive.cancel()
     await ctx.zones.stop()
     await ctx.sonos.stop()
 
@@ -281,6 +283,17 @@ async def api_house():
     return ctx.house.get()
 
 
+@app.post("/api/house/image")
+async def api_house_image(request: Request, floor: str):
+    """2.5: upload the picture of one floor (raw body: PNG/JPG/WebP)."""
+    return _ok({"image": ctx.house.save_image(floor, await request.body())})
+
+
+@app.get("/api/house/img/{name}")
+async def api_house_img(name: str):
+    return FileResponse(ctx.house.image_path(name), headers={"cache-control": "public, max-age=31536000"})
+
+
 @app.put("/api/house")
 async def api_house_put(body: dict = Body(...)):
     return _ok(ctx.house.put(body))
@@ -335,7 +348,10 @@ async def api_yt_profiles():
 
 @app.post("/api/music/youtube/profiles")
 async def api_yt_profile_save(body: dict = Body(...)):
-    return _ok(await ctx.music.profiles.save(body.get("name", ""), body.get("headers", ""), body.get("id")))
+    entry = await ctx.music.profiles.save(body.get("name", ""), body.get("headers", ""), body.get("id"))
+    # 2.5: rotate right away – the copied cookie is the oldest it will ever be
+    asyncio.create_task(ctx.music.profiles.refresh_cookie(entry["id"], ctx.music.http))
+    return _ok(entry)
 
 
 @app.patch("/api/music/youtube/profiles/{pid}")

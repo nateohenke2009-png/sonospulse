@@ -1,5 +1,6 @@
 import { Sheet, Toggle } from './Controls.jsx';
 import Diagnostics from './Diagnostics.jsx';
+import { useFrameHouse } from './Screensaver.jsx';
 
 function Row({ label, children }) {
   return (
@@ -52,6 +53,7 @@ function ZoneList({ zones, command, onError }) {
 }
 
 export default function InfoSheet({ open, onClose, state, connected, command, onError, tabletMode, setTabletMode }) {
+  const [frameHouse, setFrameHouse] = useFrameHouse();
   const b = state?.bridges ?? {};
   const yt = b.youtube ?? {};
   const sp = b.spotify ?? {};
@@ -61,6 +63,11 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
         <Toggle label="Tablet-Modus (dieses Gerät)"
           hint="Nach 3 Minuten ohne Berührung: großes Cover mit Uhr. In der Android-App bleibt das Display an."
           checked={!!tabletMode} onChange={(v) => setTabletMode?.(v)} />
+        {tabletMode && (
+          <Toggle label="Bilderrahmen zeigt das Haus"
+            hint="Statt des großen Covers: dein Haus mit den Räumen, in denen gerade Musik läuft."
+            checked={frameHouse} onChange={setFrameHouse} />
+        )}
       </div>
       <div className="mb-5 rounded-2xl bg-white/5 p-4">
         <div className="text-xs font-semibold uppercase tracking-widest text-white/45">YouTube „Mit TV-Code verknüpfen“</div>
