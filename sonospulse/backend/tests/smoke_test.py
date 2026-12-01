@@ -407,7 +407,7 @@ async def _music():
                 "album": {"uri": "spotify:album:9", "images": [{"url": "s", "width": 64}, {"url": "m", "width": 300}]}}
     item = MusicService._sp_item(sp_track, "track")
     assert item == {"service": "spotify", "kind": "track", "id": "spotify:track:1", "title": "Use Somebody",
-                    "subtitle": "Kings of Leon", "cover": "m", "context": "spotify:album:9"}, item
+                    "subtitle": "Kings of Leon", "cover": "m", "context": "spotify:album:9", "duration": None}, item
     yt = MusicService._yt_item({"resultType": "song", "videoId": "abcdefghijk", "title": "Hey You",
                                 "artists": [{"name": "Pink Floyd"}], "thumbnails": [{"url": "t1", "width": 60},
                                                                                     {"url": "t2", "width": 120}]})

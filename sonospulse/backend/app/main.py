@@ -314,7 +314,8 @@ async def api_lyrics(title: str, artist: str = "", album: str = "", duration: fl
 
 @app.get("/api/diagnostics")
 async def api_diagnostics():
-    return {"checks": await self_test(ctx), "log": tail_log(300)}
+    return {"checks": await self_test(ctx), "log": "
+".join(tail_log(300))}
 
 
 # ---------------------------------------------------------------------- music browser (2.1)
