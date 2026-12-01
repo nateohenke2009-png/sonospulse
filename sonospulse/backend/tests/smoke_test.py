@@ -551,10 +551,19 @@ async def _yt_premium_fallback():
 
     class Ytm:
         def get_watch_playlist(self, videoId, playlistId=None, limit=25):
+            if videoId == "PREM3":  # locked song: the list starts with a RELATED song (live: "Meine Haare")
+                return {"tracks": [{"videoId": "OTHER", "counterpart": {"videoId": "WRONG", "title": "Meine Haare"}}]}
             return {"tracks": [{"videoId": videoId, "counterpart": {"videoId": "OMV1"} if videoId == "PREM" else None}]}
 
         def search(self, query, filter=None, scope=None, limit=20):
-            return [{"videoId": "PREM2"}, {"videoId": "FOUND"}] if "Lied" in query else []
+            if "Lied" in query:
+                return [{"videoId": "PREM2", "title": "Lied"}, {"videoId": "NOPE", "title": "Ganz anderes Stück"},
+                        {"videoId": "FOUND", "title": "X - Lied (Official Video)", "artists": [{"name": "X"}]}]
+            if "Heroin" in query:
+                return [{"videoId": "HAARE", "title": "Danger Dan - Meine Haare", "artists": [{"name": "Danger Dan"}]},
+                        {"videoId": "HEROIN", "title": "Danger Dan - Mein Heroin (Official Video)",
+                         "artists": [{"name": "Danger Dan"}]}]
+            return []
 
     async def ytmusic():
         return Ytm()
@@ -569,6 +578,32 @@ async def _yt_premium_fallback():
     item = {"source": "youtube", "ref": "PREM2", "title": "Lied", "subtitle": "X"}
     await m.start_queue_item(fake, item)
     assert played == ["PREM2", "FOUND"] and item["ref"] == "FOUND", played
+
+    # locked song whose watch list starts with another song: never take that one's counterpart
+    played.clear()
+    item = {"source": "youtube", "ref": "PREM3", "title": "Mein Heroin", "subtitle": "Danger Dan"}
+
+    async def locked(_self, ref):  # PREM3 is refused like the others
+        played.append(ref)
+        if ref == "PREM3":
+            return httpx.Response(409, json={"ok": False, "status": {"error": "only available to Music Premium members"}})
+        return httpx.Response(200, json={"ok": True})
+
+    orig_direct = m._yt_direct
+    m._yt_direct = locked
+    try:
+        await m.start_queue_item(fake, item)
+    finally:
+        m._yt_direct = orig_direct
+    assert played == ["PREM3", "HEROIN"] and item["ref"] == "HEROIN", (played, item)
+    assert m.same_song("Mein Heroin", "Danger Dan - Mein Heroin (Offizielles Musikvideo)", "Danger Dan")
+    assert not m.same_song("Mein Heroin", "Danger Dan - Meine Haare", "Danger Dan")
+    assert m.same_song("Hey You", "Pink Floyd - Hey You [Remastered]", "Pink Floyd")
+    assert not m.same_song("Hey", "Hey You there", "Pink Floyd"), "a longer, different title is another song"
+    assert not m.same_song("Hey You", "Hey You (Cover by Somebody)", "Pink Floyd"), "covers are other songs"
+    assert not m.same_song("Hey You", "Pink Floyd - Hey You (Live 1980)", "Pink Floyd")
+    assert m.same_song("Hey You (Live)", "Pink Floyd - Hey You (Live)", "Pink Floyd"), "unless the song is live itself"
+    assert m.same_song("Keiner so wie du", "Keiner so wie du", "Karina Rose, Ikarus")
 
     # nothing found -> clear German error
     played.clear()

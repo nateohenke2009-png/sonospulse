@@ -26,7 +26,16 @@ export function resolveTheme(pref = themePref()) {
 /** Put the theme on <html> – also called once before React renders (no flash). */
 export function applyTheme(theme = resolveTheme()) {
   const root = document.documentElement;
-  root.classList.toggle('light', theme === 'light');
+  const light = theme === 'light';
+  if (root.classList.contains('light') !== light) {
+    // 2.7.1: switch without colour transitions – Chrome leaves elements that are mid-transition
+    // (buttons, chips) stuck in the old colour until the next reload
+    root.classList.add('theme-switching');
+    root.classList.toggle('light', light);
+    void getComputedStyle(root).color; // apply the new colours now …
+    void root.offsetHeight;
+    root.classList.remove('theme-switching'); // … then transitions work normally again
+  }
   root.style.colorScheme = theme;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', META[theme]);
   try { window.SonosPulseApp?.setDarkBars?.(theme === 'dark'); } catch { /* not in the app */ }

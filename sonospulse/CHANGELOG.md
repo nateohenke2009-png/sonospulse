@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.7.1 – Korrekturen aus dem Gesamttest
+- Raum-Karten: Nur die Gruppe, in der SonosPulse gerade wirklich spielt, zeigt Song und Cover –
+  andere Gruppen mit einem alten „SonosPulse“ stehen korrekt auf „frei“.
+- Hell/Dunkel umschalten: Alle Farben wechseln sofort (vorher blieben manche Knöpfe bis zum Neuladen
+  in der alten Farbe).
+- YouTube-Premium-Ausweich: Es wird nur noch eine Version **desselben** Songs gespielt (Titel muss
+  passen; keine Covers/Live/Remixe) – vorher konnte ein anderer Song des Künstlers kommen.
+
 ## 2.7.0 – Eigene Spotify-Verbindung
 - **Nie mehr „Spotify bremst“ (429):** Optional eine eigene, kostenlose Spotify-App (Client-ID) verbinden.
   Bibliothek, Suche und Playlists laufen dann über eigene Limits statt über die weltweit geteilte

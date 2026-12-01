@@ -674,30 +674,75 @@ async def _yt_direct(self: MusicService, ref: str):
                                 timeout=60.0)  # yt-dlp may need a while on small hosts
 
 
+_NOISE = re.compile(r"\b(official|offizielles|video|musikvideo|audio|lyrics?|visualizer|hd|4k|"
+                    r"remaster(ed)?|explicit|feat|ft)\b")
+
+
+def norm_title(text: str | None) -> str:
+    s = (text or "").lower()
+    s = re.sub(r"[([].*?[)\]]", " ", s)  # (Official Video), [Remastered 2011]
+    s = _NOISE.sub(" ", s)
+    s = re.sub(r"[^\w\s]", " ", s)
+    return " ".join(s.split())
+
+
+_OTHER_VERSION = re.compile(r"\b(cover|karaoke|instrumental|nightcore|sped up|slowed|reverb|remix|8d|live|"
+                            r"acoustic|reaction|tutorial|lesson)\b")
+
+
+def same_song(want: str | None, got: str | None, artist: str | None = "") -> bool:
+    """Is `got` (a video title, often "Artist - Title (Official Video)") the song `want`?
+    Apart from the title words, `got` may only contain the artist's name (noise is removed);
+    covers, live, karaoke, remixes … count as other songs unless `want` says so itself."""
+    raw_w, raw_g = (want or "").lower(), (got or "").lower()
+    if any(m not in raw_w for m in _OTHER_VERSION.findall(raw_g)):
+        return False
+    w, g = norm_title(want), norm_title(got)
+    if not w or not g:
+        return False
+    wt, gt, at = set(w.split()), set(g.split()), set(norm_title(artist).split())
+    extra = gt - wt - at
+    if wt <= gt:
+        return not extra
+    # long titles: tolerate one missing/changed word (e.g. "and" vs "&"), nothing foreign
+    return len(wt) >= 3 and len(wt & gt) / len(wt) >= 0.8 and len(extra) <= 1
+
+
 async def _yt_alternative(self: MusicService, item: dict) -> str | None:
-    """A freely playable version of the same song: the music video YouTube Music links to it
-    ("counterpart"), else the first matching video of a search for title + artist."""
-    ref = item["ref"]
+    """A freely playable version of the SAME song (2.7.1: verified – never just a related one):
+    the music video YouTube Music links to exactly this track ("counterpart"), else a video from
+    a search whose title is this song (artist matches first)."""
+    ref, title = item["ref"], item.get("title") or ""
     ytm = await self._ytmusic()
     try:
-        watch = await asyncio.to_thread(ytm.get_watch_playlist, ref, None, 1)
-        for t in (watch.get("tracks") or [])[:1]:
-            alt = (t.get("counterpart") or {}).get("videoId")
-            if alt and alt != ref:
-                return alt
+        watch = await asyncio.to_thread(ytm.get_watch_playlist, ref, None, 5)
+        for t in watch.get("tracks") or []:
+            if t.get("videoId") != ref:
+                continue  # for a locked song the list may start with OTHER (related) songs
+            cp = t.get("counterpart") or {}
+            if cp.get("videoId") and cp["videoId"] != ref and (
+                    not cp.get("title") or same_song(title, cp["title"], item.get("subtitle"))):
+                return cp["videoId"]
     except Exception as exc:  # noqa: BLE001
         log.info("no counterpart for %s: %s", ref, exc)
-    query = " ".join(x for x in (item.get("title"), item.get("subtitle")) if x).strip()
-    if not query:
+    artist = (item.get("subtitle") or "").strip()
+    query = f"{title} {artist}".strip()
+    if not title:
         return None
     try:
-        for r in await asyncio.to_thread(ytm.search, query, "videos", None, 5):
-            vid = r.get("videoId")
-            if vid and vid != ref:
-                return vid
+        results = await asyncio.to_thread(ytm.search, query, "videos", None, 8)
     except Exception as exc:  # noqa: BLE001
         log.info("video search for %r failed: %s", query, exc)
-    return None
+        return None
+    candidates = [r for r in results or []
+                  if r.get("videoId") and r["videoId"] != ref and same_song(title, r.get("title"), artist)]
+    by_artist = [r for r in candidates
+                 if artist and any(norm_title(a.get("name")) in norm_title(artist) or norm_title(artist) in norm_title(a.get("name"))
+                                   for a in r.get("artists") or [] if a.get("name"))]
+    pick = (by_artist or candidates or [None])[0]
+    if pick is None:
+        log.info("no free version of %r found", title)
+    return pick["videoId"] if pick else None
 
 
 async def _ytm_for(self: MusicService, item: dict):

@@ -2,10 +2,14 @@
 // While SonosPulse plays Spotify/YouTube, the speakers play our MP3 stream – and keep "playing"
 // it (silence) when the music is paused. Sonos then reports PLAYING with the title "SonosPulse".
 // For that group the dashboard's own now-playing is the truth: title, cover and play/pause.
+//
+// 2.7.1: only the group the stream currently runs on (server.streaming_on) is that group. Other
+// groups may still carry an old "SonosPulse" title from earlier – they are idle, not "playing".
+const STREAM_TITLE = 'SonosPulse';
+
 export function isStreamGroup(g, state) {
   const on = state?.server?.streaming_on;
-  if (on && (g.id === on || g.members?.includes(on))) return true;
-  return g.track?.title === 'SonosPulse' || /stream\.mp3|\/zone\//.test(g.uri || '');
+  return Boolean(on && (g.id === on || g.members?.includes(on)));
 }
 
 /** {playing, paused, title, artist, cover} for a group card / picker / house marker. */
@@ -23,11 +27,13 @@ export function groupNow(g, state) {
     };
   }
   const t = g.track ?? {};
+  const stale = t.title === STREAM_TITLE; // our stream, but not running here any more
+  const title = stale ? '' : t.title || '';
   return {
-    playing: g.transport === 'PLAYING',
-    paused: g.transport === 'PAUSED_PLAYBACK' && Boolean(t.title),
-    title: t.title || '',
-    artist: t.artist || '',
-    cover: t.cover || '',
+    playing: g.transport === 'PLAYING' && !stale,
+    paused: g.transport === 'PAUSED_PLAYBACK' && Boolean(title),
+    title,
+    artist: stale ? '' : t.artist || '',
+    cover: stale ? '' : t.cover || '',
   };
 }
