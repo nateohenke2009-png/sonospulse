@@ -1,5 +1,6 @@
 import { apiPost, artUrl } from '../lib/api.js';
 import { Sheet } from './Controls.jsx';
+import { Eq } from './Home.jsx';
 import { Close, Down, Repeat, Shuffle, Up } from './Icons.jsx';
 
 const NEXT_REPEAT = { off: 'all', all: 'one', one: 'off' };
@@ -7,7 +8,7 @@ const REPEAT_LABEL = { off: 'Wiederholen aus', all: 'Alle wiederholen', one: 'So
 const SRC = { spotify: 'text-[#5ef08f]', youtube: 'text-[#ff6b84]' };
 
 /** SonosPulse's own queue (mixed Spotify + YouTube Music) – reorder, remove, jump, shuffle, repeat. */
-export function QueueList({ queue, onError }) {
+export function QueueList({ queue, onError, playing = false }) {
   const q = queue ?? { items: [], index: -1, repeat: 'off', shuffle: false, active: false };
   const send = (action, body) => apiPost(`queue/${action}`, body).catch(onError);
   const items = q.items ?? [];
@@ -30,7 +31,7 @@ export function QueueList({ queue, onError }) {
       </div>
 
       {!q.active && items.length > 0 && (
-        <p className="mb-3 rounded-xl bg-white/5 px-3 py-2 text-xs text-white/50">
+        <p className="surface mb-3 rounded-xl px-3 py-2 text-xs text-white/50">
           Gerade spielt etwas anderes – tippe auf einen Song, um die Warteschlange fortzusetzen.
         </p>
       )}
@@ -48,12 +49,15 @@ export function QueueList({ queue, onError }) {
             <li key={it.qid}
               className={`flex items-center gap-2 rounded-2xl p-1.5 ${current ? 'bg-white/10 ring-1 ring-accent/60' : ''} ${past ? 'opacity-45' : ''}`}>
               <button type="button" onClick={() => send('jump', { qid: it.qid })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-white/5">
+                <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-white/5">
                   {it.cover && <img src={artUrl(it.cover)} alt="" loading="lazy" className="h-full w-full object-cover"
                     onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+                  {current && playing && (
+                    <span className="dark-scope absolute inset-0 flex items-center justify-center bg-pure-black/50 text-accent"><Eq /></span>
+                  )}
                 </div>
                 <div className="min-w-0">
-                  <div className={`truncate text-sm font-medium ${current ? 'text-accent' : ''}`}>{it.title}</div>
+                  <div className={`truncate text-sm ${current ? 'font-bold' : 'font-medium'}`}>{it.title}</div>
                   <div className="truncate text-xs text-white/50">
                     <span className={SRC[it.source]}>●</span> {it.subtitle}
                   </div>
@@ -79,10 +83,10 @@ export function QueueList({ queue, onError }) {
   );
 }
 
-export default function QueueSheet({ open, onClose, queue, onError }) {
+export default function QueueSheet({ open, onClose, queue, onError, playing }) {
   return (
     <Sheet open={open} onClose={onClose} title="Warteschlange">
-      <QueueList queue={queue} onError={onError} />
+      <QueueList queue={queue} onError={onError} playing={playing} />
     </Sheet>
   );
 }

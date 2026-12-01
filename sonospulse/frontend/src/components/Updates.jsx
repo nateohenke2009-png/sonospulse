@@ -33,7 +33,7 @@ export default function Updates({ onError }) {
   };
 
   return (
-    <div className="mb-5 rounded-2xl bg-white/5 p-4">
+    <div className="surface mb-5 rounded-2xl p-4">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Updates</div>

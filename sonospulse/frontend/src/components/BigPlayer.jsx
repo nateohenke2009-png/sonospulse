@@ -38,7 +38,10 @@ export default function BigPlayer({ open, onClose, wide, nowPlaying, np, lyrics,
       className={`fixed inset-0 z-40 flex flex-col bg-ink/75 backdrop-blur-2xl ${open ? '' : 'pointer-events-none'}`}
       style={{
         transform: open ? `translateY(${dragY}px)` : 'translateY(100%)',
-        transition: dragging ? 'none' : 'transform .38s cubic-bezier(.22,.61,.36,1)',
+        // 2.8: hidden once it has slid away – no blur layer kept alive, not reachable with Tab
+        visibility: open ? 'visible' : 'hidden',
+        transition: dragging ? 'none'
+          : `transform .38s cubic-bezier(.22,.61,.36,1), visibility 0s linear ${open ? '0s' : '.38s'}`,
       }}>
       <div className="absolute inset-0 bg-accent/10" />
       <div className="pt-safe relative flex items-center justify-between px-4 pb-1 sm:px-6" {...handlers} style={{ touchAction: 'none' }}>
@@ -58,17 +61,17 @@ export default function BigPlayer({ open, onClose, wide, nowPlaying, np, lyrics,
             </div>
           </div>
           {wide && (
-            <div className="flex min-h-0 flex-col rounded-3xl bg-white/5 p-4 ring-1 ring-white/10">
-              <div className="mb-3 flex gap-1 rounded-2xl bg-white/5 p-1">
+            <div className="surface flex min-h-0 flex-col rounded-[28px] p-4">
+              <div className="segmented mb-3 flex gap-1 rounded-2xl p-1">
                 {TABS.map(([id, label]) => (
                   <button key={id} type="button" onClick={() => setTab(id)}
-                    className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${tab === id ? 'bg-white text-black' : 'text-white/60 hover:text-white'}`}>
+                    className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${tab === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
                     {label}
                   </button>
                 ))}
               </div>
               <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-1">
-                {tab === 'queue' && <QueueList queue={state?.queue} onError={onError} />}
+                {tab === 'queue' && <QueueList queue={state?.queue} onError={onError} playing={np?.playing} />}
                 {tab === 'lyrics' && <LyricsBody np={np} lyrics={lyrics} clockOffset={clockOffset} active height="max-h-none" />}
                 {tab === 'rooms' && <RoomsPanel state={state} command={command} onError={onError} />}
               </div>

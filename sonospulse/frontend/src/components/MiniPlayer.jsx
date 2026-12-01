@@ -33,18 +33,18 @@ export default function MiniPlayer({ np, group, clockOffset, command, onError, o
   const dragging = offset.x !== 0 || offset.y !== 0;
 
   return (
-    <div className="relative overflow-hidden rounded-2xl ring-1 ring-white/10" {...handlers}
+    <div className="glass-strong relative overflow-hidden rounded-[22px]" {...handlers}
       style={{ touchAction: 'pan-y' }}>
-      <div className="glass-strong absolute inset-0" />
-      <div className="absolute inset-0 bg-accent/15 transition-colors duration-1000" />
-      <div className="absolute left-0 top-0 h-[3px] bg-accent transition-[width] duration-1000 ease-linear" style={{ width: `${pct}%` }} />
+      <div className="absolute inset-0 bg-gradient-to-r from-accent/20 via-accent/10 to-transparent transition-colors duration-1000" />
+      {has && np?.duration > 0 && <div className="absolute inset-x-0 top-0 h-[3px] bg-white/10" />}
+      <div className="absolute left-0 top-0 h-[3px] rounded-r-full bg-accent shadow-[0_0_10px_rgb(var(--accent)/0.9)] transition-[width] duration-1000 ease-linear" style={{ width: `${pct}%` }} />
       <div className="relative flex items-center gap-3 px-3 py-2.5"
         style={{
           transform: `translate(${offset.x}px, ${Math.min(0, offset.y)}px)`,
           opacity: dragging ? Math.max(0.35, 1 - Math.abs(offset.x) / 260) : 1,
           transition: dragging ? 'none' : 'transform .25s cubic-bezier(.22,.61,.36,1), opacity .25s',
         }}>
-        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-white/5 ring-1 ring-white/10">
+        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-white/5 shadow-md shadow-pure-black/30 ring-1 ring-white/10">
           {cover && cover !== brokenCover ? (
             <img key={cover} src={cover} alt="" draggable={false} className="animate-in h-full w-full object-cover"
               onError={() => setBrokenCover(cover)} />
@@ -60,7 +60,7 @@ export default function MiniPlayer({ np, group, clockOffset, command, onError, o
           className="btn-icon hidden h-11 w-11 text-white/85 sm:inline-flex"><Prev size={24} /></button>
         <button type="button" aria-label={np?.playing ? 'Pause' : 'Wiedergabe'} disabled={!np?.source}
           onClick={() => run(np?.playing ? 'pause' : 'play')}
-          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-black transition active:scale-95 disabled:opacity-30">
+          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-black shadow-lg shadow-pure-black/25 transition active:scale-95 disabled:opacity-30">
           {np?.loading ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-black/20 border-t-black" />
             : np?.playing ? <Pause size={24} /> : <Play size={24} className="translate-x-[1px]" />}
         </button>

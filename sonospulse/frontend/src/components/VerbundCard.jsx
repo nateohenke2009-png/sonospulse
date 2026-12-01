@@ -28,7 +28,7 @@ export default function VerbundCard({ verbund, speakers, groups, active, command
 
   return (
     <div className={`rounded-3xl p-4 transition-all duration-300 ${
-      isOwn || inActive ? 'bg-white/[0.11] ring-1 ring-accent/50 shadow-lg shadow-black/20' : 'glass'}`}>
+      isOwn || inActive ? 'bg-white/[0.11] ring-1 ring-accent/50 shadow-lg shadow-pure-black/20' : 'surface'}`}>
       <div className="flex items-start justify-between gap-3">
         <button type="button" onClick={() => onEdit(verbund)} className="min-w-0 text-left">
           <div className="truncate text-lg font-semibold">{verbund.name}</div>

@@ -16,6 +16,7 @@ export default {
       },
       boxShadow: {
         cover: '0 30px 80px -20px rgba(0,0,0,.75), 0 10px 30px -10px rgba(0,0,0,.6)',
+        tile: '0 14px 30px -16px rgba(0,0,0,.7)',
       },
       transitionTimingFunction: {
         soft: 'cubic-bezier(.22,.61,.36,1)',

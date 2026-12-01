@@ -82,7 +82,7 @@ function GroupPicker({ state, command, onError }) {
         <span className="truncate">{active?.name ?? 'Gruppe wählen'}</span><Chevron />
       </button>
       {open && (
-        <div className="glass-strong animate-in absolute left-0 top-full z-30 mt-2 w-64 overflow-hidden rounded-2xl p-1.5">
+        <div className="glass-strong pop-in absolute left-0 top-full z-30 mt-2 w-64 origin-top-left overflow-hidden rounded-2xl p-1.5">
           {groups.map((g) => (
             <button key={g.id} type="button"
               onClick={() => { setOpen(false); command('activate_group', { uid: g.id }).catch(onError); }}
@@ -156,10 +156,10 @@ export default function App() {
         </div>
         <GroupPicker state={state} command={command} onError={onError} />
         {desktop && (
-          <div className="ml-2 flex gap-1 rounded-full bg-white/5 p-1 ring-1 ring-white/10">
+          <div className="segmented ml-2 flex gap-1 rounded-full p-1">
             {[['home', 'Start'], ['house', 'Haus']].map(([id, label]) => (
               <button key={id} type="button" onClick={() => switchView(id)}
-                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${view === id ? 'bg-white text-black' : 'text-white/60 hover:text-white'}`}>
+                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${view === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
                 {label}
               </button>
             ))}
@@ -222,8 +222,10 @@ export default function App() {
               ['rooms', 'Haus', Rooms],
             ].map(([id, label, Icon]) => (
               <button key={id} type="button" onClick={() => setTab(id)}
-                className={`flex flex-col items-center gap-1 py-2.5 text-xs font-semibold transition ${tab === id ? 'text-white' : 'text-white/45'}`}>
-                <Icon size={22} />
+                className={`flex flex-col items-center gap-1 py-2 text-xs font-semibold transition ${tab === id ? 'text-white' : 'text-white/45'}`}>
+                <span className={`flex h-8 w-16 items-center justify-center rounded-full transition duration-300 ${tab === id ? 'bg-white/15' : ''}`}>
+                  <Icon size={22} />
+                </span>
                 {label}
               </button>
             ))}

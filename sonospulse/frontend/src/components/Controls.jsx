@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useSwipe } from '../lib/gestures.js';
 import { Close } from './Icons.jsx';
 
 export function Toggle({ label, hint, checked, onChange, disabled = false }) {
@@ -63,17 +64,45 @@ export function StepSlider({ label, value, min, max, onChange, format = (v) => (
   );
 }
 
+// 2.8: Esc closes only the top-most open menu (not also the big player behind it)
+const sheetStack = [];
+
 // Rendered into <body> via a portal: dialogs opened from inside the scrollable rooms panel
 // would otherwise be clipped by that panel's fade mask (mask-image clips all descendants).
+// 2.8: slides up with a grabber on phones – pull the top part down (or press Esc) to close.
 export function Sheet({ open, onClose, title, children }) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  const { handlers, offset } = useSwipe({ axes: 'y', onSwipe: (dir) => dir === 'down' && close.current?.() });
+  useEffect(() => {
+    if (!open) return undefined;
+    const me = {};
+    sheetStack.push(me);
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || sheetStack.at(-1) !== me) return;
+      e.stopPropagation();
+      close.current?.();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      sheetStack.splice(sheetStack.indexOf(me), 1);
+    };
+  }, [open]);
   if (!open) return null;
+  const drag = Math.max(0, offset.y);
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <div className="sheet-scrim absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="sheet-panel glass-strong animate-in pb-safe scroll-thin relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl p-6 sm:rounded-3xl">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="truncate text-xl font-bold">{title}</h2>
-          <button type="button" aria-label="Schließen" onClick={onClose} className="btn-icon h-10 w-10 shrink-0"><Close /></button>
+      <div className="sheet-scrim scrim-in absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}
+        className="sheet-panel glass-strong sheet-in pb-safe-lg scroll-thin relative max-h-[92vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[28px] px-5 pt-2 max-sm:border-x-0 max-sm:border-b-0 sm:rounded-[28px] sm:px-6 sm:pt-6"
+        style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
+        <div {...handlers} style={{ touchAction: 'none' }} className="-mx-5 px-5 sm:mx-0 sm:px-0">
+          <div className="mx-auto mb-2 mt-1 h-1.5 w-10 rounded-full bg-white/25 sm:hidden" />
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="truncate text-xl font-bold tracking-tight">{title}</h2>
+            <button type="button" aria-label="Schließen" onClick={onClose} className="btn-icon h-10 w-10 shrink-0 bg-white/5"><Close /></button>
+          </div>
         </div>
         {children}
       </div>

@@ -48,11 +48,38 @@ body {
 }
 
 @layer components {
+  /* 2.8 glass: soft vertical gradient, a fine light edge on top, a deep soft shadow and a
+     saturated blur – only for FLOATING layers (header pills, mini player, nav, menus, player) */
   .glass {
-    @apply bg-white/[0.06] border border-white/10 backdrop-blur-2xl;
+    background: linear-gradient(180deg, rgb(var(--fg) / 0.11), rgb(var(--fg) / 0.045));
+    border: 1px solid rgb(var(--fg) / 0.1);
+    box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.12), 0 10px 30px -14px rgb(0 0 0 / 0.55);
+    -webkit-backdrop-filter: blur(26px) saturate(170%);
+    backdrop-filter: blur(26px) saturate(170%);
   }
   .glass-strong {
-    @apply bg-black/40 border border-white/10 backdrop-blur-2xl;
+    background: linear-gradient(180deg, rgb(var(--bg) / 0.52), rgb(var(--bg) / 0.4));
+    border: 1px solid rgb(var(--fg) / 0.1);
+    box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.1), 0 24px 60px -24px rgb(0 0 0 / 0.7);
+    -webkit-backdrop-filter: blur(30px) saturate(170%);
+    backdrop-filter: blur(30px) saturate(170%);
+  }
+  /* cards inside the page: the same glass look WITHOUT a live blur (smooth scrolling, low CPU) –
+     the page behind is already the blurred cover */
+  .surface {
+    background: linear-gradient(180deg, rgb(var(--fg) / 0.08), rgb(var(--fg) / 0.035));
+    box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.07), inset 0 0 0 1px rgb(var(--fg) / 0.075);
+  }
+  /* loading placeholders: a soft shimmer instead of blinking */
+  .skeleton {
+    background: linear-gradient(90deg, rgb(var(--fg) / 0.06) 25%, rgb(var(--fg) / 0.13) 37%, rgb(var(--fg) / 0.06) 63%);
+    background-size: 400% 100%;
+    animation: shimmer 1.4s ease infinite;
+  }
+  /* track of a segmented switch (Start | Haus, tabs, light/dark): slightly sunken */
+  .segmented {
+    background: rgb(var(--bg) / 0.28);
+    box-shadow: inset 0 1px 2px 0 rgb(0 0 0 / 0.25), inset 0 0 0 1px rgb(var(--fg) / 0.07);
   }
   .btn-icon {
     @apply inline-flex items-center justify-center rounded-full transition duration-150 ease-soft
@@ -141,15 +168,26 @@ body {
 
 /* 2.6 light mode: glass reads as frosted white, status colours get enough contrast on light */
 html.light .glass {
-  background-color: rgb(255 255 255 / 0.55);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.78), rgb(255 255 255 / 0.55));
   border-color: rgb(20 20 28 / 0.08);
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.95), 0 10px 30px -16px rgb(30 20 40 / 0.35);
 }
 html.light .glass-strong {
-  background-color: rgb(255 255 255 / 0.72);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.88), rgb(255 255 255 / 0.72));
   border-color: rgb(20 20 28 / 0.08);
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.95), 0 24px 60px -24px rgb(30 20 40 / 0.4);
 }
+html.light .surface {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.78), rgb(255 255 255 / 0.56));
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.95), inset 0 0 0 1px rgb(20 20 28 / 0.06),
+    0 8px 22px -14px rgb(30 20 40 / 0.3);
+}
+/* set the shadow variable (not box-shadow) so a ring-1 on the same element stays visible */
 html.light .shadow-cover {
-  box-shadow: 0 30px 70px -25px rgba(30, 20, 40, 0.35), 0 10px 25px -12px rgba(30, 20, 40, 0.25);
+  --tw-shadow: 0 30px 70px -25px rgba(30, 20, 40, 0.35), 0 10px 25px -12px rgba(30, 20, 40, 0.25);
+}
+html.light .shadow-tile {
+  --tw-shadow: 0 14px 30px -18px rgba(30, 20, 40, 0.45);
 }
 html.light .text-red-200,
 html.light .text-red-300 { color: #b91c1c; }
@@ -157,8 +195,8 @@ html.light .text-emerald-200 { color: #047857; }
 html.light .text-amber-100 { color: #92400e; }
 html.light .text-amber-100\/70 { color: rgb(146 64 14 / 0.8); }
 html.light .bg-amber-500\/15 { background-color: rgb(245 158 11 / 0.18); }
-html.light .text-\[\#5ef08f\] { color: #15803d; }
-html.light .text-\[\#ff6b84\] { color: #be123c; }
+html.light .text-\[\#5ef08f\] { color: #166534; }
+html.light .text-\[\#ff6b84\] { color: #9f1239; }
 
 /* 2.6.1 light mode readability: faint secondary text gets darker (measured 3.2:1 -> ~4.6:1) */
 html.light .text-white\/45,
@@ -168,11 +206,60 @@ html.light .text-white\/30,
 html.light .text-white\/35,
 html.light .text-white\/40 { color: rgb(var(--fg) / 0.58); }
 html.light .sheet-scrim { background-color: rgb(20 20 28 / 0.28); }
-html.light .sheet-panel { box-shadow: 0 24px 70px -20px rgba(30, 20, 40, 0.45); }
+html.light .sheet-panel { box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.95), 0 24px 70px -20px rgba(30, 20, 40, 0.45); }
 
 /* 2.7.1: no transitions during a light/dark switch (see lib/theme.js) */
 html.theme-switching *,
 html.theme-switching *::before,
 html.theme-switching *::after {
   transition: none !important;
+}
+
+/* 2.8 polish ------------------------------------------------------------------------------ */
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+/* menus slide up from the bottom on phones, grow in gently on wide screens */
+@keyframes sheet-up {
+  from { transform: translateY(36px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes dialog-in {
+  from { transform: scale(0.97) translateY(8px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.sheet-in {
+  animation: sheet-up 0.38s cubic-bezier(.22,.61,.36,1) both;
+}
+@media (min-width: 640px) {
+  .sheet-in { animation-name: dialog-in; animation-duration: 0.28s; }
+}
+/* keyboard users (PC/tablet keyboard) see where they are */
+button:focus-visible,
+a:focus-visible,
+[role='slider']:focus-visible {
+  outline: 2px solid rgb(var(--accent) / 0.9);
+  outline-offset: 2px;
+}
+html.light .segmented {
+  background: rgb(20 20 28 / 0.06);
+  box-shadow: inset 0 1px 2px 0 rgb(20 20 28 / 0.08), inset 0 0 0 1px rgb(20 20 28 / 0.05);
+}
+@keyframes scrim-in {
+  from { opacity: 0; }
+}
+.scrim-in {
+  animation: scrim-in 0.3s ease both;
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.pop-in {
+  animation: pop-in 0.2s cubic-bezier(.22,.61,.36,1) both;
+}
+/* a bit more room under the last row of a menu than pb-safe gives */
+.pb-safe-lg {
+  padding-bottom: max(calc(env(safe-area-inset-bottom) + 0.5rem), 1.5rem);
 }

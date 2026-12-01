@@ -73,6 +73,10 @@ nächster Song, nach rechts = voriger. Im großen Player nach unten wischen = sc
 **Lange drücken** auf eine Kachel (am PC Rechtsklick): Abspielen, Öffnen, Als Nächstes,
 Zur Warteschlange oder **In anderem Raum spielen**.
 
+**Menüs** (ⓘ, Warteschlange, Raum-Einstellungen …) gleiten von unten herein. Zum Schließen den
+Griff oben nach unten ziehen, daneben tippen, ✕ drücken oder am PC die Esc-Taste (Esc schließt nur
+das oberste Menü, nicht zugleich den großen Player dahinter).
+
 ## Haus-Ansicht (ab 2.5)
 
 Tablet/PC: oben **Start | Haus**. Handy: Reiter **Haus**. Ein Stockwerk wird groß gezeigt, rechts

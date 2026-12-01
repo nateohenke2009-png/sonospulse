@@ -19,24 +19,6 @@ const SERVICE = { spotify: 'Spotify', youtube: 'YouTube Music', sonos: 'Sonos' }
 const CONTAINERS = new Set(['album', 'playlist', 'artist']);
 const isContainer = (it) => it.service !== 'sonos' && CONTAINERS.has(it.kind);
 
-/** Slide-over panel on tablets / desktops. */
-export function MusicDrawer({ open, onClose, ...props }) {
-  return (
-    <div className={`fixed inset-0 z-40 ${open ? '' : 'pointer-events-none'}`} aria-hidden={!open}>
-      <div onClick={onClose}
-        className={`absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300 ${open ? 'opacity-100' : 'opacity-0'}`} />
-      <aside className={`glass-strong absolute right-0 top-0 flex h-full w-full max-w-xl flex-col px-4 transition-transform duration-300 ease-soft ${
-        open ? 'translate-x-0' : 'translate-x-full'}`}>
-        <div className="pt-safe flex items-center justify-between pb-3 pl-1">
-          <h2 className="text-xl font-bold">Musik</h2>
-          <button type="button" aria-label="Schließen" onClick={onClose} className="btn-icon h-11 w-11"><Close /></button>
-        </div>
-        {open && <MusicBrowser {...props} onPlayed={onClose} />}
-      </aside>
-    </div>
-  );
-}
-
 function Cover({ src, size = 'h-14 w-14' }) {
   const [broken, setBroken] = useState(false);
   return (
@@ -91,7 +73,7 @@ function Tile({ item, onAction, busy }) {
 }
 
 function Section({ title, items, onAction, busy, error }) {
-  if (error) return <div className="mb-4 rounded-2xl bg-white/5 p-3 text-sm text-white/50"><b className="text-white/70">{title}:</b> {error}</div>;
+  if (error) return <div className="surface mb-4 rounded-2xl p-3 text-sm text-white/50"><b className="text-white/70">{title}:</b> {error}</div>;
   if (!items?.length) return null;
   return (
     <section className="mb-5">
@@ -186,9 +168,9 @@ function ListSkeleton({ n = 6 }) {
   return (
     <div className="space-y-1">
       {Array.from({ length: n }, (_, i) => (
-        <div key={i} className="flex animate-pulse items-center gap-3 p-2">
-          <div className="h-12 w-12 rounded-xl bg-white/10" />
-          <div className="flex-1"><div className="h-3.5 w-1/2 rounded bg-white/10" /><div className="mt-2 h-3 w-1/3 rounded bg-white/5" /></div>
+        <div key={i} className="flex items-center gap-3 p-2">
+          <div className="skeleton h-14 w-14 rounded-xl" />
+          <div className="flex-1"><div className="skeleton h-3.5 w-1/2 rounded" /><div className="skeleton mt-2 h-3 w-1/3 rounded opacity-60" /></div>
         </div>
       ))}
     </div>
@@ -323,14 +305,14 @@ function YouTubeHome({ onAction, busy, onError }) {
       </div>
 
       {profiles && !profiles.length && (
-        <div className="rounded-2xl bg-white/5 p-5 text-center text-sm text-white/60">
+        <div className="surface rounded-2xl p-5 text-center text-sm text-white/60">
           Lege ein Profil an (z. B. „Nate“ und „Dad“), um eure Startseite, Mixes, Lieblingssongs und Playlists hier zu sehen.
           Die Suche oben funktioniert auch ohne Profil.
         </div>
       )}
       {current && !home && <ListSkeleton />}
       {home?.error && (
-        <div className="rounded-2xl bg-white/5 p-4 text-center text-sm text-red-200">
+        <div className="surface rounded-2xl p-4 text-center text-sm text-red-200">
           {home.error}
           <button type="button" onClick={() => setSheet(current)} className="mt-3 block w-full rounded-xl bg-white/10 py-2 font-semibold text-white">
             {current.name} neu anmelden
@@ -450,7 +432,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed }) 
       <div className="relative mb-3">
         <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Song, Album, Künstler suchen"
-          className="w-full select-text rounded-2xl bg-white/10 py-3 pl-11 pr-10 outline-none ring-1 ring-white/10 placeholder:text-white/35 focus:ring-accent" />
+          className="w-full select-text rounded-2xl bg-white/[0.07] py-3 pl-11 pr-10 outline-none ring-1 ring-white/10 transition placeholder:text-white/35 focus:bg-white/10 focus:ring-2 focus:ring-accent/70" />
         {query && (
           <button type="button" aria-label="Suche leeren" onClick={() => setQuery('')}
             className="btn-icon absolute right-1.5 top-1/2 h-9 w-9 -translate-y-1/2 text-white/50"><Close size={16} /></button>
@@ -458,10 +440,10 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed }) 
       </div>
 
       {!q && !opened && (
-        <div className="mb-3 flex gap-1 rounded-2xl bg-white/5 p-1">
+        <div className="segmented mb-3 flex gap-1 rounded-2xl p-1">
           {TABS.map(([id, label]) => (
             <button key={id} type="button" onClick={() => setTab(id)}
-              className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${tab === id ? 'bg-white text-black' : 'text-white/60 hover:text-white'}`}>
+              className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${tab === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
               {label}
             </button>
           ))}
@@ -507,7 +489,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed }) 
               </div>
             )}
             {unavailable && (
-              <div className="rounded-2xl bg-white/5 p-5 text-center text-sm text-white/60">
+              <div className="surface rounded-2xl p-5 text-center text-sm text-white/60">
                 <Star className="mx-auto mb-2 text-white/30" size={28} />
                 {svc.reason}
               </div>

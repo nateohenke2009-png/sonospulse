@@ -38,7 +38,7 @@ export default function Diagnostics({ state, onError }) {
       </div>
       {data && (
         <>
-          <ul className="mt-3 divide-y divide-white/5 rounded-2xl bg-white/5 px-4">
+          <ul className="mt-3 divide-y divide-white/5 surface rounded-2xl px-4">
             {data.checks.map((c) => (
               <li key={c.name} className="flex gap-3 py-2 text-sm">
                 <span className={`w-4 shrink-0 font-bold ${c.ok === true ? 'text-emerald-400' : c.ok === false ? 'text-red-400' : 'text-white/40'}`}>

@@ -42,7 +42,7 @@ export function Card({ item, np, onAction, onMenu }) {
   return (
     <div className="group w-[9.5rem] shrink-0 lg:w-40" {...press}>
       <button type="button" onClick={() => onAction(container ? 'open' : 'play', item)}
-        className="relative block aspect-square w-full overflow-hidden rounded-2xl bg-white/5 ring-1 ring-white/10 transition active:scale-[0.97]">
+        className="relative block aspect-square w-full overflow-hidden rounded-2xl bg-white/5 shadow-tile ring-1 ring-white/10 transition active:scale-[0.97]">
         <CoverImg src={item.cover} icon={item.folder ? Folder : Disc} className="h-full w-full transition duration-500 group-hover:scale-105" />
         {playing && (
           <span className="absolute bottom-2 left-2 rounded-full bg-black/60 px-2 py-1 text-accent backdrop-blur"><Eq /></span>
@@ -68,10 +68,10 @@ export function SkeletonRow({ n = 6, round = false }) {
   return (
     <div className="flex gap-4 overflow-hidden">
       {Array.from({ length: n }, (_, i) => (
-        <div key={i} className="w-[9.5rem] shrink-0 animate-pulse lg:w-40">
-          <div className={`aspect-square bg-white/10 ${round ? 'rounded-full' : 'rounded-2xl'}`} />
-          <div className="mt-2 h-3.5 w-3/4 rounded bg-white/10" />
-          <div className="mt-1.5 h-3 w-1/2 rounded bg-white/5" />
+        <div key={i} className="w-[9.5rem] shrink-0 lg:w-40">
+          <div className={`skeleton aspect-square ${round ? 'rounded-full' : 'rounded-2xl'}`} />
+          <div className="skeleton mt-2 h-3.5 w-3/4 rounded" />
+          <div className="skeleton mt-1.5 h-3 w-1/2 rounded opacity-60" />
         </div>
       ))}
     </div>
@@ -102,13 +102,13 @@ function RoomCard({ group, state, active, command, onError }) {
     ? `${now.paused ? 'Pausiert · ' : ''}${[now.title, now.artist].filter(Boolean).join(' · ')}`
     : 'frei';
   return (
-    <div className={`relative w-72 shrink-0 overflow-hidden rounded-2xl ring-1 transition ${
-      active ? 'ring-accent/70' : 'ring-white/10'} ${cover ? 'dark-scope' : active ? 'bg-white/10' : 'bg-white/5'}`}>
+    <div className={`relative w-72 shrink-0 overflow-hidden rounded-[22px] transition ${cover ? 'dark-scope shadow-tile' : 'surface'} ${
+      active ? 'ring-2 ring-accent/70' : cover ? 'ring-1 ring-white/10' : ''}`}>
       {cover && (
         <>
           <img key={cover} src={artUrl(cover)} alt="" aria-hidden draggable={false}
             className="animate-in absolute inset-0 h-full w-full scale-125 object-cover blur-2xl saturate-150" />
-          <div className={`absolute inset-0 ${now.playing ? 'bg-pure-black/45' : 'bg-pure-black/60'}`} />
+          <div className={`absolute inset-0 bg-gradient-to-r ${now.playing ? 'from-pure-black/65 via-pure-black/45 to-pure-black/25' : 'from-pure-black/75 via-pure-black/60 to-pure-black/45'}`} />
         </>
       )}
       <div className="relative p-3">
@@ -140,6 +140,8 @@ function RoomCard({ group, state, active, command, onError }) {
     </div>
   );
 }
+
+const today = (d = new Date()) => d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 
 function greeting(d = new Date()) {
   const h = d.getHours();
@@ -228,6 +230,7 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
   return (
     <div className="pb-4">
       <div className="mb-6 px-1">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/55">{today()}</p>
         <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{greeting()}{greetName ? `, ${greetName}` : ''}</h2>
         {scenes.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
@@ -260,7 +263,7 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
         <Row key={s.title} title={i === 0 ? `${s.title} · ${profile?.name}` : s.title}>{s.items.map(card)}</Row>
       ))}
       {profiles && !profiles.length && (
-        <div className="mb-7 rounded-2xl bg-white/5 p-4 text-sm text-white/60">
+        <div className="surface mb-7 rounded-2xl p-4 text-sm text-white/60">
           Tipp: Im Reiter „YouTube Music“ ein Profil anlegen – dann erscheinen hier deine Mixes und Playlists.
         </div>
       )}

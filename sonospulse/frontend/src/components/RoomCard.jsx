@@ -30,7 +30,7 @@ export default function RoomCard({
   const shell = compact
     ? `rounded-2xl p-3 ${inActive ? 'bg-white/[0.07]' : 'bg-black/20'}`
     : `rounded-3xl p-4 transition-all duration-300 ease-soft ${
-      inActive ? 'bg-white/[0.11] ring-1 ring-accent/50 shadow-lg shadow-black/20' : 'glass'}`;
+      inActive ? 'bg-white/[0.11] ring-1 ring-accent/50 shadow-lg shadow-pure-black/20' : 'surface'}`;
 
   return (
     <div className={`${shell} ${speaker.reachable ? '' : 'opacity-50'}`}>

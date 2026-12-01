@@ -60,7 +60,7 @@ export default function NowPlaying({
       <div className="flex w-full max-w-xl flex-col items-center gap-2 text-center">
         <div className="flex flex-wrap items-center justify-center gap-2">
           <SourceBadge np={np} />
-          {groupName && <span className="chip bg-white/5 text-white/60 ring-1 ring-white/10">{groupName}</span>}
+          {groupName && <span className="chip bg-white/5 text-white/70 ring-1 ring-white/10">{groupName}</span>}
           <SleepBadge timer={sleepTimer} clockOffset={clockOffset} onClick={() => setSleepOpenTick((t) => t + 1)} />
           {hasLyrics && (
             <button type="button" onClick={() => setSheet('lyrics')}
@@ -99,7 +99,7 @@ export default function NowPlaying({
           aria-label={np?.playing ? 'Pause' : 'Wiedergabe'}
           disabled={!np?.source}
           onClick={() => run(np?.playing ? 'pause' : 'play')}
-          className="inline-flex h-[84px] w-[84px] items-center justify-center rounded-full bg-white text-black shadow-xl shadow-black/40 transition active:scale-95 disabled:opacity-30"
+          className="inline-flex h-[84px] w-[84px] items-center justify-center rounded-full bg-white text-black shadow-xl shadow-pure-black/30 transition active:scale-95 disabled:opacity-30"
         >
           {np?.loading ? (
             <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-black/20 border-t-black" />
@@ -112,7 +112,7 @@ export default function NowPlaying({
         <SleepTimer key={sleepOpenTick} openInitially={sleepOpenTick > 0} timer={sleepTimer} clockOffset={clockOffset}
           groupName={groupName} command={command} onError={onError} disabled={!groupName} />
       </div>
-      <QueueSheet open={sheet === 'queue'} onClose={() => setSheet(null)} queue={queue} onError={onError} />
+      <QueueSheet open={sheet === 'queue'} onClose={() => setSheet(null)} queue={queue} onError={onError} playing={np?.playing} />
       <LyricsSheet open={sheet === 'lyrics'} onClose={() => setSheet(null)} np={np} lyrics={lyrics} clockOffset={clockOffset} />
     </section>
   );

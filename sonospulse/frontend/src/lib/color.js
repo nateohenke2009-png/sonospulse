@@ -2,13 +2,14 @@
 const cache = new Map();
 const FALLBACK = '255 122 89';
 
-/** Accent for the active theme: on light backgrounds a bright cover colour is too pale for text. */
+/** Accent for the active theme: on light backgrounds a bright cover colour is too pale for text.
+ *  2.8: 105 (was 120) – white text on accent buttons now reaches 4.5:1 */
 export function accentFor(rgb, theme) {
   if (theme !== 'light') return rgb;
   let [r, g, b] = rgb.split(' ').map(Number);
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  if (lum > 120) {
-    const f = 120 / lum;
+  if (lum > 105) {
+    const f = 105 / lum;
     [r, g, b] = [r, g, b].map((v) => v * f);
   }
   return `${Math.round(r)} ${Math.round(g)} ${Math.round(b)}`;
@@ -47,10 +48,11 @@ export function dominantColor(src) {
         let rgb = FALLBACK;
         if (best) {
           let [r, g, b] = [best.r / best.w, best.g / best.w, best.b / best.w];
-          // lift dark colours so the accent stays visible on the dark UI
+          // lift dark colours so the accent stays visible on the dark UI (2.8: 125, was 110 –
+          // accent text on dark and black text on accent buttons both reach ~4.5:1)
           const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-          if (lum < 110) {
-            const f = 110 / Math.max(lum, 1);
+          if (lum < 125) {
+            const f = 125 / Math.max(lum, 1);
             [r, g, b] = [r, g, b].map((v) => Math.min(255, v * f));
           }
           rgb = `${Math.round(r)} ${Math.round(g)} ${Math.round(b)}`;

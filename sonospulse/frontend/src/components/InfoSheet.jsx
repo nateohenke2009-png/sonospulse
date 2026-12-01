@@ -28,7 +28,7 @@ function SpotifyCard() {
   const [open, setOpen] = useState(false);
   const [st, reload] = useSpotifyApp([open]);
   return (
-    <div className="mb-5 rounded-2xl bg-white/5 p-4">
+    <div className="mb-5 rounded-2xl surface p-4">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Spotify</div>
@@ -55,7 +55,7 @@ function ZoneList({ zones, command, onError }) {
         Jedes eingeschaltete Gerät erscheint in Spotify und im YouTube-Cast-Menü. Wählt jemand z. B. „Bad“,
         spielt nur das Bad seine Musik – die anderen Räume laufen weiter. Danach geht der Raum zurück.
       </p>
-      <div className="flex flex-col divide-y divide-white/5 rounded-2xl bg-white/5 px-4">
+      <div className="flex flex-col divide-y divide-white/5 rounded-2xl surface px-4">
         {zones.map((z) => (
           <div key={z.id} className="py-1">
             <Toggle
@@ -96,7 +96,7 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
     <Sheet open={open} onClose={onClose} title="System">
       <Updates onError={onError} />
       <SpotifyCard />
-      <div className="mb-5 rounded-2xl bg-white/5 px-4">
+      <div className="mb-5 rounded-2xl surface px-4">
         <Toggle label="Tablet-Modus (dieses Gerät)"
           hint="Nach 3 Minuten ohne Berührung: großes Cover mit Uhr. In der Android-App bleibt das Display an."
           checked={!!tabletMode} onChange={(v) => setTabletMode?.(v)} />
@@ -106,12 +106,12 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
             checked={frameHouse} onChange={setFrameHouse} />
         )}
       </div>
-      <div className="mb-5 rounded-2xl bg-white/5 p-4">
+      <div className="mb-5 rounded-2xl surface p-4">
         <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Darstellung (dieses Gerät)</div>
-        <div className="mt-2 flex gap-1 rounded-2xl bg-white/5 p-1">
+        <div className="segmented mt-2 flex gap-1 rounded-2xl p-1">
           {[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([id, label]) => (
             <button key={id} type="button" onClick={() => setThemePref(id)}
-              className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${themePref === id ? 'bg-white text-black' : 'text-white/60 hover:text-white'}`}>
+              className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${themePref === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
               {label}
             </button>
           ))}
@@ -119,7 +119,7 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
         <p className="mt-2 text-xs text-white/45">„Automatisch“ folgt deinem Handy bzw. Computer (tagsüber hell, nachts dunkel, wenn dort so eingestellt). Der Bilderrahmen bleibt immer dunkel.</p>
       </div>
       {profiles.length > 0 && (
-        <div className="mb-5 rounded-2xl bg-white/5 p-4">
+        <div className="mb-5 rounded-2xl surface p-4">
           <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Dieses Gerät gehört</div>
           <div className="mt-2 flex flex-wrap gap-2">
             {[...profiles.map((p) => [p.id, p.greet ? `${p.name} (${p.greet})` : p.name]), ['', 'niemand']].map(([id, label]) => (
@@ -135,7 +135,7 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
           </p>
         </div>
       )}
-      <div className="mb-5 rounded-2xl bg-white/5 p-4">
+      <div className="mb-5 rounded-2xl surface p-4">
         <div className="text-xs font-semibold uppercase tracking-widest text-white/45">YouTube „Mit TV-Code verknüpfen“</div>
         <div className="mt-1 font-mono text-3xl font-bold tracking-[0.15em] text-accent">
           {yt.pairing_code || '— — —'}

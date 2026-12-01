@@ -34,7 +34,7 @@ export default function RoomsPanel({ state, command, onError }) {
 
   if (!speakers.length) {
     return (
-      <div className="glass rounded-3xl p-6 text-center text-white/60">
+      <div className="surface rounded-3xl p-6 text-center text-white/60">
         <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white/70" />
         Suche Sonos-Lautsprecher im Netzwerk …
         <p className="mt-2 text-xs text-white/40">Tipp: feste IPs unter <code>static_speaker_ips</code> eintragen, falls die Suche scheitert.</p>
@@ -45,7 +45,7 @@ export default function RoomsPanel({ state, command, onError }) {
   return (
     <div className="flex flex-col gap-3">
       {active && (
-        <div className="glass-strong rounded-3xl p-5">
+        <div className="surface rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Aktive Gruppe · Lautstärke</div>

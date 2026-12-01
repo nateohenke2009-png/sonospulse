@@ -63,7 +63,7 @@ export default function RoomSheet({ speaker, open, onClose, command, onError }) 
         <p className="mt-1 text-xs text-white/40">Wird direkt im Sonos-System geändert (gilt auch in der S1-App).</p>
       </section>
 
-      <section className="mb-5 rounded-2xl bg-white/5 p-4 text-sm">
+      <section className="surface mb-5 rounded-2xl p-4 text-sm">
         <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/45">Geräte in diesem Raum</div>
         <div className="flex justify-between py-1"><span>{speaker.model || 'Sonos'}</span><span className="text-white/45">Hauptgerät · {speaker.ip}</span></div>
         {(speaker.bonded ?? []).map((b) => (

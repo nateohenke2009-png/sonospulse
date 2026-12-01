@@ -152,7 +152,7 @@ export default function VolumeSlider({ value, onChange, disabled = false, large 
         className="absolute top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center"
         style={{ left: `${shown}%`, touchAction: 'none', transition: moving ? 'none' : 'left 180ms ease-out' }}
       >
-        <div className={`rounded-full bg-white shadow-lg shadow-black/40 ring-4 ring-black/10 transition-transform group-active:scale-110 ${thumb}`} />
+        <div className={`rounded-full bg-white shadow-lg shadow-pure-black/40 ring-4 ring-black/10 transition-transform group-active:scale-110 ${thumb}`} />
       </div>
     </div>
   );

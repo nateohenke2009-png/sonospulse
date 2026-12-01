@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.8.0 – Feinschliff der Optik
+- **Neue Glas-Optik:** Schwebende Teile (Mini-Player, Kopfzeile, Navigation, Menüs, Raum-Wahl) haben
+  jetzt mattes Glas mit feiner Lichtkante oben, weichem Schatten und satteren Farben dahinter – in
+  Dunkel und Hell.
+- **Ruhigere Karten:** Karten auf der Seite (ⓘ-Menü, Räume, Szenen, Haus-Ansicht, Player-Seitenleiste)
+  haben denselben Look ohne Live-Weichzeichner. Das sieht gleich aus, scrollt flüssiger und spart Akku
+  und Rechenleistung, vor allem im Reiter „Haus“ am Handy.
+- **Menüs** gleiten von unten herein (am Tablet/PC sanft eingeblendet), haben einen Griff und lassen
+  sich nach unten wegziehen. Esc schließt nur das oberste Menü.
+- **Mini-Player** aus einem Guss: Fortschritt mit Leuchtspur, Cover und Play-Knopf mit Schatten.
+- **Umschalter** (Start | Haus, Reiter, Hell/Dunkel) einheitlich mit abgesenkter Spur und angehobenem
+  Knopf. Die Handy-Navigation zeigt den aktiven Reiter als Pille.
+- **Startseite:** Datum über der Begrüßung, Kacheln mit weichem Schatten, Raum-Karten mit Verlauf
+  über dem Cover (Text besser lesbar).
+- **Laden** schimmert sanft statt zu blinken.
+- **Warteschlange:** Der laufende Song ist fett und zeigt den Equalizer auf dem Cover (vorher farbige
+  Schrift, die auf manchen Covern schwer lesbar war).
+- **Lesbarkeit:** Akzentfarbe etwas kräftiger (dunkel) bzw. dunkler (hell), Spotify-/YouTube-Farben im
+  hellen Modus dunkler; alle geprüften Texte erreichen jetzt mindestens 4,5:1 Kontrast.
+- Der große Player wird nach dem Schließen ganz ausgeblendet (keine unsichtbare Weichzeichner-Ebene,
+  per Tab-Taste nicht mehr erreichbar). Tastatur-Fokus ist sichtbar.
+- Aufgeräumt: alter, nicht mehr genutzter Favoriten- und Musik-Seitenbereich entfernt.
+
 ## 2.7.1 – Korrekturen aus dem Gesamttest
 - Raum-Karten: Nur die Gruppe, in der SonosPulse gerade wirklich spielt, zeigt Song und Cover –
   andere Gruppen mit einem alten „SonosPulse“ stehen korrekt auf „frei“.

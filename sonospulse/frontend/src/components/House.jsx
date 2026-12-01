@@ -141,7 +141,7 @@ function RoomBar({ uid, state, command, onError, onClose }) {
   const inActive = active?.members?.includes(uid);
   const t = now;
   return (
-    <div className="glass-strong animate-in mt-3 flex flex-wrap items-center gap-3 rounded-2xl p-3 ring-1 ring-white/10">
+    <div className="glass-strong animate-in mt-3 flex flex-wrap items-center gap-3 rounded-2xl p-3">
       <div className="min-w-0 flex-1">
         <div className="truncate font-semibold">{sp.name}</div>
         <div className="truncate text-xs text-white/55">
@@ -209,14 +209,14 @@ export default function HouseView({ state, command, onError, readOnly = false, m
     command('set_member', { coordinator: active.id, uid, member: !active.members.includes(uid) }).catch(onError);
   };
 
-  if (!house) return <div className="aspect-video w-full animate-pulse rounded-3xl bg-white/5" />;
+  if (!house) return <div className="skeleton aspect-video w-full rounded-3xl" />;
   if (editing && !readOnly) {
     return <HouseEditor house={house} update={update} state={state} onError={onError} onDone={() => setEditing(false)} />;
   }
   if (!floors.length) {
     if (readOnly) return null;
     return (
-      <div className="rounded-3xl bg-white/5 p-8 text-center ring-1 ring-white/10">
+      <div className="surface rounded-3xl p-8 text-center">
         <div className="text-xl font-bold">Dein Haus einrichten</div>
         <p className="mx-auto mt-2 max-w-md text-sm text-white/60">
           Lege die Stockwerke an, lade für jedes ein Bild hoch (z. B. mit Gemini erzeugt) und zieh deine Räume an die richtige Stelle.
@@ -386,7 +386,7 @@ function HouseEditor({ house, update, state, onError, onDone }) {
               </label>
               <span className="text-xs text-white/45">PNG, JPG oder WebP · Raum zurück in die Liste: vom Bild wegziehen</span>
             </div>
-            <div className="rounded-3xl bg-white/5 p-2 ring-1 ring-white/10">
+            <div className="surface rounded-3xl p-2">
               <FloorCanvas floor={floor} canvasRef={canvas} maxH="calc(100vh - 320px)">
                 <GroupLines floor={floor} state={state} />
                 {Object.entries(floor.rooms).map(([uid, pos]) => (
@@ -400,7 +400,7 @@ function HouseEditor({ house, update, state, onError, onDone }) {
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-center rounded-3xl bg-white/5 p-10 text-sm text-white/50">Lege zuerst ein Stockwerk an.</div>
+          <div className="surface flex items-center justify-center rounded-3xl p-10 text-sm text-white/50">Lege zuerst ein Stockwerk an.</div>
         )}
       </div>
       {drag && (

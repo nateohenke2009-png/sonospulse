@@ -29,7 +29,7 @@ export default function ScenesBar({ scenes, speakers, hasActive, command, onErro
   };
 
   return (
-    <div className="glass rounded-3xl p-4">
+    <div className="surface rounded-3xl p-4">
       <div className="mb-2 flex items-center justify-between">
         <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Szenen</div>
         {list.length > 0 && (
