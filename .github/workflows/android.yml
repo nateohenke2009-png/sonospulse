@@ -58,6 +58,9 @@ jobs:
           gradle -p android assembleRelease --no-daemon --stacktrace
           cp android/app/build/outputs/apk/release/app-release.apk SonosPulse.apk
           ls -l SonosPulse.apk
+          # read by the app's update check
+          printf '{"versionCode": %s, "versionName": "%s"}\n' "$VERSION_CODE" "$VERSION_NAME" > version.json
+          cat version.json
 
       - name: Check APK
         run: |
@@ -85,4 +88,6 @@ jobs:
           gh release view android-latest >/dev/null 2>&1 || \
             gh release create android-latest --title "SonosPulse Android-App" --latest=false \
               --notes "Die SonosPulse-App für Android. SonosPulse.apk auf dem Handy herunterladen und öffnen."
+          # APK first, version.json last: the app never sees a version whose APK is not there yet
           gh release upload android-latest SonosPulse.apk --clobber
+          gh release upload android-latest version.json --clobber

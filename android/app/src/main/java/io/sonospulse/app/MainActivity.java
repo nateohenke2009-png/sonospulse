@@ -42,12 +42,14 @@ public class MainActivity extends Activity {
     private WebView web;
     private SharedPreferences prefs;
     private String currentBase;
+    private Updater updater;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        updater = new Updater(this, prefs);
 
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#07070A"));
@@ -97,9 +99,17 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (Updater.ACTION_STATUS.equals(intent.getAction())) updater.onStatus(intent);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         web.onResume();
+        updater.check(false); // at most every 12 h
+
         // back from the background (maybe left home): make sure the address still works
         final String base = currentBase;
         if (base == null) return;
@@ -219,11 +229,13 @@ public class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("SonosPulse")
-                .setItems(new CharSequence[] {"Adressen ändern", "Neu verbinden", "App schließen"}, (d, which) -> {
-                    if (which == 0) showSettings(false);
-                    else if (which == 1) connect();
-                    else finish();
-                })
+                .setItems(new CharSequence[] {"Adressen ändern", "Neu verbinden", "Nach Updates suchen", "App schließen"},
+                        (d, which) -> {
+                            if (which == 0) showSettings(false);
+                            else if (which == 1) connect();
+                            else if (which == 2) updater.check(true);
+                            else finish();
+                        })
                 .show();
     }
 
