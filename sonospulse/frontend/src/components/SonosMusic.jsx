@@ -178,6 +178,9 @@ export default function SonosMusicCard({ onError }) {
           Test: SonosPulse nutzt denselben offiziellen Zugang wie die Sonos-App. Abgespielt wird direkt auf
           dem Sonos im aktiven Raum.
         </p>
+        {st?.available && (
+          <p className="-mt-2 mb-4 text-xs text-white/45">Sonos-Dienst: {st.service} (Nr. {st.service_id}, {st.auth})</p>
+        )}
         {st === null && <div className="skeleton h-12 rounded-xl" />}
         {st && st.available === false && (
           <p className="rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-200">{st.error || 'Nicht verfügbar'}</p>

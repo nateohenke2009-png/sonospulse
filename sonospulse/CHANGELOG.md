@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.1
+- „YouTube Music über Sonos“: Statt „HTTP 500“ steht jetzt der genaue Grund in der Meldung (z. B. was
+  Google oder Sonos antwortet). Für die Verbindung wird ein Haupt-Lautsprecher genutzt (Subs und
+  Stereo-Partner antworten nicht immer).
+- Allgemein: Unerwartete Fehler zeigen in der App ihren Grund statt nur „HTTP 500“.
+
 ## 2.10.0 – YouTube Music über Sonos (Test)
 - **Neu (Test):** ⓘ-Menü → „YouTube Music über Sonos“. SonosPulse verknüpft sich mit YouTube Music so wie
   die Sonos-App – ohne Cookie und ohne eigene Google-App. Danach zeigt es deine YouTube-Music-Startseite mit

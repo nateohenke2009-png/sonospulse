@@ -32,7 +32,6 @@ from soco.music_services.token_store import TokenStoreBase
 log = logging.getLogger("sonospulse.sonos_music")
 
 SERVICE_RE = re.compile(r"youtube\s*music", re.I)
-PENDING_HINTS = ("NOT_LINKED_RETRY", "notlinkedretry", "retry")
 
 
 class FileTokenStore(TokenStoreBase):
@@ -79,6 +78,16 @@ def _service_class(device):
     return _Svc
 
 
+def describe(exc: BaseException) -> str:
+    """Readable cause for the UI: exception type, HTTP status and the start of the answer."""
+    resp = getattr(exc, "response", None)
+    if resp is not None and getattr(resp, "status_code", None):
+        body = re.sub(r"\s+", " ", (getattr(resp, "text", "") or ""))[:160]
+        return f"HTTP {resp.status_code} von {getattr(resp, 'url', '?')}: {body}".strip()
+    text = str(exc) or ""
+    return f"{type(exc).__name__}: {text}"[:300]
+
+
 def _as_list(value) -> list:
     if value is None:
         return []
@@ -122,16 +131,30 @@ class SonosMusic:
 
     # ------------------------------------------------------------------ service
     def _device(self):
-        for uid in list(self.sonos.speakers):
+        uids = list(getattr(self.sonos, "groups", {}) or {}) + list(self.sonos.speakers)
+        for uid in uids:
             try:
                 return self.sonos.zone(uid)
             except KeyError:
                 continue
         raise RuntimeError("Kein Sonos-Lautsprecher gefunden")
 
+    def _guard(self, what: str, fn):
+        """Run a blocking SMAPI step; every failure becomes a readable RuntimeError (no bare HTTP 500)."""
+        try:
+            return fn()
+        except (ValueError, RuntimeError):
+            raise
+        except Exception as exc:  # noqa: BLE001 – requests / SoCo / xml errors of all kinds
+            log.exception("Sonos YouTube Music: %s failed", what)
+            raise RuntimeError(f"{what}: {describe(exc)}") from exc
+
     def _service(self):
         if self._svc is not None:
             return self._svc
+        return self._guard("Dienst laden", self._load_service)
+
+    def _load_service(self):
         device = self._device()
         cls = _service_class(device)
         names = [n for n in cls.get_all_music_services_names() if SERVICE_RE.search(n or "")]
@@ -158,7 +181,7 @@ class SonosMusic:
             except Exception as exc:  # noqa: BLE001
                 return {"available": False, "linked": False, "error": str(exc)}
             return {"available": True, "service": svc.service_name, "auth": svc.auth_type,
-                    "linked": self.linked(), "pending": bool(self._pending)}
+                    "service_id": svc.service_id, "linked": self.linked(), "pending": bool(self._pending)}
         return await self.sonos.call(_do)
 
     # ------------------------------------------------------------------ link
@@ -168,10 +191,12 @@ class SonosMusic:
             if svc.auth_type not in ("DeviceLink", "AppLink"):
                 raise RuntimeError(f"Unbekannte Anmeldeart bei Sonos: {svc.auth_type}")
             try:
-                url = svc.begin_authentication()
-            except MusicServiceException as exc:
-                log.warning("Sonos YouTube Music link refused: %s", exc)
-                raise RuntimeError(f"Google lehnt die Verknüpfung ab: {exc}") from exc
+                url = self._guard("Verknüpfen", svc.begin_authentication)
+            except RuntimeError as exc:
+                cause = exc.__cause__
+                if isinstance(cause, MusicServiceException):
+                    raise RuntimeError(f"Google lehnt die Verknüpfung ab: {describe(cause)}") from cause
+                raise
             self._pending = {"code": svc.link_code, "device": svc.link_device_id, "at": time.time()}
             log.info("Sonos YouTube Music link started (%s)", svc.auth_type)
             return {"url": url, "code": svc.link_code}
@@ -186,10 +211,11 @@ class SonosMusic:
                 raise ValueError("Der Code ist abgelaufen – bitte neu starten")
             svc = self._service()
             try:
-                svc.complete_authentication(self._pending["code"], self._pending["device"])
-            except (MusicServiceException, MusicServiceAuthException) as exc:
+                self._guard("Bestätigung abholen",
+                            lambda: svc.complete_authentication(self._pending["code"], self._pending["device"]))
+            except RuntimeError as exc:
                 text = str(exc)
-                if any(h.lower() in text.lower() for h in PENDING_HINTS) or "NOT_LINKED" in text.upper():
+                if "RETRY" in text.upper():  # NOT_LINKED_RETRY: the user hasn't confirmed yet
                     return {"status": "pending"}
                 log.warning("Sonos YouTube Music link failed: %s", text)
                 self._pending = None
@@ -210,14 +236,12 @@ class SonosMusic:
             if not self.linked():
                 raise ValueError("YouTube Music ist noch nicht verknüpft")
             try:
-                res = svc.soap_client.call("getMetadata", [("id", item_id), ("index", index),
-                                                           ("count", count), ("recursive", 0)])
-            except MusicServiceAuthException as exc:
-                log.warning("Sonos YouTube Music browse: auth failed: %s", exc)
-                raise RuntimeError("Die Verknüpfung ist abgelaufen – bitte neu verknüpfen") from exc
-            except MusicServiceException as exc:
-                log.warning("Sonos YouTube Music browse %r failed: %s", item_id, exc)
-                raise RuntimeError(f"YouTube Music (Sonos) meldet: {exc}") from exc
+                res = self._guard("Inhalte laden", lambda: svc.soap_client.call(
+                    "getMetadata", [("id", item_id), ("index", index), ("count", count), ("recursive", 0)]))
+            except RuntimeError as exc:
+                if isinstance(exc.__cause__, MusicServiceAuthException):
+                    raise RuntimeError("Die Verknüpfung ist abgelaufen oder fehlt – bitte neu verknüpfen") from exc
+                raise
             result = res.get("getMetadataResult") or {}
             items = parse_items(result)
             return {"id": item_id, "items": items, "total": int(result.get("total") or len(items))}
@@ -295,8 +319,8 @@ class SonosMusic:
         try:
             uri = await self.sonos.call(_do)
         except Exception as exc:  # noqa: BLE001
-            log.warning("Sonos YouTube Music play %r failed: %s", item_id, exc)
-            raise RuntimeError(f"Sonos konnte „{title or item_id}“ nicht starten: {exc}") from exc
+            log.warning("Sonos YouTube Music play %r failed: %s", item_id, describe(exc))
+            raise RuntimeError(f"Sonos konnte „{title or item_id}“ nicht starten: {describe(exc)}") from exc
         log.info("Sonos YouTube Music playing %r via %s", title, uri[:80])
         self.sonos.request_poll()
         return uri

@@ -1082,6 +1082,19 @@ async def _sonos_music():
         assert uri == "x-sonos-http:ytm%3Atrack%3Aabc?sid=284&flags=8224&sn=3"
         assert "<item " in calls[1]["EnqueuedURIMetaData"]
 
+        # 2.10.1: every failure is readable (no bare HTTP 500)
+        from app.sonos_music import describe
+        resp = SimpleNamespace(status_code=403, url="https://ytm.example/smapi", text="<html> Forbidden </html>")
+        err = Exception("boom")
+        err.response = resp
+        assert describe(err) == "HTTP 403 von https://ytm.example/smapi: <html> Forbidden </html>"
+        assert describe(TypeError("x")) == "TypeError: x"
+        try:
+            sm._guard("Verknüpfen", lambda: (_ for _ in ()).throw(TypeError("argument of type 'NoneType'")))
+            raise AssertionError("guard must raise")
+        except RuntimeError as exc:
+            assert str(exc) == "Verknüpfen: TypeError: argument of type 'NoneType'"
+
 
 if __name__ == "__main__":
     asyncio.run(_music())

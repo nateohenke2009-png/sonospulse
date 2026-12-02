@@ -157,6 +157,13 @@ async def _runtime_error(_req: Request, exc: RuntimeError):
     return JSONResponse({"error": str(exc)}, status_code=502)
 
 
+@app.exception_handler(Exception)
+async def _unexpected_error(_req: Request, exc: Exception):
+    """2.10.1: never a bare "HTTP 500" in the app – name the cause so a screenshot is enough."""
+    log.exception("unexpected error")
+    return JSONResponse({"error": f"Interner Fehler – {type(exc).__name__}: {str(exc)[:200]}"}, status_code=500)
+
+
 def _local_only(request: Request) -> None:
     host = request.client.host if request.client else ""
     if host not in ("127.0.0.1", "::1"):
