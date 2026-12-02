@@ -788,12 +788,14 @@ class SonosManager:
         await self.call(self.zone(uid).join, self.zone(coord_uid))
         await self._after_topology_change()
 
-    async def unjoin(self, uid: str) -> str | None:
-        """Remove a speaker from its group. Returns the group's new coordinator if `uid` was it."""
+    async def unjoin(self, uid: str, avoid=()) -> str | None:
+        """Remove a speaker from its group. Returns the group's new coordinator if `uid` was it.
+        2.12.1: `avoid` = rooms that leave too (a Verbund) – the Chef role goes to a room that stays."""
         g = self.group_of(uid)
         new_coord: str | None = None
         if g and g.id == uid and len(g.members) > 1:
-            new_coord = next(u for u in g.members if u != uid)
+            stay = [u for u in g.members if u != uid and u not in avoid]
+            new_coord = (stay or [u for u in g.members if u != uid])[0]
             try:
                 await self.call(
                     self.zone(uid).avTransport.DelegateGroupCoordinationTo,

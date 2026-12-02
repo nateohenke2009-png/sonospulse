@@ -22,6 +22,9 @@ RUN go build -trimpath -ldflags="-s -w" -o /out/go-librespot ./cmd/daemon
 
 # ---------------------------------------------------------------- frontend
 FROM node:22-bookworm-slim AS frontend
+# 2.12.1: the page knows its version (reloads itself after an update)
+ARG BUILD_VERSION=dev
+ENV BUILD_VERSION=${BUILD_VERSION}
 WORKDIR /build
 COPY frontend/package.json ./
 RUN npm install --no-audit --no-fund

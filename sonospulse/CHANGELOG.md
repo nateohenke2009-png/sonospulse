@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.12.1 – Chef allein, App immer aktuell
+- **Chef „nur hier“ 👑:** Im Raum-Menü hat der Chef einer Gruppe jetzt zwei Knöpfe: **ganze Gruppe**
+  (wie bisher) oder **nur hier**. Mit „nur hier“ verlässt der Chef beim nächsten Lied die Gruppe und
+  spielt allein, die anderen Räume hören ihre Musik weiter (einer von ihnen wird der neue Chef). Hörst du
+  auf, geht der Raum zurück in die Gruppe. Oben steht dann z. B. „Nur Bad“.
+- **App lädt nach Updates selbst neu:** Die Android-App hat nach einem Update manchmal noch die alte
+  Oberfläche gezeigt (sie bleibt im Hintergrund offen). Jetzt merkt die Seite, dass der Server eine neue
+  Version hat, und lädt sich einmal neu. Das gilt ab dem nächsten Update, dieses eine Mal die App bitte
+  noch ganz schließen und neu öffnen.
+
 ## 2.12.0 – Jedes Gerät hat seinen eigenen Raum
 - **Verschiedene Musik direkt in SonosPulse:** Am Laptop im Bad hören, gleichzeitig am Handy im
   Wohnzimmer etwas anderes starten – ohne Spotify-App oder Cast. Jeder Raum hat dafür seinen eigenen

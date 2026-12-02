@@ -1,7 +1,7 @@
 // 2.12: every device controls its own room. The room is remembered on this device only
 // (laptop = Bad, phone = Wohnzimmer); picking a room no longer moves any music.
-import { useCallback, useMemo, useState } from 'react';
-import { setDeviceRoom } from './api.js';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { setDeviceRoom, setDeviceSolo } from './api.js';
 import { groupNow } from './groups.js';
 
 const KEY = 'sonospulse.room';
@@ -54,11 +54,19 @@ export function useMyRoom(state, command) {
   setDeviceRoom(myUid);
   const myGroup = state?.groups?.find((g) => g.members?.includes(myUid)) ?? null;
 
+  // 2.12.1: "Nur hier" – only for the Chef of a group with other rooms; everybody else plays alone anyway
+  const [soloWanted, setSolo] = useState(false);
+  const soloable = Boolean(myGroup && groupUnits(myGroup, state).length > 1 && unitOf(myUid, state)?.chef);
+  const solo = soloWanted && soloable;
+  setDeviceSolo(solo);
+  useEffect(() => { if (soloWanted && !soloable) setSolo(false); }, [soloWanted, soloable]);
+
   const mark = useCallback((uid) => {
     if (!uid) return;
     save(uid);
     setDeviceRoom(uid);
     setSaved(uid);
+    setSolo(false);
   }, []);
 
   // the whole app keeps reading state.active_group / now_playing / queue – they now mean "this device's room"
@@ -81,12 +89,13 @@ export function useMyRoom(state, command) {
     }
     if (action === 'apply_scene' && !confirmScene(args.id, state, myGroup)) return null;
     const withRoom = ['transport', 'sleep_start', 'group_all', 'attach_scene', 'play_favorite'];
+    if (action === 'play_favorite' && !args.uid && myUid) return command(action, { ...args, uid: myUid, solo });
     if (withRoom.includes(action) && !args.uid && myUid) return command(action, { ...args, uid: myUid });
     if (action === 'sleep_cancel' && !args.uid && myGroup) return command(action, { ...args, uid: myGroup.id });
     return command(action, args);
-  }, [command, mark, myUid, myGroup, state]);
+  }, [command, mark, myUid, myGroup, state, solo]);
 
-  return { myUid, myGroup, myState, mark, cmd };
+  return { myUid, myGroup, myState, mark, cmd, solo, soloable, setSolo };
 }
 
 // A scene takes its rooms. When one of them plays other music right now (somebody else listens there),

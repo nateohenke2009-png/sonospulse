@@ -486,7 +486,7 @@ class ZoneManager:
         for u in rooms:
             g = sonos.groups.get(u)
             if g and any(m not in rooms for m in g.members):
-                new = await sonos.unjoin(u)
+                new = await sonos.unjoin(u, avoid=rooms)
                 if new:
                     if router.active_speaker == u:
                         router.active_speaker = new

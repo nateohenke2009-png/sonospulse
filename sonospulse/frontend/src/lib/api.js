@@ -28,10 +28,14 @@ export async function apiGet(path) {
 // 2.12: the room this device controls – queue calls go to the player of that room
 let deviceRoom = null;
 export function setDeviceRoom(uid) { deviceRoom = uid || null; }
+// 2.12.1: "Nur hier" – this device's room is the Chef of a group but wants its own music
+let deviceSolo = false;
+export function setDeviceSolo(on) { deviceSolo = Boolean(on); }
 
 export async function apiPost(path, body) {
   let payload = body ?? {};
   if (deviceRoom && path.startsWith('queue/') && !payload.uid) payload = { ...payload, uid: deviceRoom };
+  if (deviceSolo && path.startsWith('queue/') && payload.uid === deviceRoom) payload = { ...payload, solo: true };
   const r = await fetch(`./api/${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -87,7 +91,7 @@ function restCall(action, a) {
     case 'activate_group': return apiPost('groups/active', { uid: a.uid });
     case 'group_all': return apiPost('groups/all', { uid: a.uid });
     case 'ungroup_all': return apiPost('groups/none');
-    case 'play_favorite': return apiPost('favorites/play', { id: a.id, title: a.title, uid: a.uid });
+    case 'play_favorite': return apiPost('favorites/play', { id: a.id, title: a.title, uid: a.uid, solo: a.solo });
     default: return Promise.reject(new Error(`unknown command ${action}`));
   }
 }

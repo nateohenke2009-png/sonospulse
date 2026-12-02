@@ -91,6 +91,7 @@ async def lifespan(_app: FastAPI):
     def build_state() -> dict:
         data = {**ctx.zones.augment(ctx.router.snapshot()), "queue": ctx.queue.snapshot()}
         data["views"] = ctx.players.views(data)  # 2.12: every device shows its own room
+        data["version"] = updates.current_version()  # 2.12.1: an old page in the app reloads itself after an update
         return data
 
     ctx.hub = Hub(build_state)
@@ -221,7 +222,7 @@ async def _dispatch(action: str, args: dict[str, Any]) -> Any:
     if action == "ungroup_all":
         return await r.ungroup_all()
     if action == "play_favorite":
-        result = await r.play_favorite(args.get("id"), args.get("uid"), args.get("title"))
+        result = await r.play_favorite(args.get("id"), args.get("uid"), args.get("title"), bool(args.get("solo")))
         if r.main_on() is None:
             ctx.queue.active = False  # the favorite replaced the default device – its queue steps aside
         fav = next((f for f in ctx.sonos.favorites if f["id"] == args.get("id") or f["title"] == args.get("title")), None)
@@ -331,10 +332,11 @@ async def api_music_open(body: dict = Body(...)):
 async def api_queue(action: str, body: dict | None = Body(default=None)):
     b = body or {}
     uid = b.get("uid")  # 2.12: the room of the device that sends this
+    solo = bool(b.get("solo"))  # 2.12.1: "Nur hier" – the Chef leaves its group
     if action == "play":
-        q = await ctx.players.prepare(uid)
+        q = await ctx.players.prepare(uid, solo)
     elif action in ("next", "add"):
-        q = ctx.players.view_queue(uid) or await ctx.players.prepare(uid)
+        q = ctx.players.view_queue(uid) or await ctx.players.prepare(uid, solo)
     else:
         q = ctx.players.view_queue(uid) or ctx.queue
     if action in ("play", "next", "add"):
@@ -635,7 +637,7 @@ async def api_favorites():
 async def api_play_favorite(body: dict = Body(...)):
     """{"id": "FV:2/3"} or {"title": "Hey You"}; optional "uid" = room to play in."""
     return _ok(await _dispatch("play_favorite", {"id": body.get("id"), "title": body.get("title"),
-                                                 "uid": body.get("uid")}))
+                                                 "uid": body.get("uid"), "solo": body.get("solo")}))
 
 
 @app.get("/api/art")

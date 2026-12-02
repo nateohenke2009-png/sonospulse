@@ -91,8 +91,9 @@ class Players:
         return self.queue_of(self.view_player(uid))
 
     # ------------------------------------------------------------------ start playing in a room
-    async def prepare(self, uid: str | None) -> PlayQueue:
-        """Pick (and prepare) the player that plays new music for the room `uid` (Chef rule)."""
+    async def prepare(self, uid: str | None, solo: bool = False) -> PlayQueue:
+        """Pick (and prepare) the player that plays new music for the room `uid` (Chef rule).
+        2.12.1: solo = "Nur hier" – the Chef leaves its group like a room that plays along."""
         r = self.router
         if not uid:
             return self.main_queue
@@ -100,6 +101,15 @@ class Players:
             raise KeyError(f"unknown speaker {uid}")
         unit = r.unit_of(uid)
         zone = self.zones.zone_for_unit(unit)
+        if solo and r.leads_group(uid) and r.has_others(uid):
+            name = self.sonos.speakers[uid].name
+            if zone is None:
+                raise ValueError(f"„Nur {name}“ geht nur, wenn Mehrraum eingeschaltet ist.")
+            if self.player_of_group(r.group_of(uid)) is zone:
+                raise ValueError(f"„Nur {name}“ geht gerade nicht: Die ganze Gruppe hört die Musik von {name}.")
+            zone.keep_group = False  # like a room that plays along: the Chef role moves on, the group keeps its music
+            log.info("room %s (Chef) plays alone, its group keeps playing", uid)
+            return self.zone_queue(zone)
         if r.leads_group(uid):
             coord = r.group_of(uid)
             player = self.player_of_group(coord)

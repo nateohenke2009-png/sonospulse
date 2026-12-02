@@ -232,6 +232,8 @@ Hauptgerät wie in 1.x.
 - **Chef-Regel:** Jede Gruppe hat einen Chef (👑, der Koordinator). Neue Musik am Chef → ganze Gruppe.
   Neue Musik in einem Raum, der nur mitspielt → nur dieser Raum verlässt die Gruppe; er kommt zurück,
   wenn seine Musik endet oder 10 Minuten pausiert.
+- **Chef „nur hier“ (ab 2.12.1):** Im Raum-Menü beim Chef **nur hier** wählen → neue Musik spielt nur
+  in diesem Raum, die anderen behalten ihre Musik (einer wird neuer Chef). Danach geht er zurück in die Gruppe.
 - Spielt SonosPulse schon in einem anderen Raum, übernimmt der **eigene Player des Raums** (die Geräte aus
   „Mehrere Räume“ unten). Spotify braucht dafür einmal die Auswahl des Raums in der Spotify-App.
 

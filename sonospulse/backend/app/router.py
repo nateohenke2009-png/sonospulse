@@ -374,14 +374,30 @@ class PlaybackRouter:
         on = self._streaming_on
         return on if self.source in BRIDGES and on in self.sonos.groups else None
 
+    def has_others(self, uid: str) -> bool:
+        """2.12.1: True if this room's group has rooms besides this room (its Verbund)."""
+        g = self.sonos.groups.get(self.group_of(uid))
+        unit = self.unit_of(uid)
+        return bool(g) and any(m not in unit for m in g.members)
+
     async def detach_unit(self, uid: str) -> str:
-        """Take this room (its Verbund) out of its group – the rest of the group keeps playing."""
+        """Take this room (its Verbund) out of its group – the rest of the group keeps playing.
+        2.12.1: also the Chef – the Chef role goes to a room that stays, its music keeps playing there."""
         unit = self.unit_of(uid)
         v = self.scenes.verbund_of(uid)
         coord = v["coordinator"] if v and v["coordinator"] in unit else uid
         now = time.monotonic()
         for u in unit:
             self._manual_removed[u] = now
+        lead = self.sonos.speakers[uid].group
+        if lead in unit and self.has_others(uid):
+            new = await self.sonos.unjoin(lead, avoid=unit)
+            if new:
+                if self._streaming_on == lead:
+                    self._streaming_on = new
+                if self.active_speaker in unit:
+                    self.active_speaker = new
+            await self.sonos.poll()
         await self.sonos.set_group_members(coord, unit, exact=True)
         await self.sonos.poll()
         return coord
@@ -615,18 +631,20 @@ class PlaybackRouter:
                 return f["id"]
         raise KeyError(f"Favorit „{ref}“ nicht gefunden")
 
-    async def play_favorite(self, fav_id: str | None = None, uid: str | None = None, title: str | None = None) -> None:
+    async def play_favorite(self, fav_id: str | None = None, uid: str | None = None, title: str | None = None,
+                            solo: bool = False) -> None:
         fav_id = self.find_favorite(fav_id or title or "")
-        await self.play_native(lambda coord: self.sonos.play_favorite(coord, fav_id), uid)
+        await self.play_native(lambda coord: self.sonos.play_favorite(coord, fav_id), uid, solo)
 
-    async def play_native(self, start, uid: str | None = None) -> Any:
+    async def play_native(self, start, uid: str | None = None, solo: bool = False) -> Any:
         """The speaker plays by itself (Sonos favorite) – the
         SonosPulse stream and both bridges step aside. `start(coord)` is awaited."""
         if uid:
             if uid not in self.sonos.speakers:
                 raise KeyError(f"unknown speaker {uid}")
             # 2.12 Chef rule: a room that only plays along leaves its group – the others keep their music
-            if not self.leads_group(uid):
+            # 2.12.1: "Nur hier" – the Chef leaves too
+            if not self.leads_group(uid) or (solo and self.has_others(uid)):
                 await self.detach_unit(uid)
             coord = self.group_of(uid)
             if self.zone_owner(coord) and self.zone_release:

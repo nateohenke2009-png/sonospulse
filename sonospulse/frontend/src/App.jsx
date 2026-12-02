@@ -16,6 +16,7 @@ import { accentFor, dominantColor } from './lib/color.js';
 import { useTheme } from './lib/theme.js';
 import { groupNow } from './lib/groups.js';
 import { groupUnits, unitOf, useMyRoom } from './lib/myroom.js';
+import { needsReload } from './lib/reload.js';
 
 function useIsDesktop() {
   const q = '(min-width: 1024px)';
@@ -102,7 +103,7 @@ function withZones(state) {
 
 // 2.12: picking a room only marks it for THIS device – no music moves. Groups show their rooms
 // underneath; the Chef (👑) changes the music of the whole group, any other room plays its own.
-function GroupPicker({ state, myUid, command, onError }) {
+function GroupPicker({ state, myUid, command, onError, solo, setSolo }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const groups = state?.groups ?? [];
@@ -114,8 +115,11 @@ function GroupPicker({ state, myUid, command, onError }) {
     return () => document.removeEventListener('pointerdown', close);
   }, []);
   if (!groups.length) return null;
-  const pick = (uid) => { setOpen(false); command('activate_group', { uid }).catch(onError); };
-  const label = active && mine && !mine.chef ? mine.name : active?.name;
+  const pick = (uid, alone = false) => {
+    setOpen(false);
+    command('activate_group', { uid }).then(() => setSolo(alone)).catch(onError);
+  };
+  const label = active && mine && (!mine.chef || solo) ? `${solo ? 'Nur ' : ''}${mine.name}` : active?.name;
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)}
@@ -132,7 +136,7 @@ function GroupPicker({ state, myUid, command, onError }) {
             return (
               <div key={g.id} className={grouped ? 'my-1 rounded-xl ring-1 ring-white/10' : ''}>
                 <button type="button" onClick={() => pick(g.id)}
-                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition hover:bg-white/10 ${g.id === active?.id && (!grouped || mine?.chef) ? 'bg-white/10' : ''}`}>
+                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition hover:bg-white/10 ${g.id === active?.id && !grouped ? 'bg-white/10' : ''}`}>
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{grouped ? `Gruppe ${units.map((u) => u.name).join(' + ')}` : g.name}</span>
                     {now.title && (now.playing || now.paused) && (
@@ -145,15 +149,40 @@ function GroupPicker({ state, myUid, command, onError }) {
                 </button>
                 {grouped && units.map((u) => {
                   const isMine = mine?.key === u.key && g.id === active?.id;
+                  if (u.chef) {
+                    // 2.12.1: the Chef chooses – new music for the whole group, or only here (the rest keeps playing)
+                    const opt = (alone, text) => {
+                      const on = isMine && solo === alone;
+                      return (
+                        <button type="button" onClick={() => pick(u.uid, alone)} aria-pressed={on}
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${on ? 'bg-accent text-black' : 'text-white/60 hover:bg-white/10 hover:text-white'}`}>
+                          {text}
+                        </button>
+                      );
+                    };
+                    return (
+                      <div key={u.key} className={`flex w-full items-center gap-2 rounded-xl py-1.5 pl-7 pr-1.5 text-sm ${isMine ? 'bg-white/10' : ''}`}>
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent/25 text-accent"
+                          title="Chef der Gruppe">
+                          <Crown size={13} />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{u.name}</span>
+                        <span className="segmented flex shrink-0 gap-0.5 rounded-full p-0.5">
+                          {opt(false, 'ganze Gruppe')}
+                          {opt(true, 'nur hier')}
+                        </span>
+                      </div>
+                    );
+                  }
                   return (
                     <button key={u.key} type="button" onClick={() => pick(u.uid)}
-                      className={`flex w-full items-center gap-2 rounded-xl py-2 pl-7 pr-3 text-left text-sm transition hover:bg-white/10 ${isMine && !u.chef ? 'bg-white/10' : ''}`}>
-                      <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${u.chef ? 'bg-accent/25 text-accent' : 'text-white/30'}`}
-                        title={u.chef ? 'Chef der Gruppe – Musik wechselt überall' : 'spielt mit – eigene Musik nimmt nur diesen Raum raus'}>
-                        {u.chef ? <Crown size={13} /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
+                      className={`flex w-full items-center gap-2 rounded-xl py-2 pl-7 pr-3 text-left text-sm transition hover:bg-white/10 ${isMine ? 'bg-white/10' : ''}`}>
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white/30"
+                        title="spielt mit – eigene Musik nimmt nur diesen Raum raus">
+                        <span className="h-1.5 w-1.5 rounded-full bg-current" />
                       </span>
                       <span className="min-w-0 flex-1 truncate">{u.name}</span>
-                      <span className="shrink-0 text-[11px] text-white/50">{u.chef ? 'ganze Gruppe' : 'nur hier'}</span>
+                      <span className="shrink-0 text-[11px] text-white/50">nur hier</span>
                     </button>
                   );
                 })}
@@ -161,8 +190,8 @@ function GroupPicker({ state, myUid, command, onError }) {
             );
           })}
           <p className="px-3 pb-1.5 pt-2 text-[11px] leading-snug text-white/50">
-            Gilt nur für dieses Gerät. <Crown size={11} className="inline -translate-y-px text-accent" /> Chef: neue Musik in der ganzen Gruppe.
-            Andere Räume: neue Musik nur dort, der Rest spielt weiter.
+            Gilt nur für dieses Gerät. <Crown size={11} className="inline -translate-y-px text-accent" /> Chef: neue Musik in der ganzen Gruppe
+            oder „nur hier“. Andere Räume: neue Musik nur dort. Der Rest spielt jeweils weiter.
           </p>
         </div>
       )}
@@ -174,7 +203,10 @@ export default function App() {
   const { state: rawState, connected, command: send, clockOffset } = useSonosPulse();
   const zoned = useMemo(() => withZones(rawState), [rawState]);
   // 2.12: this device's own room – state.active_group / now_playing / queue below mean "my room"
-  const { myUid, myState: state, cmd: command } = useMyRoom(zoned, send);
+  const { myUid, myState: state, cmd: command, solo, setSolo } = useMyRoom(zoned, send);
+  // 2.12.1: the server runs a newer version than this page (e.g. kept alive in the app) -> reload once
+  const serverVersion = rawState?.version;
+  useEffect(() => { if (needsReload(serverVersion)) window.location.reload(); }, [serverVersion]);
   const desktop = useIsDesktop();
   const [tab, setTab] = useState('home');
   const [view, setView] = useState(() => localStorage.getItem('sonospulse.view') || 'home'); // 2.5: Start | Haus (tablet)
@@ -237,7 +269,7 @@ export default function App() {
             <span className="text-lg font-bold tracking-tight">SonosPulse</span>
           </div>
         )}
-        <GroupPicker state={state} myUid={myUid} command={command} onError={onError} />
+        <GroupPicker state={state} myUid={myUid} command={command} onError={onError} solo={solo} setSolo={setSolo} />
         {desktop && (
           <div className="segmented ml-1 flex gap-1 rounded-full p-1">
             {[['home', 'Musik'], ['house', 'Haus']].map(([id, label]) => (
