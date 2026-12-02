@@ -28,6 +28,21 @@ function useIsDesktop() {
   return match;
 }
 
+// 2.10.4: the floating bars publish their height as a CSS variable (--top-h / --bottom-h), so the page
+// can scroll underneath them and still start/end just clear of them
+function useBarVar(name) {
+  const ro = useRef(null);
+  return useCallback((el) => {
+    ro.current?.disconnect();
+    ro.current = null;
+    if (!el) return;
+    const set = () => document.documentElement.style.setProperty(name, `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    set();
+    ro.current = new ResizeObserver(set);
+    ro.current.observe(el);
+  }, [name]);
+}
+
 function useKioskWakeLock() {
   useEffect(() => {
     const kiosk = new URLSearchParams(window.location.search).has('kiosk')
@@ -110,7 +125,7 @@ export default function App() {
   const desktop = useIsDesktop();
   const [tab, setTab] = useState('home');
   const [view, setView] = useState(() => localStorage.getItem('sonospulse.view') || 'home'); // 2.5: Start | Haus (tablet)
-  const switchView = (v) => { setView(v); localStorage.setItem('sonospulse.view', v); };
+  const switchView = (v) => { setView(v); localStorage.setItem('sonospulse.view', v); window.scrollTo({ top: 0 }); };
   const [playerOpen, setPlayerOpen] = useState(false); // 2.4: big player over everything
   const [infoOpen, setInfoOpen] = useState(false);
   const [toast, setToast] = useState(null);
@@ -175,6 +190,10 @@ export default function App() {
     </header>
   );
 
+  const topBar = useBarVar('--top-h');
+  const bottomBar = useBarVar('--bottom-h');
+  const [topSlot, setTopSlot] = useState(null);
+
   const closePlayer = useCallback(() => setPlayerOpen(false), []);
   const nowPlaying = (compact) => (
     <NowPlaying np={np} groupName={activeGroup?.name} deviceName={state?.bridges?.spotify?.device_name}
@@ -182,46 +201,52 @@ export default function App() {
       queue={state?.queue} lyrics={lyrics} />
   );
 
+  // 2.10.4: the whole page scrolls (also behind the glass bars); the music search + tabs sit in the top bar
+  const showMusic = desktop ? view !== 'house' : tab === 'home';
   return (
-    <div className="flex h-full flex-col">
+    <div className="min-h-full">
       <Backdrop cover={cover} />
-      {header}
+
+      <main className="px-4 sm:px-6"
+        style={{ paddingTop: 'calc(var(--top-h, 8rem) + 0.75rem)', paddingBottom: 'calc(var(--bottom-h, 9rem) + 1rem)' }}>
+        <div className="mx-auto w-full max-w-6xl">
+          {showMusic ? (
+            <MusicBrowser state={state} np={np} command={command} onError={onError} topSlot={topSlot} />
+          ) : desktop ? (
+            <HouseView state={state} command={command} onError={onError} />
+          ) : (
+            <>
+              <HouseView state={state} command={command} onError={onError} maxH="55vh" />
+              <div className="mt-6"><RoomsPanel state={state} command={command} onError={onError} /></div>
+            </>
+          )}
+        </div>
+      </main>
+
+      <div ref={topBar} className="bar-glass fixed inset-x-0 top-0 z-20">
+        {header}
+        <div ref={setTopSlot} className="mx-auto w-full max-w-6xl px-4 empty:hidden sm:px-6" />
+      </div>
 
       {desktop ? (
-        <main className="flex min-h-0 flex-1 flex-col px-6 pb-4">
-          <div className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col pt-2">
-            {view === 'house' ? (
-              <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2">
-                <HouseView state={state} command={command} onError={onError} />
-              </div>
-            ) : <MusicBrowser state={state} np={np} command={command} onError={onError} />}
-          </div>
-          <div className="mx-auto mt-3 w-full max-w-6xl">
+        <div ref={bottomBar} className="pointer-events-none fixed inset-x-0 bottom-0 z-20 px-6 pb-4">
+          <div className="pointer-events-auto mx-auto w-full max-w-6xl">
             <MiniPlayer np={np} group={activeGroup} clockOffset={clockOffset} command={command} onError={onError}
               onOpen={() => setPlayerOpen(true)} wide />
           </div>
-        </main>
+        </div>
       ) : (
-        <>
-          <main className="scroll-thin scroll-fade min-h-0 flex-1 overflow-y-auto px-4 py-3">
-            {tab === 'home' && <MusicBrowser state={state} np={np} command={command} onError={onError} />}
-            {tab === 'rooms' && (
-              <>
-                <HouseView state={state} command={command} onError={onError} maxH="55vh" />
-                <div className="mt-6"><RoomsPanel state={state} command={command} onError={onError} /></div>
-              </>
-            )}
-          </main>
-          <div className="px-2 pb-2">
+        <div ref={bottomBar} className="pointer-events-none fixed inset-x-0 bottom-0 z-20">
+          <div className="pointer-events-auto px-2 pb-2">
             <MiniPlayer np={np} group={activeGroup} clockOffset={clockOffset} command={command} onError={onError}
               onOpen={() => setPlayerOpen(true)} />
           </div>
-          <nav className="glass-strong pb-safe grid grid-cols-2 border-x-0 border-b-0">
+          <nav className="glass-strong pb-safe pointer-events-auto grid grid-cols-2 border-x-0 border-b-0">
             {[
               ['home', 'Start', HomeIcon],
               ['rooms', 'Haus', Rooms],
             ].map(([id, label, Icon]) => (
-              <button key={id} type="button" onClick={() => setTab(id)}
+              <button key={id} type="button" onClick={() => { setTab(id); window.scrollTo({ top: 0 }); }}
                 className={`flex flex-col items-center gap-1 py-2 text-xs font-semibold transition ${tab === id ? 'text-white' : 'text-white/45'}`}>
                 <span className={`flex h-8 w-16 items-center justify-center rounded-full transition duration-300 ${tab === id ? 'bg-white/15' : ''}`}>
                   <Icon size={22} />
@@ -230,7 +255,7 @@ export default function App() {
               </button>
             ))}
           </nav>
-        </>
+        </div>
       )}
 
       <BigPlayer open={playerOpen} onClose={closePlayer} wide={desktop} nowPlaying={nowPlaying(!desktop)}
@@ -241,7 +266,8 @@ export default function App() {
         state={state} command={command} onError={onError} />
 
       {toast && (
-        <div className="animate-in fixed bottom-40 left-1/2 z-50 -translate-x-1/2 rounded-full bg-red-500/90 px-5 py-2.5 text-sm font-medium text-pure-white shadow-xl lg:bottom-28">
+        <div className="animate-in fixed left-1/2 z-50 -translate-x-1/2 rounded-full bg-red-500/90 px-5 py-2.5 text-sm font-medium text-pure-white shadow-xl"
+          style={{ bottom: 'calc(var(--bottom-h, 9rem) + 0.75rem)' }}>
           {toast}
         </div>
       )}

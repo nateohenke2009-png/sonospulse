@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { apiGet, apiPost, apiSend, artUrl } from '../lib/api.js';
 import { Sheet } from './Controls.jsx';
 import Home, { Eq, ItemMenu, isPlayingItem } from './Home.jsx';
@@ -372,7 +373,7 @@ function YouTubeHome({ onAction, busy, onError }) {
  * Browse & search Spotify / YouTube Music / Sonos favorites and play in the active group –
  * made for a living-room tablet, no phone needed.
  */
-export default function MusicBrowser({ state, np, command, onError, onPlayed }) {
+export default function MusicBrowser({ state, np, command, onError, onPlayed, topSlot }) {
   const [tab, setTab] = useState('home');
   const [menu, setMenu] = useState(null); // 2.4: long-press menu
   const [spSetup, setSpSetup] = useState(false); // 2.7: own Spotify connection
@@ -451,9 +452,12 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed }) 
   };
   const unavailable = svc && !svc.available;
 
-  return (
-    <BrowserCtx.Provider value={{ np, onMenu: setMenu }}>
-    <div className="flex h-full min-h-0 flex-col">
+  // 2.10.4: the page scrolls as a whole now – a new list starts at the top
+  useEffect(() => { window.scrollTo({ top: 0 }); }, [tab, q, opened]);
+
+  // 2.10.4: search + tabs live in the floating glass bar at the top (topSlot), the list scrolls behind it
+  const bar = (
+    <>
       <div className="relative mb-3">
         <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Song, Album, Künstler suchen"
@@ -474,11 +478,18 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed }) 
           ))}
         </div>
       )}
+    </>
+  );
+
+  return (
+    <BrowserCtx.Provider value={{ np, onMenu: setMenu }}>
+    <div>
+      {topSlot ? createPortal(bar, topSlot) : bar}
 
       {activeName && (tab !== 'home' || q || opened) && <div className="mb-2 px-1 text-xs text-white/45">Spielt in: <b className="text-white/70">{activeName}</b> (oben wechseln)</div>}
       {notice && <div className="animate-in mb-2 rounded-xl bg-emerald-500/15 px-3 py-2 text-sm text-emerald-200">{notice}</div>}
 
-      <div className="scroll-thin -mx-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-6">
+      <div className="overflow-x-hidden pb-2">
         {opened ? (
           <Detail item={opened} onBack={() => setOpened(null)} onError={onError} onPlayed={onPlayed} onNotice={setNotice} />
         ) : q ? (

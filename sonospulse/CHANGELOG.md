@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.4 – Inhalt läuft unter Glas durch
+- **Handy und PC:** Kopfzeile, Suche und Tabs schweben oben als mattes Glas, der Player unten frei
+  darüber. Die Seite scrollt über die ganze Höhe und läuft sichtbar verschwommen darunter durch –
+  mehr Platz für Musik, kein harter Rand mehr. Hell und dunkel.
+- Beim Wechsel von Tab, Suche oder Playlist startet die Liste wieder oben.
+
 ## 2.10.3 – YouTube-Cookie hält länger
 - **SonosPulse erneuert den YouTube-Music-Cookie nicht mehr selbst.** Das Erneuern alle ~10 Minuten
   (seit 2.5) hat die Anmeldung eher beendet: YouTube meldet eine Sitzung ab, wenn sie zu oft oder an
