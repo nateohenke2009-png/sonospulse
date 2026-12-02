@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiSend, artUrl } from '../lib/api.js';
 import { useLongPress, useSwipe } from '../lib/gestures.js';
-import { Close, Down, Pause, Play, Plus, Up } from './Icons.jsx';
+import { Check, Close, Crown, Down, Pause, Play, Plus, Up } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
+import { unitOf } from '../lib/myroom.js';
 
 const FLOOR_KEY = 'sonospulse.floor';
 const imgUrl = (image) => (image ? `./api/house/img/${image}` : '');
@@ -76,6 +77,10 @@ function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly }
   if (!sp) return null;
   const t = now;
   const active = g && g.id === state?.active_group;
+  // 2.12: 👑 = Chef of a group; the ring marks the room this device controls
+  const unit = g?.members?.length > 1 ? unitOf(uid, state) : null;
+  const mine = state?.my_room && unitOf(state.my_room, state)?.key === unitOf(uid, state)?.key
+    && state?.groups?.find((x) => x.members?.includes(state.my_room))?.id === g?.id;
   return (
     <button type="button" disabled={readOnly} onClick={() => onSelect?.(uid)} {...(readOnly ? {} : press)}
       className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 outline-none"
@@ -91,8 +96,11 @@ function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly }
       ) : (
         <span className={`h-4 w-4 rounded-full ring-2 ${selected ? 'bg-white ring-white' : active ? 'bg-accent ring-white/80' : 'bg-white/70 ring-black/40'}`} />
       )}
-      <span className={`max-w-[11rem] rounded-xl px-2 py-1 text-center leading-tight backdrop-blur ${playing ? 'bg-black/70' : 'bg-black/50'}`}>
-        <span className="block truncate text-xs font-semibold">{sp.name}</span>
+      <span className={`max-w-[11rem] rounded-xl px-2 py-1 text-center leading-tight backdrop-blur ${playing ? 'bg-black/70' : 'bg-black/50'} ${mine ? 'ring-2 ring-accent' : ''}`}>
+        <span className="flex items-center justify-center gap-1 truncate text-xs font-semibold">
+          {unit?.chef && <Crown size={11} className="shrink-0 text-accent" aria-label="Chef der Gruppe" />}
+          <span className="truncate">{sp.name}</span>
+        </span>
         {playing && t.title && <span className="block truncate text-[11px] text-accent">{t.title} · {sp.volume}</span>}
       </span>
     </button>
@@ -140,14 +148,25 @@ function RoomBar({ uid, state, command, onError, onClose }) {
   const active = state?.groups?.find((x) => x.id === state?.active_group);
   const inActive = active?.members?.includes(uid);
   const t = now;
+  const unit = g?.members?.length > 1 ? unitOf(uid, state) : null;
+  const mine = state?.my_room && unitOf(state.my_room, state)?.key === unitOf(uid, state)?.key
+    && state?.groups?.find((x) => x.members?.includes(state.my_room))?.id === g?.id;
   return (
     <div className="glass-strong animate-in mt-3 flex flex-wrap items-center gap-3 rounded-2xl p-3">
-      <div className="min-w-0 flex-1">
-        <div className="truncate font-semibold">{sp.name}</div>
+      <div className="min-w-0 flex-1 basis-full sm:basis-0">
+        <div className="flex items-center gap-1.5 truncate font-semibold">
+          {unit?.chef && <Crown size={14} className="shrink-0 text-accent" />}
+          <span className="truncate">{sp.name}</span>
+        </div>
         <div className="truncate text-xs text-white/55">
           {playing && t.title ? `${t.title}${t.artist ? ` · ${t.artist}` : ''}` : 'frei'}
-          {g?.members?.length > 1 ? ` · Gruppe „${g.name}“` : ''}
+          {unit ? (unit.chef ? ' · Chef der Gruppe' : ` · spielt mit in „${g.name}“`) : ''}
         </div>
+        {unit && mine && (
+          <div className="mt-0.5 text-[11px] text-white/55">
+            {unit.chef ? 'Neue Musik läuft in der ganzen Gruppe.' : 'Neue Musik läuft nur hier – die Gruppe spielt weiter.'}
+          </div>
+        )}
       </div>
       <button type="button" aria-label={playing ? 'Pause' : 'Wiedergabe'}
         onClick={() => command('transport', { action: playing ? 'pause' : 'play', uid }).catch(onError)}
@@ -163,8 +182,12 @@ function RoomBar({ uid, state, command, onError, onClose }) {
           {inActive ? 'Aus Gruppe nehmen' : <><Plus size={14} /> zu „{active.name}“</>}
         </button>
       )}
-      <button type="button" onClick={() => command('activate_group', { uid }).catch(onError)}
-        className="chip bg-accent/25 px-3 py-2 text-sm ring-1 ring-accent/50">Hier steuern</button>
+      {mine ? (
+        <span className="chip bg-accent/25 px-3 py-2 text-sm ring-1 ring-accent/50"><Check size={14} /> Dein Raum</span>
+      ) : (
+        <button type="button" onClick={() => command('activate_group', { uid }).catch(onError)}
+          className="chip bg-accent/25 px-3 py-2 text-sm ring-1 ring-accent/50">Hier steuern</button>
+      )}
       <button type="button" aria-label="Schließen" onClick={onClose} className="btn-icon h-9 w-9 text-white/50"><Close size={16} /></button>
     </div>
   );
@@ -247,7 +270,10 @@ export default function HouseView({ state, command, onError, readOnly = false, m
               <GroupLines floor={floor} state={state} />
               {Object.entries(floor.rooms).map(([uid, pos]) => (
                 <Marker key={uid} uid={uid} pos={pos} state={state} selected={selected === uid} readOnly={readOnly}
-                  onSelect={(u) => setSelected((s) => (s === u ? null : u))} onToggleGroup={toggleGroup} />
+                  onSelect={(u) => {
+                    setSelected((s) => (s === u ? null : u));
+                    command('activate_group', { uid: u }).catch(onError); // 2.12: tapping marks the room for this device
+                  }} onToggleGroup={toggleGroup} />
               ))}
             </FloorCanvas>
           </div>
@@ -258,7 +284,7 @@ export default function HouseView({ state, command, onError, readOnly = false, m
         <RoomBar uid={selected} state={state} command={command} onError={onError} onClose={() => setSelected(null)} />
       )}
       {!readOnly && !selected && (
-        <p className="mt-2 px-1 text-xs text-white/40">Raum antippen zum Steuern · gedrückt halten = zur aktiven Gruppe dazu/weg · wischen = Stockwerk wechseln</p>
+        <p className="mt-2 px-1 text-xs text-white/40">Raum antippen = dein Raum auf diesem Gerät · gedrückt halten = zu deinem Raum dazu/weg · wischen = Stockwerk wechseln</p>
       )}
     </div>
   );

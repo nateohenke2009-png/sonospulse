@@ -690,8 +690,8 @@ def needs_alternative(reason: str) -> bool:
     return any(h in low for h in _ALTERNATIVE_HINTS)
 
 
-async def _yt_direct(self: MusicService, ref: str):
-    return await self.http.post(f"{self.yt}/control/direct", json={"videos": [ref], "client": "YTMUSIC"},
+async def _yt_direct(self: MusicService, ref: str, base: str | None = None):
+    return await self.http.post(f"{base or self.yt}/control/direct", json={"videos": [ref], "client": "YTMUSIC"},
                                 timeout=60.0)  # yt-dlp may need a while on small hosts
 
 
@@ -797,14 +797,26 @@ async def _ytm_for(self: MusicService, item: dict):
     return await self._ytmusic()
 
 
-async def start_queue_item(self: MusicService, item: dict, upcoming: dict | None = None) -> None:
+async def start_queue_item(self: MusicService, item: dict, upcoming: dict | None = None,
+                           yt: str | None = None, librespot: str | None = None, room: str | None = None) -> None:
+    """Play one queue item. 2.12: `yt` / `librespot` / `room` address a zone (a room's own player)."""
+    yt = yt or self.yt
     if item["source"] == "spotify":
-        await self._spotify_token()
-        r = await self.http.post(f"{self.librespot}/player/play", json={"uri": item["ref"]})
+        if librespot is None:
+            await self._spotify_token()
+        try:
+            r = await self.http.post(f"{librespot or self.librespot}/player/play", json={"uri": item["ref"]})
+        except httpx.HTTPError as exc:
+            raise RuntimeError("Spotify-Dienst von SonosPulse läuft nicht") from exc
+        if r.status_code >= 400 and room:
+            # a room's own Spotify device only knows an account after it was picked once in the app
+            raise RuntimeError(
+                f"Spotify in „{room}“: Wähle „{room}“ einmal in deiner Spotify-App aus – danach geht es "
+                "auch hier. YouTube Music geht sofort.")
         if r.status_code >= 400:
             raise RuntimeError(f"Spotify konnte nicht starten (HTTP {r.status_code})")
     else:
-        r = await _yt_direct(self, item["ref"])
+        r = await _yt_direct(self, item["ref"], yt)
         if r.status_code >= 400:
             reason = _yt_error(r)
             alt = await _yt_alternative(self, item) if needs_alternative(reason) else None
@@ -813,14 +825,14 @@ async def start_queue_item(self: MusicService, item: dict, upcoming: dict | None
                          item.get("title"), reason, alt)
                 # the queue keeps this very dict: it now follows the version that really plays
                 item["alt_of"], item["ref"] = item["ref"], alt
-                r = await _yt_direct(self, alt)
+                r = await _yt_direct(self, alt, yt)
                 if r.status_code >= 400:
                     reason = f"{reason}; auch die freie Version geht nicht ({_yt_error(r)})"
             if r.status_code >= 400:
                 raise RuntimeError(f"„{item.get('title') or item['ref']}“ lässt sich nicht abspielen: {reason}")
     if upcoming and upcoming["source"] == "youtube":
         # resolve the next YouTube song in the background -> shorter gap between songs
-        asyncio.create_task(self.http.post(f"{self.yt}/control/prefetch", json={"videoId": upcoming["ref"]}))
+        asyncio.create_task(self.http.post(f"{yt}/control/prefetch", json={"videoId": upcoming["ref"]}))
 
 
 async def youtube_home(self: MusicService, pid: str) -> dict:

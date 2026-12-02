@@ -15,6 +15,19 @@ export function isStreamGroup(g, state) {
 /** {playing, paused, title, artist, cover} for a group card / picker / house marker. */
 export function groupNow(g, state) {
   if (!g) return { playing: false, paused: false, title: '', artist: '', cover: '' };
+  // 2.12: groups fed by SonosPulse (default device or a room's own player) – the server says what plays there
+  const view = state?.views?.[g.id];
+  if (view?.player && view.now_playing) {
+    const np = view.now_playing;
+    const title = np.title || '';
+    return {
+      playing: Boolean(np.playing && title),
+      paused: Boolean(!np.playing && title),
+      title,
+      artist: np.artist || '',
+      cover: np.cover || '',
+    };
+  }
   if (!g.zoneName && isStreamGroup(g, state)) {
     const np = state?.now_playing ?? {};
     const ours = ['spotify', 'youtube'].includes(state?.source) && np.title;

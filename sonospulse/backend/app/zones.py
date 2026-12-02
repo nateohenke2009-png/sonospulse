@@ -69,6 +69,10 @@ class ExtraZone:
     coordinator: str | None = None  # speaker uid that received the stream
     borrowed: dict[str, str] = field(default_factory=dict)  # room -> a room that stayed in its old group
     idle_since: float | None = None
+    # 2.12: started from the dashboard by the group's Chef -> play to the whole group as it is
+    # (no borrowing); the zone's own play queue (players.py)
+    keep_group: bool = False
+    queue: Any = None
 
     @property
     def id(self) -> str:
@@ -401,6 +405,11 @@ class ZoneManager:
                     await self.end(zone, "disconnected")
         except Exception:  # noqa: BLE001
             log.exception("zone %s: event %s/%s failed", zone.id, source, event)
+        if zone.queue is not None:  # 2.12: the zone's own queue moves on when a song ends
+            try:
+                await zone.queue.on_bridge_event(source, event, st)
+            except Exception:  # noqa: BLE001
+                log.exception("zone %s: queue event %s/%s failed", zone.id, source, event)
         self.notify()
 
     async def activate(self, zone: ExtraZone, source: str) -> None:
@@ -417,6 +426,9 @@ class ZoneManager:
                 zone.active = True
                 return
             coord = zone.zdef.coordinator if zone.zdef.coordinator in rooms else rooms[0]
+            if zone.keep_group:
+                await self._play_to_group(zone, source, rooms, coord)
+                return
             g = self.sonos.groups.get(self.sonos.speakers[coord].group)
             on_target = bool(
                 zone.active and g and g.id == coord and set(g.members) == set(rooms)
@@ -429,6 +441,37 @@ class ZoneManager:
                 await self.sonos.play_stream(coord, self.stream_uri(zone), zone.path)
             zone.active, zone.coordinator = True, coord
             zone.idle_since = None
+
+    async def _play_to_group(self, zone: ExtraZone, source: str, rooms: list[str], coord: str) -> None:
+        """2.12: the room leads its group (Chef) -> the whole group plays this zone, nobody is borrowed."""
+        lead = self.sonos.groups.get(self.sonos.speakers[coord].group)
+        if lead is None:
+            return
+        if zone.zdef.kind == "verbund" and any(self.sonos.speakers[u].group != lead.id for u in rooms):
+            await self.sonos.set_group_members(lead.id, rooms, exact=False)  # complete the Verbund
+            await self.sonos.poll()
+            lead = self.sonos.groups.get(self.sonos.speakers[coord].group) or lead
+        on_target = bool(zone.active and zone.path in (lead.uri or "") and lead.transport == "PLAYING")
+        if not on_target:
+            log.info("zone %s: %s starts in the whole group of %s", zone.id, source, lead.id)
+            await self.sonos.play_stream(lead.id, self.stream_uri(zone), zone.path)
+        zone.active, zone.coordinator = True, lead.id
+        zone.idle_since = None
+
+    def zone_for_unit(self, rooms: list[str]) -> ExtraZone | None:
+        """2.12: the zone of exactly this room (or Verbund)."""
+        want = set(rooms)
+        for zone in self.zones.values():
+            if zone.zdef.kind in ("room", "verbund") and set(zone.zdef.rooms) == want:
+                return zone
+        return None
+
+    async def release(self, coord: str) -> None:
+        """2.12: something else (a Sonos favorite) takes over this group – end the zone, keep the rooms here."""
+        zone = self.zone_for_group(coord)
+        if zone:
+            zone.borrowed.clear()
+            await self.end(zone, "Sonos favorite took over")
 
     async def _borrow(self, zone: ExtraZone, rooms: list[str], coord: str) -> None:
         sonos, router = self.sonos, self.router
@@ -470,6 +513,9 @@ class ZoneManager:
                 await self.muxer.set_zone_state(zone.id, None, False)
             await self._return_rooms(zone)
             zone.active, zone.source, zone.coordinator, zone.idle_since = False, None, None, None
+            zone.keep_group = False
+            if zone.queue is not None:
+                zone.queue.active = False
         self.notify()
 
     async def _return_rooms(self, zone: ExtraZone) -> None:

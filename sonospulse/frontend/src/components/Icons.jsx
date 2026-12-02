@@ -98,3 +98,7 @@ export const Folder = ({ size = 16, ...p }) => (
 export const Music = ({ size = 22, ...p }) => (
   <svg {...stroke(size, p)}><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>
 );
+// 2.12: the Chef (coordinator) of a group
+export const Crown = ({ size = 14, ...p }) => (
+  <svg {...base(size, p)}><path d="M3.2 7.6a.8.8 0 0 1 1.3-.62l3.9 3.1 2.9-5.1a.8.8 0 0 1 1.4 0l2.9 5.1 3.9-3.1a.8.8 0 0 1 1.3.62l-1.5 9.2a1 1 0 0 1-1 .84H5.7a1 1 0 0 1-1-.84L3.2 7.6Z" /><rect x="5.5" y="18.8" width="13" height="2" rx="1" /></svg>
+);

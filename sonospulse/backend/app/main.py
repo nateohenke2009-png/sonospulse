@@ -31,6 +31,7 @@ from .history import History, HouseStore
 from . import updates
 from .lyrics import Lyrics
 from .music import MusicService
+from .players import Players
 from .playqueue import PlayQueue
 from .zones import ZoneManager
 
@@ -52,6 +53,7 @@ class Ctx:
     history: History
     house: HouseStore
     queue: PlayQueue
+    players: Players
     art: ArtProxy
 
 
@@ -86,7 +88,12 @@ async def lifespan(_app: FastAPI):
             return False
         return True
 
-    ctx.hub = Hub(lambda: {**ctx.zones.augment(ctx.router.snapshot()), "queue": ctx.queue.snapshot()})
+    def build_state() -> dict:
+        data = {**ctx.zones.augment(ctx.router.snapshot()), "queue": ctx.queue.snapshot()}
+        data["views"] = ctx.players.views(data)  # 2.12: every device shows its own room
+        return data
+
+    ctx.hub = Hub(build_state)
     ctx.sonos = SonosManager(settings, on_sonos_change)
     ctx.muxer = MuxerClient(settings)
     ctx.spotify = SpotifyBridge(settings, on_bridge_event)
@@ -96,6 +103,7 @@ async def lifespan(_app: FastAPI):
     ctx.router.zone_owner = ctx.zones.owns
     ctx.router.zone_pause = lambda coord: ctx.zones.transport(coord, "pause")
     ctx.router.zone_transport = ctx.zones.transport
+    ctx.router.zone_release = ctx.zones.release
     ctx.art = ArtProxy(lambda: {sp.ip for sp in ctx.sonos.speakers.values()})
     ctx.music = MusicService(settings, ctx.router)
     ctx.lyrics = Lyrics()
@@ -108,6 +116,7 @@ async def lifespan(_app: FastAPI):
         notify=ctx.hub.notify,
     )
     ctx.router.queue_transport = queue_transport
+    ctx.players = Players(settings, ctx.sonos, ctx.router, ctx.zones, ctx.queue, ctx.music, ctx.hub.notify)
 
     await ctx.muxer.set_state(None, False, force=True)
     ctx.hub.start()
@@ -190,6 +199,10 @@ async def health():
 async def _dispatch(action: str, args: dict[str, Any]) -> Any:
     r = ctx.router
     if action == "transport":
+        # 2.12: next / previous for a room walk the queue of the player playing there
+        if await ctx.players.transport(args["action"], args.get("position"), args.get("uid")):
+            ctx.hub.notify()
+            return None
         return await r.transport(args["action"], args.get("position"), args.get("uid"))
     if action == "speaker_volume":
         return await r.speaker_volume(args["uid"], int(args["volume"]))
@@ -204,12 +217,13 @@ async def _dispatch(action: str, args: dict[str, Any]) -> Any:
     if action == "activate_group":
         return await r.activate_group(args["uid"])
     if action == "group_all":
-        return await r.group_all()
+        return await r.group_all(args.get("uid"))
     if action == "ungroup_all":
         return await r.ungroup_all()
     if action == "play_favorite":
-        ctx.queue.active = False  # a Sonos favorite plays natively – the queue steps aside
         result = await r.play_favorite(args.get("id"), args.get("uid"), args.get("title"))
+        if r.main_on() is None:
+            ctx.queue.active = False  # the favorite replaced the default device – its queue steps aside
         fav = next((f for f in ctx.sonos.favorites if f["id"] == args.get("id") or f["title"] == args.get("title")), None)
         if fav:
             ctx.history.add({"service": "sonos", "kind": "favorite", "id": fav["id"], "title": fav["title"],
@@ -247,7 +261,7 @@ async def _dispatch(action: str, args: dict[str, Any]) -> Any:
     if action == "scene_volume":
         return await r.scene_volume(args["id"], int(args["volume"]), args.get("phase"))
     if action == "attach_scene":
-        return await r.attach_scene(args["id"])
+        return await r.attach_scene(args["id"], args.get("uid"))
     if action == "detach_scene":
         return await r.detach_scene(args["id"])
     raise ValueError(f"unknown command {action}")
@@ -316,7 +330,13 @@ async def api_music_open(body: dict = Body(...)):
 @app.post("/api/queue/{action}")
 async def api_queue(action: str, body: dict | None = Body(default=None)):
     b = body or {}
-    q = ctx.queue
+    uid = b.get("uid")  # 2.12: the room of the device that sends this
+    if action == "play":
+        q = await ctx.players.prepare(uid)
+    elif action in ("next", "add"):
+        q = ctx.players.view_queue(uid) or await ctx.players.prepare(uid)
+    else:
+        q = ctx.players.view_queue(uid) or ctx.queue
     if action in ("play", "next", "add"):
         if b.get("tracks"):
             # 2.3: already expanded songs, e.g. "play this playlist from song 5 on"
@@ -530,8 +550,8 @@ async def api_speaker_mute(uid: str, body: dict | None = Body(default=None)):
 
 
 @app.post("/api/groups/all")
-async def api_group_all():
-    return _ok(await _dispatch("group_all", {}))
+async def api_group_all(body: dict | None = Body(default=None)):
+    return _ok(await _dispatch("group_all", {"uid": (body or {}).get("uid")}))
 
 
 @app.post("/api/groups/none")
@@ -602,7 +622,7 @@ async def api_scene_action(scene_id: str, action: str, body: dict | None = Body(
     if action == "volume":
         return _ok(await _dispatch("scene_volume", {"id": scene_id, "volume": b["volume"], "phase": b.get("phase")}))
     if action in ("apply", "attach", "detach"):
-        return _ok(await _dispatch(f"{action}_scene", {"id": scene_id}))
+        return _ok(await _dispatch(f"{action}_scene", {"id": scene_id, "uid": b.get("uid")}))
     raise ValueError(f"unknown scene action {action}")
 
 

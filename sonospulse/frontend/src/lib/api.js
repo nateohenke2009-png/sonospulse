@@ -25,11 +25,17 @@ export async function apiGet(path) {
   return r.json();
 }
 
+// 2.12: the room this device controls – queue calls go to the player of that room
+let deviceRoom = null;
+export function setDeviceRoom(uid) { deviceRoom = uid || null; }
+
 export async function apiPost(path, body) {
+  let payload = body ?? {};
+  if (deviceRoom && path.startsWith('queue/') && !payload.uid) payload = { ...payload, uid: deviceRoom };
   const r = await fetch(`./api/${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body ?? {}),
+    body: JSON.stringify(payload),
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
@@ -69,7 +75,7 @@ function restCall(action, a) {
     case 'update_scene': return apiSend('PUT', `scenes/${enc(a.id)}`, a.data || {});
     case 'delete_scene': return apiSend('DELETE', `scenes/${enc(a.id)}`);
     case 'apply_scene': return apiPost(`scenes/${enc(a.id)}/apply`);
-    case 'attach_scene': return apiPost(`scenes/${enc(a.id)}/attach`);
+    case 'attach_scene': return apiPost(`scenes/${enc(a.id)}/attach`, { uid: a.uid });
     case 'detach_scene': return apiPost(`scenes/${enc(a.id)}/detach`);
     case 'scene_volume': return apiPost(`scenes/${enc(a.id)}/volume`, { volume: a.volume, phase: a.phase });
     case 'transport': return apiPost(`transport/${a.action}`, { position: a.position, uid: a.uid });
@@ -79,7 +85,7 @@ function restCall(action, a) {
     case 'group_mute': return apiPost(`groups/${enc(a.coordinator)}/mute`, { mute: a.mute });
     case 'set_member': return apiPost(`groups/${enc(a.coordinator)}/members/${enc(a.uid)}`, { member: a.member });
     case 'activate_group': return apiPost('groups/active', { uid: a.uid });
-    case 'group_all': return apiPost('groups/all');
+    case 'group_all': return apiPost('groups/all', { uid: a.uid });
     case 'ungroup_all': return apiPost('groups/none');
     case 'play_favorite': return apiPost('favorites/play', { id: a.id, title: a.title, uid: a.uid });
     default: return Promise.reject(new Error(`unknown command ${action}`));

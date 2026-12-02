@@ -697,7 +697,7 @@ async def _yt_premium_fallback():
     played.clear()
     item = {"source": "youtube", "ref": "PREM3", "title": "Mein Heroin", "subtitle": "Danger Dan"}
 
-    async def locked(_self, ref):  # PREM3 is refused like the others
+    async def locked(_self, ref, _base=None):  # PREM3 is refused like the others
         played.append(ref)
         if ref == "PREM3":
             return httpx.Response(409, json={"ok": False, "status": {"error": "only available to Music Premium members"}})
@@ -1036,7 +1036,113 @@ async def _music():
     assert sent[-1] == (["player", "play"], {"uri": "spotify:album:9", "skip_to_uri": "spotify:track:1"}), sent
 
 
+async def _players():
+    """2.12: every device its own room – Chef rule, own player per room, the default device stays put."""
+    from types import SimpleNamespace
+
+    from app.bridges import BridgeState
+    from app.players import MAIN, Players
+    from app.playqueue import PlayQueue
+    from app.router import PlaybackRouter
+    from app.zones import ZoneManager
+
+    with tempfile.TemporaryDirectory() as d:
+        settings = Settings(data_dir=d, lan_ip="10.0.0.1")
+        main_stream = settings.stream_uri("10.0.0.1")
+        # Nate listens in Bad + Küche (Bad is the Chef) via the default device; Wohn + Garten play together
+        house = FakeHouse({"BAD": ["BAD", "KUECHE"], "WOHN": ["WOHN", "GARTEN"], "BUERO": ["BUERO"]},
+                          {"BAD": main_stream})
+        house.set_volume = lambda *_a, **_k: None
+
+        def bridge(name):
+            return SimpleNamespace(state=BridgeState(name), command=lambda *a, **k: asyncio.sleep(0), senders=[])
+
+        router = PlaybackRouter(settings, house, FakeMuxer(), bridge("spotify"), bridge("youtube"), lambda: None)
+        router.source, router._streaming_on, router.active_speaker = "youtube", "BAD", "BAD"
+        router.bridges["youtube"].state.playing = True
+        zones = ZoneManager(settings, house, FakeMuxer(), router, notify=lambda: None, spawn=False)
+        router.zone_owner = zones.owns
+        router.zone_release = zones.release
+        await zones.sync()
+        for z in zones.zones.values():
+            z.spotify, z.youtube = bridge("spotify"), bridge("youtube")
+        started = []
+
+        async def start_queue_item(item, upcoming=None, yt=None, librespot=None, room=None):
+            started.append((item["ref"], yt, room))
+
+        main_q = PlayQueue(d, lambda item: start_queue_item(item), router._pause_bridge, lambda: None)
+        players = Players(settings, house, router, zones, main_q, SimpleNamespace(start_queue_item=start_queue_item),
+                          lambda: None)
+        song = [{"source": "youtube", "ref": "SONG_B", "title": "B"}]
+
+        # Chef rule: Bad leads its group -> the default device keeps playing there
+        assert router.leads_group("BAD") and not router.leads_group("KUECHE")
+        assert await players.prepare("BAD") is main_q
+
+        # Dad marks Küche (plays along with Bad) and starts a song -> Küche's own player, only Küche
+        kueche = zones.zone_for_unit(["KUECHE"])
+        q = await players.prepare("KUECHE")
+        assert q is kueche.queue and not kueche.keep_group
+        await q.play_now(song)
+        assert started[-1] == ("SONG_B", f"http://127.0.0.1:{settings.yt_control_port}/zones/{kueche.id}", "Kueche")
+        kueche.youtube.state.playing = True
+        await zones.on_event(kueche, "youtube", "playing")
+        assert house.groups["BAD"].members == ["BAD"] and house.groups["BAD"].uri == main_stream, house.groups
+        assert house.groups["KUECHE"].uri.endswith(kueche.path) and kueche.borrowed == {"KUECHE": "BAD"}
+        assert router.active_speaker == "BAD" and router.main_on() == "BAD"
+        # what every device sees: Bad -> default device, Küche -> its own player with its own queue
+        views = players.views({"active_group": "BAD", "now_playing": {"title": "A"}, "queue": main_q.snapshot()})
+        assert views["BAD"]["player"] == MAIN and views["KUECHE"]["player"] == kueche.id
+        assert views["KUECHE"]["queue"]["items"][0]["ref"] == "SONG_B"
+        assert views["WOHN"]["player"] is None
+        # next in Küche walks Küche's queue, not Nate's
+        await q.add([{"source": "youtube", "ref": "SONG_C"}])
+        assert await players.transport("next", None, "KUECHE") and started[-1][0] == "SONG_C"
+        assert not await players.transport("next", None, "WOHN")
+
+        # Wohn leads Wohn + Garten, the default device is busy in Bad -> Wohn's player plays to the whole group
+        wohn = zones.zone_for_unit(["WOHN"])
+        q = await players.prepare("WOHN")
+        assert q is wohn.queue and wohn.keep_group
+        wohn.youtube.state.playing = True
+        await zones.on_event(wohn, "youtube", "playing")
+        assert set(house.groups["WOHN"].members) == {"WOHN", "GARTEN"} and house.groups["WOHN"].uri.endswith(wohn.path)
+        assert router.main_on() == "BAD" and players.player_of_group("WOHN") is wohn
+        # the same room again -> the same player (no second zone, no regrouping)
+        assert await players.prepare("WOHN") is wohn.queue
+
+        # a Sonos favorite in Garten (plays along with Wohn): Garten leaves, Wohn + Bad keep their music
+        played = []
+
+        async def fav(coord):
+            played.append(coord)
+
+        await router.play_native(fav, "GARTEN")
+        assert played == ["GARTEN"] and house.groups["WOHN"].members == ["WOHN"]
+        assert router.main_on() == "BAD" and router.active_speaker == "BAD"
+        # a favorite in Wohn ends Wohn's player, the default device still plays in Bad
+        await router.play_native(fav, "WOHN")
+        assert played[-1] == "WOHN" and not wohn.active and router.main_on() == "BAD"
+
+        # zone ends -> its queue stops, Küche goes back to Bad
+        await zones.end(kueche, "test")
+        assert not kueche.queue.active and "KUECHE" in house.groups["BAD"].members
+
+        # default device free -> it simply comes to the room (as before 2.12)
+        router.source, router._streaming_on = None, None
+        assert await players.prepare("BUERO") is main_q and router.active_speaker == "BUERO"
+
+        # a scene does not pull the default device away from somebody else's room
+        router.source, router._streaming_on, router.active_speaker = "youtube", "BAD", "BAD"
+        sc = router.scenes.create({"name": "Party", "members": ["WOHN", "GARTEN"], "coordinator": "WOHN"})
+        await router.apply_scene(sc["id"])
+        assert router.active_speaker == "BAD" and router.main_on() == "BAD"
+
+
 if __name__ == "__main__":
+    asyncio.run(_players())
+    print("players (2.12) ok")
     asyncio.run(_music())
     asyncio.run(_favorites())
     test_bond_roles()

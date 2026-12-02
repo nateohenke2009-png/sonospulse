@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.12.0 – Jedes Gerät hat seinen eigenen Raum
+- **Verschiedene Musik direkt in SonosPulse:** Am Laptop im Bad hören, gleichzeitig am Handy im
+  Wohnzimmer etwas anderes starten – ohne Spotify-App oder Cast. Jeder Raum hat dafür seinen eigenen
+  Player und seine eigene Warteschlange.
+- **Raum wählen verschiebt keine Musik mehr:** Oben den Raum wählen (oder im Haus antippen) gilt nur
+  für dieses Gerät. Die Musik in deinem alten Raum läuft einfach weiter. Das Gerät merkt sich den Raum.
+- **Chef-Regel für Gruppen 👑:** Im Raum-Menü stehen die Räume einer Gruppe eingerückt darunter, der
+  Chef mit Krone. Neue Musik am Chef läuft in der ganzen Gruppe. Neue Musik in einem Raum, der nur
+  mitspielt, nimmt nur diesen Raum aus der Gruppe – der Rest spielt weiter. Hörst du dort auf (oder
+  10 Minuten Pause), geht der Raum automatisch zurück in die Gruppe. Ein Verbund zählt als ein Raum.
+- **Haus:** Raum antippen = dein Raum auf diesem Gerät (farbiger Rahmen), Krone am Chef, im Raum-Balken
+  steht, ob neue Musik die ganze Gruppe oder nur diesen Raum betrifft.
+- **Szenen fragen nach:** Spielt in einem Raum der Szene gerade andere Musik (jemand hört dort), fragt
+  SonosPulse vorher, statt ihn einfach mitzunehmen. Eine Szene zieht die Musik eines anderen Raums nicht mehr mit.
+- **Sonos-Favoriten** starten nur in deinem Raum und stoppen die Musik in anderen Räumen nicht mehr.
+- **Spotify im zweiten Raum:** Der Raum muss einmal in der Spotify-App ausgewählt worden sein – sonst
+  sagt SonosPulse genau das. YouTube Music geht sofort.
+- Heller Modus: Das Raum-Menü ist jetzt ganz deckend.
+
 ## 2.11.0 – Neue Leisten in Cover-Farbe
 - **Oben aufgeräumt (Handy):** nur noch zwei schlanke Zeilen – links der Raum, rechts 🔍 und ⓘ
   (der grüne Live-Punkt sitzt jetzt am ⓘ), darunter die Pillen „Für dich · Spotify · YouTube Music“.

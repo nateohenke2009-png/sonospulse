@@ -48,7 +48,7 @@ export default function RoomsPanel({ state, command, onError }) {
         <div className="surface rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Aktive Gruppe · Lautstärke</div>
+              <div className="text-xs font-semibold uppercase tracking-widest text-white/45">{active.members.length > 1 ? 'Deine Gruppe' : 'Dein Raum'} · Lautstärke</div>
               <div className="truncate text-xl font-bold">{active.name}</div>
             </div>
             <span className="text-2xl font-semibold tabular-nums text-white/80">{active.volume}</span>

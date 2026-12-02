@@ -54,6 +54,7 @@ class PlaybackRouter:
         self.zone_owner = lambda _coord: False
         self.zone_pause = None  # async (coord) -> None
         self.zone_transport = None  # async (coord, action, position) -> None
+        self.zone_release = None  # async (coord) -> None; a Sonos favorite ends the zone (2.12)
         self.queue_transport = None  # async (action) -> bool; SonosPulse queue (2.2)
         self.scenes = SceneStore(settings.data_dir)
         self.sleep = SleepTimers(sonos, self.pause_group, notify)
@@ -354,6 +355,37 @@ class PlaybackRouter:
             raise KeyError("no active Sonos group")
         return coord
 
+    # ------------------------------------------------------------------ 2.12: rooms of several devices
+    def unit_of(self, uid: str) -> list[str]:
+        """The room as the user sees it: a Verbund counts as one room."""
+        v = self.scenes.verbund_of(uid)
+        members = [u for u in v["members"] if u in self.sonos.speakers] if v else []
+        return members or [uid]
+
+    def leads_group(self, uid: str) -> bool:
+        """Chef rule: True if this room (or its Verbund) is the coordinator of its group."""
+        sp = self.sonos.speakers.get(uid)
+        if not sp:
+            raise KeyError(f"unknown speaker {uid}")
+        return sp.group in self.unit_of(uid) or sp.group not in self.sonos.groups
+
+    def main_on(self) -> str | None:
+        """Group the default device streams to right now (None = the default device is free)."""
+        on = self._streaming_on
+        return on if self.source in BRIDGES and on in self.sonos.groups else None
+
+    async def detach_unit(self, uid: str) -> str:
+        """Take this room (its Verbund) out of its group – the rest of the group keeps playing."""
+        unit = self.unit_of(uid)
+        v = self.scenes.verbund_of(uid)
+        coord = v["coordinator"] if v and v["coordinator"] in unit else uid
+        now = time.monotonic()
+        for u in unit:
+            self._manual_removed[u] = now
+        await self.sonos.set_group_members(coord, unit, exact=True)
+        await self.sonos.poll()
+        return coord
+
     def group_of(self, uid: str | None) -> str:
         """Coordinator of the group `uid` belongs to (uid=None -> active group)."""
         if not uid:
@@ -519,16 +551,21 @@ class PlaybackRouter:
                     self.sonos.set_volume(uid, vol)
         for uid in members:
             self._manual_removed.pop(uid, None)
-        await self.activate_group(coord)
+        # 2.12: the default device only follows when it is free (or already plays in this scene) –
+        # music somebody else listens to in another room keeps playing there
+        on = self.main_on()
+        if on is None or on == coord or on in members:
+            await self.activate_group(coord)
+        self.notify()
 
     async def scene_volume(self, scene_id: str, volume: int, phase: str | None = None) -> dict:
         sc = self.scenes.get(scene_id)
         return self.sonos.scale_volume(f"scene:{scene_id}", sc["members"], volume, phase)
 
-    async def attach_scene(self, scene_id: str) -> None:
+    async def attach_scene(self, scene_id: str, uid: str | None = None) -> None:
         """Add a whole Verbund to the active group (e.g. Küche plays, add the living room)."""
         sc = self.scenes.get(scene_id)
-        target = self._require_group()
+        target = self.group_of(uid)
         await self._join_verbund_members(sc, target, exact=False)
 
     async def detach_scene(self, scene_id: str) -> None:
@@ -541,8 +578,8 @@ class PlaybackRouter:
         if was_active and was_active in sc["members"]:
             self.active_speaker = coord
 
-    async def group_all(self) -> None:
-        coord = self._require_group()
+    async def group_all(self, uid: str | None = None) -> None:
+        coord = self.group_of(uid)
         await self.sonos.group_all(coord)
         # 2.6.4: "calibrate" – every room starts at the coordinator's volume, then free to adjust
         self._align_volumes(coord, list(self.sonos.speakers))
@@ -588,6 +625,18 @@ class PlaybackRouter:
         if uid:
             if uid not in self.sonos.speakers:
                 raise KeyError(f"unknown speaker {uid}")
+            # 2.12 Chef rule: a room that only plays along leaves its group – the others keep their music
+            if not self.leads_group(uid):
+                await self.detach_unit(uid)
+            coord = self.group_of(uid)
+            if self.zone_owner(coord) and self.zone_release:
+                await self.zone_release(coord)
+            on = self.main_on()
+            if on is not None and on != coord:
+                # the default device plays for somebody else in another room – leave it alone
+                result = await start(coord)
+                self.notify()
+                return result
             self.active_speaker = uid  # play where the caller asked, and show it in the UI
         coord = self._require_group()
         async with self._lock:

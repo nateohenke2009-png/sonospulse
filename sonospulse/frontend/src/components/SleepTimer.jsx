@@ -72,7 +72,7 @@ export default function SleepTimer({ timer, clockOffset, groupName, command, onE
           </div>
         ) : (
           <p className="mb-4 text-sm text-white/55">
-            Die Musik in <b className="text-white/80">{groupName ?? 'der aktiven Gruppe'}</b> läuft normal weiter,
+            Die Musik in <b className="text-white/80">{groupName ?? 'deinem Raum'}</b> läuft normal weiter,
             wird am Ende langsam leiser und pausiert dann. Danach ist die Lautstärke wieder wie vorher.
           </p>
         )}

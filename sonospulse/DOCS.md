@@ -224,6 +224,17 @@ ein. Dort kannst du eine laufende Zone auch beenden und die Räume zurückgeben.
 erscheinen nicht einzeln, sondern als der Verbund. Mit der Option `multiroom: false` gibt es nur das
 Hauptgerät wie in 1.x.
 
+## Jedes Gerät steuert seinen Raum (ab 2.12)
+
+- Oben den Raum wählen oder im **Haus** antippen gilt **nur für dieses Gerät** – keine Musik wird
+  verschoben. Laptop = Bad, Handy = Wohnzimmer: Jedes Gerät zeigt und steuert seinen Raum mit eigener
+  Musik und eigener Warteschlange.
+- **Chef-Regel:** Jede Gruppe hat einen Chef (👑, der Koordinator). Neue Musik am Chef → ganze Gruppe.
+  Neue Musik in einem Raum, der nur mitspielt → nur dieser Raum verlässt die Gruppe; er kommt zurück,
+  wenn seine Musik endet oder 10 Minuten pausiert.
+- Spielt SonosPulse schon in einem anderen Raum, übernimmt der **eigene Player des Raums** (die Geräte aus
+  „Mehrere Räume“ unten). Spotify braucht dafür einmal die Auswahl des Raums in der Spotify-App.
+
 ## Als App auf dem Handy
 
 - **Android:** `http://<IP>:8077` in Chrome öffnen → ⋮ → **Zum Startbildschirm hinzufügen**.
