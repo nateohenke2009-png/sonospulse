@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.10.5 – Kopfleiste schwebt
+- **Oben wie unten:** Logo, Raumwahl, Suche und Tabs sitzen jetzt in einer runden Glaskarte mit Abstand
+  zum Rand – genau wie der Player unten. Handy und PC, hell und dunkel.
+- **Mehr Platz beim Stöbern:** Beim Runterscrollen gleitet die Kopfleiste weg, beim Hochscrollen ist sie
+  sofort wieder da (ganz oben und beim Tippen in der Suche bleibt sie immer sichtbar).
+- **Behoben:** Das Menü der Raumwahl („Bad ▾“) war zu durchsichtig – Suche und Tabs schienen durch.
+
 ## 2.10.4 – Inhalt läuft unter Glas durch
 - **Handy und PC:** Kopfzeile, Suche und Tabs schweben oben als mattes Glas, der Player unten frei
   darüber. Die Seite scrollt über die ganze Höhe und läuft sichtbar verschwommen darunter durch –

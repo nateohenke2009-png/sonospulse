@@ -43,6 +43,26 @@ function useBarVar(name) {
   }, [name]);
 }
 
+// 2.10.5: the top bar slides away while scrolling down and comes back right away when scrolling up
+// (stays while the search field is focused, and always near the top of the page)
+function useHideOnScroll() {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const on = () => {
+      const y = window.scrollY;
+      const typing = document.activeElement?.tagName === 'INPUT';
+      if (y < 40 || typing) setHidden(false);
+      else if (y > last + 8) setHidden(true);
+      else if (y < last - 8) setHidden(false);
+      if (Math.abs(y - last) > 8 || y < 40) last = y;
+    };
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
+  return hidden;
+}
+
 function useKioskWakeLock() {
   useEffect(() => {
     const kiosk = new URLSearchParams(window.location.search).has('kiosk')
@@ -97,7 +117,7 @@ function GroupPicker({ state, command, onError }) {
         <span className="truncate">{active?.name ?? 'Gruppe wählen'}</span><Chevron />
       </button>
       {open && (
-        <div className="glass-strong pop-in absolute left-0 top-full z-30 mt-2 w-64 origin-top-left overflow-hidden rounded-2xl p-1.5">
+        <div className="glass-strong pop-in absolute left-0 top-full z-30 mt-2 w-64 origin-top-left overflow-hidden rounded-2xl bg-ink/95 p-1.5">
           {groups.map((g) => (
             <button key={g.id} type="button"
               onClick={() => { setOpen(false); command('activate_group', { uid: g.id }).catch(onError); }}
@@ -163,7 +183,7 @@ export default function App() {
   };
 
   const header = (
-    <header className="pt-safe flex items-center justify-between gap-3 px-4 pb-2 sm:px-6">
+    <header className="flex items-center justify-between gap-3 px-3 pb-2 pt-2.5 sm:px-4">
       <div className="flex min-w-0 items-center gap-3">
         <div className="flex items-center gap-2">
           <img src="./icon.svg" alt="" className="h-8 w-8 rounded-lg" />
@@ -193,6 +213,7 @@ export default function App() {
   const topBar = useBarVar('--top-h');
   const bottomBar = useBarVar('--bottom-h');
   const [topSlot, setTopSlot] = useState(null);
+  const topHidden = useHideOnScroll();
 
   const closePlayer = useCallback(() => setPlayerOpen(false), []);
   const nowPlaying = (compact) => (
@@ -223,9 +244,13 @@ export default function App() {
         </div>
       </main>
 
-      <div ref={topBar} className="bar-glass fixed inset-x-0 top-0 z-20">
-        {header}
-        <div ref={setTopSlot} className="mx-auto w-full max-w-6xl px-4 empty:hidden sm:px-6" />
+      {/* 2.10.5: the top bar floats like the mini player – a rounded glass card with a gap all round */}
+      <div ref={topBar} className="pt-safe pointer-events-none fixed inset-x-0 top-0 z-20 px-2 transition-transform duration-300 ease-soft lg:px-6"
+        style={{ transform: topHidden ? 'translateY(calc(-100% - 8px))' : 'none' }}>
+        <div className="glass-strong pointer-events-auto relative mx-auto w-full max-w-6xl rounded-[22px]">
+          {header}
+          <div ref={setTopSlot} className="px-3 empty:hidden sm:px-4" />
+        </div>
       </div>
 
       {desktop ? (
