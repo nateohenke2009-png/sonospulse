@@ -102,10 +102,11 @@ nicht sein – die Punkte setzt du selbst.
 
 ## YouTube-Music-Anmeldung
 
-**Neu (ab 2.10, Test): YouTube Music über Sonos.** ⓘ-Menü → „YouTube Music über Sonos“ → „Testen“ →
-„Mit YouTube Music verknüpfen“. SonosPulse zeigt einen Link (und ggf. einen Code); dort mit dem Google-Konto
-bestätigen. Danach erscheinen deine Startseite, Mixes und Playlists – ▶ spielt direkt auf dem Sonos.
-Das ist derselbe Zugang, den die Sonos-App nutzt: kein Cookie, kein Ablaufen.
+**Ohne Anmeldung: Sonos-Favoriten.** Mixes und Playlists, die du in der Sonos-App (S1) bei YouTube Music
+als Favorit speicherst, erscheinen in SonosPulse unter den Favoriten. ▶ spielt sie direkt auf dem Sonos –
+mit dem Konto, das in der Sonos-App verknüpft ist. Kein Cookie, nichts läuft ab.
+(Der Test „YouTube Music über Sonos“ aus 2.10 wurde in 2.10.2 entfernt: Google lässt diesen Zugang nur
+für echte Sonos-Geräte zu.)
 
 **Hinweis zur Google-App (2.9):** YouTube Music lehnt Anmeldungen über eigene Google-Apps seit 2025 ab
 (HTTP 400, nicht durch dich behebbar). Der folgende Weg funktioniert deshalb derzeit nicht.

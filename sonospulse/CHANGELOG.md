@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.10.2
+- **„YouTube Music über Sonos“ entfernt.** Der Test aus 2.10 funktioniert nicht: Google erlaubt diesen
+  Zugang nur echten Sonos-Lautsprechern und der Sonos-App (Antwort „HTTP 403 – Permission denied“).
+- **So geht es stattdessen ohne Anmeldung:** Mixes und Playlists in der Sonos-App als Favorit speichern –
+  sie erscheinen in SonosPulse unter den Favoriten und spielen direkt auf dem Sonos.
+- Die lesbaren Fehlermeldungen aus 2.10.1 bleiben.
+
 ## 2.10.1
 - „YouTube Music über Sonos“: Statt „HTTP 500“ steht jetzt der genaue Grund in der Meldung (z. B. was
   Google oder Sonos antwortet). Für die Verbindung wird ein Haupt-Lautsprecher genutzt (Subs und

@@ -583,7 +583,7 @@ class PlaybackRouter:
         await self.play_native(lambda coord: self.sonos.play_favorite(coord, fav_id), uid)
 
     async def play_native(self, start, uid: str | None = None) -> Any:
-        """The speaker plays by itself (Sonos favorite, 2.10: YouTube Music via Sonos) – the
+        """The speaker plays by itself (Sonos favorite) – the
         SonosPulse stream and both bridges step aside. `start(coord)` is awaited."""
         if uid:
             if uid not in self.sonos.speakers:

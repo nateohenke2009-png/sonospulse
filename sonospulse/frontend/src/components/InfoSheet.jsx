@@ -8,7 +8,6 @@ import Updates from './Updates.jsx';
 import SpotifySetup, { useSpotifyApp } from './SpotifySetup.jsx';
 import YtGoogleSetup, { useYtGoogle } from './YtGoogleLogin.jsx';
 import { useFrameHouse } from './Screensaver.jsx';
-import SonosMusicCard from './SonosMusic.jsx';
 
 function Row({ label, children }) {
   return (
@@ -121,7 +120,6 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
     <Sheet open={open} onClose={onClose} title="System">
       <Updates onError={onError} />
       <SpotifyCard />
-      <SonosMusicCard onError={onError} />
       <YouTubeCard />
       <div className="mb-5 rounded-2xl surface px-4">
         <Toggle label="Tablet-Modus (dieses Gerät)"

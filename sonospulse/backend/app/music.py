@@ -623,7 +623,7 @@ class YtProfiles:
             # Sep 2025) – not a setup mistake, so don't send the user hunting in the Cloud Console
             raise ValueError("Google hat die Anmeldung bestätigt, aber YouTube Music sperrt diese Art der "
                              "Anmeldung seit 2025 für eigene Google-Apps (HTTP 400). Bitte „Mit Cookie“ "
-                             "(Firefox) nutzen oder YouTube Music über Sonos verknüpfen (ⓘ-Menü).")
+                             "(Firefox) nutzen oder Mixes in der Sonos-App als Favorit speichern.")
         # ytmusicapi may have renewed the token meanwhile and written it to the temporary file
         tmp.replace(self.auth_file(pid))
         self._clients.pop(pid, None)
