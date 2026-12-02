@@ -1,7 +1,7 @@
 # SonosPulse – Notizen für Claude
 
 Self-hosted Steuerung für Sonos S1 als Home-Assistant-Add-on (amd64) plus Android-WebView-App.
-Der Nutzer schreibt Deutsch (oft schnell, mit Tippfehlern) – **immer auf Deutsch antworten**, einfach erklären.
+Immer auf Deutsch antworten und einfach erklären.
 
 ## Aufbau
 - `sonospulse/` = das Add-on (`config.yaml` → `version`, `CHANGELOG.md`, `DOCS.md`, `Dockerfile`).
