@@ -15,7 +15,7 @@ function position(np, clockOffset) {
  * 2.4: always-visible player bar (like YouTube Music). Tap or swipe up = big player,
  * swipe left/right = next/previous song. Tinted with the cover colour.
  */
-export default function MiniPlayer({ np, group, clockOffset, command, onError, onOpen, wide = false }) {
+export default function MiniPlayer({ np, group, clockOffset, command, onError, onOpen, wide = false, children }) {
   useTicker(Boolean(np?.playing && np?.duration), 1000);
   const [brokenCover, setBrokenCover] = useState(null);
   const run = (action) => command('transport', { action }).catch(onError);
@@ -60,7 +60,7 @@ export default function MiniPlayer({ np, group, clockOffset, command, onError, o
           className="btn-icon hidden h-11 w-11 text-white/85 sm:inline-flex"><Prev size={24} /></button>
         <button type="button" aria-label={np?.playing ? 'Pause' : 'Wiedergabe'} disabled={!np?.source}
           onClick={() => run(np?.playing ? 'pause' : 'play')}
-          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-black shadow-lg shadow-pure-black/25 transition active:scale-95 disabled:opacity-30">
+          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-black shadow-lg shadow-pure-black/25 transition active:scale-95 disabled:opacity-30">
           {np?.loading ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-black/20 border-t-black" />
             : np?.playing ? <Pause size={24} /> : <Play size={24} className="translate-x-[1px]" />}
         </button>
@@ -75,6 +75,8 @@ export default function MiniPlayer({ np, group, clockOffset, command, onError, o
         <button type="button" aria-label="Player öffnen" onClick={onOpen}
           className="btn-icon hidden h-10 w-10 text-white/60 sm:inline-flex"><Chevron size={20} className="rotate-180" /></button>
       </div>
+      {/* 2.11: phone – the Musik | Haus switch lives in the same island */}
+      {children}
     </div>
   );
 }

@@ -4,7 +4,7 @@ import BigPlayer from './components/BigPlayer.jsx';
 import HouseView from './components/House.jsx';
 import MiniPlayer from './components/MiniPlayer.jsx';
 import MusicBrowser from './components/MusicBrowser.jsx';
-import { Chevron, Expand, HomeIcon, Info, Rooms } from './components/Icons.jsx';
+import { Chevron, Expand, HomeIcon, Info, Music, Search, Speaker } from './components/Icons.jsx';
 import InfoSheet from './components/InfoSheet.jsx';
 import Screensaver, { useTabletMode } from './components/Screensaver.jsx';
 import NowPlaying from './components/NowPlaying.jsx';
@@ -113,7 +113,8 @@ function GroupPicker({ state, command, onError }) {
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)}
-        className="chip glass max-w-[52vw] py-2 text-sm text-white/90 transition active:scale-95">
+        className="chip glass max-w-[60vw] py-2 pl-2.5 text-sm text-white/90 transition active:scale-95 lg:max-w-[16rem]">
+        <Speaker size={16} className="shrink-0 text-accent" />
         <span className="truncate">{active?.name ?? 'Gruppe wählen'}</span><Chevron />
       </button>
       {open && (
@@ -164,7 +165,14 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     dominantColor(cover).then((rgb) => {
-      if (alive) document.documentElement.style.setProperty('--accent', accentFor(rgb, theme));
+      if (!alive) return;
+      document.documentElement.style.setProperty('--accent', accentFor(rgb, theme));
+      // 2.11: browser / PWA bar takes a hint of the cover colour too
+      const base = theme === 'light' ? [244, 243, 247] : [7, 7, 10];
+      const c = rgb.split(' ').map(Number);
+      const mix = base.map((v, i) => Math.round(v + (c[i] - v) * (theme === 'light' ? 0.14 : 0.2)));
+      document.querySelector('meta[name="theme-color"]')
+        ?.setAttribute('content', `#${mix.map((v) => v.toString(16).padStart(2, '0')).join('')}`);
     });
     return () => { alive = false; };
   }, [cover, theme]);
@@ -182,30 +190,43 @@ export default function App() {
     else el.requestFullscreen?.().catch(() => {});
   };
 
+  // 2.11: one slim row – room on the left, search + system on the right; the live dot sits on the ⓘ button.
+  // Phone: no logo / fullscreen (saves a whole row); while searching the row turns into the search field.
+  const [searchOpen, setSearchOpen] = useState(false);
+  // 2.10.4: the whole page scrolls (also behind the glass bars); the music search + tabs sit in the top bar
+  const showMusic = desktop ? view !== 'house' : tab === 'home';
+  const searching = searchOpen && showMusic && !desktop;
   const header = (
-    <header className="flex items-center justify-between gap-3 px-3 pb-2 pt-2.5 sm:px-4">
+    <header className="flex items-center justify-between gap-2 px-2.5 pb-2 pt-2.5 sm:px-4">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex items-center gap-2">
-          <img src="./icon.svg" alt="" className="h-8 w-8 rounded-lg" />
-          <span className="hidden text-lg font-bold tracking-tight sm:inline">SonosPulse</span>
-        </div>
+        {desktop && (
+          <div className="flex items-center gap-2">
+            <img src="./icon.svg" alt="" className="h-8 w-8 rounded-lg" />
+            <span className="text-lg font-bold tracking-tight">SonosPulse</span>
+          </div>
+        )}
         <GroupPicker state={state} command={command} onError={onError} />
         {desktop && (
-          <div className="segmented ml-2 flex gap-1 rounded-full p-1">
-            {[['home', 'Start'], ['house', 'Haus']].map(([id, label]) => (
+          <div className="segmented ml-1 flex gap-1 rounded-full p-1">
+            {[['home', 'Musik'], ['house', 'Haus']].map(([id, label]) => (
               <button key={id} type="button" onClick={() => switchView(id)}
-                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${view === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
+                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${view === id ? 'bg-accent text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
                 {label}
               </button>
             ))}
           </div>
         )}
       </div>
-      <div className="flex items-center gap-1">
-        <span title={connected ? 'Live verbunden' : 'Verbinde …'}
-          className={`mr-2 h-2.5 w-2.5 rounded-full ${connected ? 'bg-emerald-400 shadow-[0_0_10px] shadow-emerald-400/70' : 'animate-pulse bg-amber-400'}`} />
-        <button type="button" aria-label="Vollbild" onClick={fullscreen} className="btn-icon h-11 w-11"><Expand /></button>
-        <button type="button" aria-label="System" onClick={() => setInfoOpen(true)} className="btn-icon h-11 w-11"><Info /></button>
+      <div className="flex shrink-0 items-center gap-0.5">
+        {!desktop && showMusic && (
+          <button type="button" aria-label="Suchen" onClick={() => setSearchOpen(true)} className="btn-icon h-11 w-11"><Search size={21} /></button>
+        )}
+        <button type="button" aria-label="Vollbild" onClick={fullscreen} className="btn-icon hidden h-11 w-11 sm:inline-flex"><Expand /></button>
+        <button type="button" aria-label={connected ? 'System (live verbunden)' : 'System (verbinde …)'} title={connected ? 'Live verbunden' : 'Verbinde …'}
+          onClick={() => setInfoOpen(true)} className="btn-icon relative h-11 w-11">
+          <Info />
+          <span className={`absolute right-2 top-2 h-2.5 w-2.5 rounded-full ring-2 ring-ink/80 ${connected ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400/70' : 'animate-pulse bg-amber-400'}`} />
+        </button>
       </div>
     </header>
   );
@@ -222,8 +243,6 @@ export default function App() {
       queue={state?.queue} lyrics={lyrics} />
   );
 
-  // 2.10.4: the whole page scrolls (also behind the glass bars); the music search + tabs sit in the top bar
-  const showMusic = desktop ? view !== 'house' : tab === 'home';
   return (
     <div className="min-h-full">
       <Backdrop cover={cover} />
@@ -232,7 +251,8 @@ export default function App() {
         style={{ paddingTop: 'calc(var(--top-h, 8rem) + 0.75rem)', paddingBottom: 'calc(var(--bottom-h, 9rem) + 1rem)' }}>
         <div className="mx-auto w-full max-w-6xl">
           {showMusic ? (
-            <MusicBrowser state={state} np={np} command={command} onError={onError} topSlot={topSlot} />
+            <MusicBrowser state={state} np={np} command={command} onError={onError} topSlot={topSlot}
+              wide={desktop} searchOpen={searching} onSearchClose={() => setSearchOpen(false)} />
           ) : desktop ? (
             <HouseView state={state} command={command} onError={onError} />
           ) : (
@@ -248,8 +268,8 @@ export default function App() {
       <div ref={topBar} className="pt-safe pointer-events-none fixed inset-x-0 top-0 z-20 px-2 transition-transform duration-300 ease-soft lg:px-6"
         style={{ transform: topHidden ? 'translateY(calc(-100% - 8px))' : 'none' }}>
         <div className="glass-strong pointer-events-auto relative mx-auto w-full max-w-6xl rounded-[22px]">
-          {header}
-          <div ref={setTopSlot} className="px-3 empty:hidden sm:px-4" />
+          {!searching && header}
+          <div ref={setTopSlot} className={`px-2.5 empty:hidden sm:px-4 ${searching ? 'pt-2.5' : ''}`} />
         </div>
       </div>
 
@@ -261,25 +281,26 @@ export default function App() {
           </div>
         </div>
       ) : (
-        <div ref={bottomBar} className="pointer-events-none fixed inset-x-0 bottom-0 z-20">
-          <div className="pointer-events-auto px-2 pb-2">
+        // 2.11: one floating island – mini player and the Musik | Haus switch in the same glass card
+        <div ref={bottomBar} className="pb-safe pointer-events-none fixed inset-x-0 bottom-0 z-20 px-2">
+          <div className="pointer-events-auto">
             <MiniPlayer np={np} group={activeGroup} clockOffset={clockOffset} command={command} onError={onError}
-              onOpen={() => setPlayerOpen(true)} />
+              onOpen={() => setPlayerOpen(true)}>
+              <nav data-noswipe className="relative grid grid-cols-2 gap-1 border-t border-white/10 p-1.5">
+                {[
+                  ['home', 'Musik', Music],
+                  ['rooms', 'Haus', HomeIcon],
+                ].map(([id, label, Icon]) => (
+                  <button key={id} type="button" aria-current={tab === id ? 'page' : undefined}
+                    onClick={() => { setTab(id); if (id !== 'home') setSearchOpen(false); window.scrollTo({ top: 0 }); }}
+                    className={`flex items-center justify-center gap-2 rounded-full py-2 text-sm font-semibold transition duration-300 ${tab === id ? 'bg-white/[0.12] text-white' : 'text-white/55 active:bg-white/5'}`}>
+                    <Icon size={19} className={tab === id ? 'text-accent' : ''} />
+                    {label}
+                  </button>
+                ))}
+              </nav>
+            </MiniPlayer>
           </div>
-          <nav className="glass-strong pb-safe pointer-events-auto grid grid-cols-2 border-x-0 border-b-0">
-            {[
-              ['home', 'Start', HomeIcon],
-              ['rooms', 'Haus', Rooms],
-            ].map(([id, label, Icon]) => (
-              <button key={id} type="button" onClick={() => { setTab(id); window.scrollTo({ top: 0 }); }}
-                className={`flex flex-col items-center gap-1 py-2 text-xs font-semibold transition ${tab === id ? 'text-white' : 'text-white/45'}`}>
-                <span className={`flex h-8 w-16 items-center justify-center rounded-full transition duration-300 ${tab === id ? 'bg-white/15' : ''}`}>
-                  <Icon size={22} />
-                </span>
-                {label}
-              </button>
-            ))}
-          </nav>
         </div>
       )}
 

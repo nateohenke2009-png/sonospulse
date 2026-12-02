@@ -79,7 +79,7 @@ das oberste Menü, nicht zugleich den großen Player dahinter).
 
 ## Haus-Ansicht (ab 2.5)
 
-Tablet/PC: oben **Start | Haus**. Handy: Reiter **Haus**. Ein Stockwerk wird groß gezeigt, rechts
+PC: oben **Musik | Haus**. Handy/Tablet: unten in der Player-Insel **Haus**. Ein Stockwerk wird groß gezeigt, rechts
 wechselst du das Stockwerk (oder wischst hoch/runter). Ein Punkt ● am Stockwerk heißt: dort läuft Musik.
 
 **Einrichten:** Haus → **Bearbeiten** → Stockwerke anlegen (Reihenfolge oben → unten) → pro
@@ -147,7 +147,7 @@ dann oft schon nach Stunden ab. Die Schritte stehen im YouTube-Reiter unter „�
 
 ## Suchen, Warteschlange und Songtexte (ab 2.2)
 
-**Suche:** Oben rechts **Musik** → Suchfeld. Gesucht wird gleichzeitig in Spotify, YouTube Music und
+**Suche:** PC: Suchfeld oben in der Kopfleiste. Handy: oben auf 🔍 tippen („Abbrechen“ schließt die Suche). Gesucht wird gleichzeitig in Spotify, YouTube Music und
 den Sonos-Favoriten. Bei jedem Treffer:
 
 - **▶ (Tippen)** – sofort spielen

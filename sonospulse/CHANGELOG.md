@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.11.0 – Neue Leisten in Cover-Farbe
+- **Oben aufgeräumt (Handy):** nur noch zwei schlanke Zeilen – links der Raum, rechts 🔍 und ⓘ
+  (der grüne Live-Punkt sitzt jetzt am ⓘ), darunter die Pillen „Für dich · Spotify · YouTube Music“.
+  Logo und Vollbild fallen auf dem Handy weg (Tablet/PC behalten Vollbild).
+- **Suche auf Knopfdruck:** 🔍 antippen – die Kopfzeile wird zum Suchfeld, „Abbrechen“ schließt es wieder.
+  Am PC stehen Suchfeld und Pillen jetzt in einer Zeile.
+- **Unten eine Insel:** Player und der Umschalter „Musik | Haus“ sitzen in derselben schwebenden Glaskarte.
+  „Start“ gibt es nicht mehr doppelt: unten heißt es „Musik“, oben „Für dich“.
+- **Farbe vom Cover:** Das Glas oben und unten, die Menüs, die Play-Knöpfe und die aktive Pille nehmen
+  die Farbe des laufenden Covers an – beim Songwechsel gleitet sie weich in die neue Farbe. Hell und dunkel,
+  Kontrast weiterhin mindestens 4,5 : 1.
+
 ## 2.10.5 – Kopfleiste schwebt
 - **Oben wie unten:** Logo, Raumwahl, Suche und Tabs sitzen jetzt in einer runden Glaskarte mit Abstand
   zum Rand – genau wie der Player unten. Handy und PC, hell und dunkel.

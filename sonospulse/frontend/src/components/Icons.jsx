@@ -95,3 +95,6 @@ export const HomeIcon = ({ size = 22, ...p }) => (
 export const Folder = ({ size = 16, ...p }) => (
   <svg {...stroke(size, p)}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" /></svg>
 );
+export const Music = ({ size = 22, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>
+);

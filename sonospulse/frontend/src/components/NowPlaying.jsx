@@ -99,7 +99,7 @@ export default function NowPlaying({
           aria-label={np?.playing ? 'Pause' : 'Wiedergabe'}
           disabled={!np?.source}
           onClick={() => run(np?.playing ? 'pause' : 'play')}
-          className="inline-flex h-[84px] w-[84px] items-center justify-center rounded-full bg-white text-black shadow-xl shadow-pure-black/30 transition active:scale-95 disabled:opacity-30"
+          className="inline-flex h-[84px] w-[84px] items-center justify-center rounded-full bg-accent text-black shadow-xl shadow-pure-black/30 transition active:scale-95 disabled:opacity-30"
         >
           {np?.loading ? (
             <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-black/20 border-t-black" />

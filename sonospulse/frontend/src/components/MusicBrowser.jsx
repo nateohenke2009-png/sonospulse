@@ -10,7 +10,7 @@ import { GoogleLogin } from './YtGoogleLogin.jsx';
 import { Chevron, Close, Disc, Play, PlayNext, Plus, Search, Shuffle, Star } from './Icons.jsx';
 
 const TABS = [
-  ['home', 'Start'],
+  ['home', 'Für dich'], // 2.11: was "Start" – the bottom switch is called "Musik" now, no double "Start"
   ['spotify', 'Spotify'],
   ['youtube', 'YouTube Music'],
 ];
@@ -373,7 +373,7 @@ function YouTubeHome({ onAction, busy, onError }) {
  * Browse & search Spotify / YouTube Music / Sonos favorites and play in the active group –
  * made for a living-room tablet, no phone needed.
  */
-export default function MusicBrowser({ state, np, command, onError, onPlayed, topSlot }) {
+export default function MusicBrowser({ state, np, command, onError, onPlayed, topSlot, wide = true, searchOpen = false, onSearchClose }) {
   const [tab, setTab] = useState('home');
   const [menu, setMenu] = useState(null); // 2.4: long-press menu
   const [spSetup, setSpSetup] = useState(false); // 2.7: own Spotify connection
@@ -455,31 +455,44 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
   // 2.10.4: the page scrolls as a whole now – a new list starts at the top
   useEffect(() => { window.scrollTo({ top: 0 }); }, [tab, q, opened]);
 
-  // 2.10.4: search + tabs live in the floating glass bar at the top (topSlot), the list scrolls behind it
-  const bar = (
-    <>
-      <div className="relative mb-3">
-        <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Song, Album, Künstler suchen"
-          className="w-full select-text rounded-2xl bg-white/[0.07] py-3 pl-11 pr-10 outline-none ring-1 ring-white/10 transition placeholder:text-white/35 focus:bg-white/10 focus:ring-2 focus:ring-accent/70" />
-        {query && (
-          <button type="button" aria-label="Suche leeren" onClick={() => setQuery('')}
-            className="btn-icon absolute right-1.5 top-1/2 h-9 w-9 -translate-y-1/2 text-white/50"><Close size={16} /></button>
-        )}
-      </div>
-
-      {!q && !opened && (
-        <div className="segmented mb-3 flex gap-1 rounded-2xl p-1">
+  // 2.10.4: search + tabs live in the floating glass bar at the top (topSlot), the list scrolls behind it.
+  // 2.11: PC – search field and source pills share one row. Phone – only the pills; the 🔍 in the top row
+  // opens the search field in place of that row ("Abbrechen" closes it again).
+  const closeSearch = () => { setQuery(''); onSearchClose?.(); };
+  const showInput = wide || searchOpen || Boolean(query);
+  const showPills = !q && !opened;
+  const bar = (showInput || showPills) ? (
+    <div className={`flex gap-2 pb-2.5 ${wide ? 'items-center' : 'flex-col'}`}>
+      {showInput && (
+        <div className={`flex items-center gap-1 ${wide ? 'min-w-0 flex-1' : ''}`}>
+          <div className="relative min-w-0 flex-1">
+            <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Song, Album, Künstler suchen"
+              autoFocus={!wide} enterKeyHint="search" onKeyDown={(e) => { if (e.key === 'Escape' && !wide) closeSearch(); }}
+              className="w-full select-text rounded-2xl bg-white/[0.07] py-2.5 pl-11 pr-10 outline-none ring-1 ring-white/10 transition placeholder:text-white/35 focus:bg-white/10 focus:ring-2 focus:ring-accent/70" />
+            {query && (
+              <button type="button" aria-label="Suche leeren" onClick={() => setQuery('')}
+                className="btn-icon absolute right-1.5 top-1/2 h-9 w-9 -translate-y-1/2 text-white/50"><Close size={16} /></button>
+            )}
+          </div>
+          {!wide && (
+            <button type="button" onClick={closeSearch}
+              className="shrink-0 rounded-full px-3 py-2.5 text-sm font-semibold text-white/85 transition active:scale-95">Abbrechen</button>
+          )}
+        </div>
+      )}
+      {showPills && (
+        <div className={`flex gap-1.5 ${wide ? 'shrink-0' : 'scroll-thin -mx-1 overflow-x-auto px-1'}`}>
           {TABS.map(([id, label]) => (
-            <button key={id} type="button" onClick={() => setTab(id)}
-              className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${tab === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
+              className={`chip shrink-0 whitespace-nowrap px-3.5 py-2 text-sm transition duration-300 ${tab === id ? 'bg-accent text-black shadow-md shadow-pure-black/25' : 'bg-white/[0.07] text-white/70 ring-1 ring-white/10 hover:text-white'}`}>
               {label}
             </button>
           ))}
         </div>
       )}
-    </>
-  );
+    </div>
+  ) : null;
 
   return (
     <BrowserCtx.Provider value={{ np, onMenu: setMenu }}>
