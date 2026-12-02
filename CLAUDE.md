@@ -1,0 +1,45 @@
+# SonosPulse – Notizen für Claude
+
+Self-hosted Steuerung für Sonos S1 als Home-Assistant-Add-on (amd64) plus Android-WebView-App.
+Der Nutzer schreibt Deutsch (oft schnell, mit Tippfehlern) – **immer auf Deutsch antworten**, einfach erklären.
+
+## Aufbau
+- `sonospulse/` = das Add-on (`config.yaml` → `version`, `CHANGELOG.md`, `DOCS.md`, `Dockerfile`).
+  - `backend/app/` FastAPI: `main.py` (Routen, `_ok()`, ValueError→400, KeyError→404, RuntimeError→502),
+    `music.py` (YouTube Music über ytmusicapi, Profile, Cookie-Keepalive, Premium-Fallback `same_song`/`_OTHER_VERSION`,
+    Spotify Web API mit 429-Sperre und Cache), `yt_google.py` (Google-Login per Device-Code, 2.9.0),
+    `spotify_app.py` (eigene Spotify-App, PKCE), `playqueue.py` (`_select`/`_launch`/`_gen`),
+    `router.py` (Gruppen, `_align_volumes`), `sonos.py`, `diagnostics.py`, `updates.py`, `history.py`.
+  - `backend/tests/smoke_test.py` – Smoke-Tests, bei jeder Backend-Änderung erweitern.
+  - `yt-bridge/` Node: yt-cast-receiver im Dashboard-Modus.
+  - `frontend/` React + Vite + Tailwind. Theme über CSS-Variablen (`--fg/--bg/--ink`, `html.light`, `.dark-scope`),
+    `.glass`/`.glass-strong` für schwebende Ebenen, `.surface` für Karten (ohne backdrop-filter, Performance).
+    Gesten in `lib/gestures.js`, Lautstärke-Slider nur über den Griff ziehbar (Touch-sicher beim Scrollen).
+- `android/` WebView-App (Bridge: isNight, setDarkBars, checkUpdates, keepScreenOn; Updater alle 3 h).
+  Die APK wird nur von `main` in das Release `android-latest` veröffentlicht.
+- `.github/workflows/check.yml` (check, ha-integration, integration) und `android.yml`.
+
+## Release-Ablauf
+1. Version in `sonospulse/config.yaml` hochzählen, Eintrag oben in `sonospulse/CHANGELOG.md` (Deutsch,
+   nutzerverständlich), ggf. `DOCS.md` ergänzen.
+2. Frontend bauen (`npm run build` in `sonospulse/frontend`), Smoke-Tests laufen lassen.
+3. Commit auf Arbeitsbranch, pushen, CI abwarten (alle Jobs grün).
+4. Erst nach grünem CI nach `main` (fast-forward) – dann sieht Home Assistant das Update.
+   Der Nutzer aktualisiert das Add-on selbst in HA und meldet „Fertig, aktualisiert“.
+
+## Regeln aus der bisherigen Zusammenarbeit
+- Neue Funktionsideen: erst Konzept/Vorschau zeigen und fragen, dann bauen. Bei Optik darf frei gestaltet werden.
+- Nie nach Cookies, Passwörtern oder Tokens im Chat fragen; Zugangsdaten gibt der Nutzer selbst in der App ein.
+  Entwickler-Apps (Spotify, Google Cloud) legt der Nutzer selbst an.
+- Live-Tests am echten System: vorher Zustand sichern (Gruppen, Lautstärken, Stumm, aktive Gruppe),
+  stumm/Lautstärke 0 testen, danach exakt wiederherstellen. Nicht stören, wenn gerade jemand Musik hört.
+- Nach jeder Version Kontrast in Hell und Dunkel prüfen (≥ 4,5:1) und Handy- sowie Tablet-Größe ansehen.
+- Der Nutzer unterbricht oft und schreibt dann „weiter“ – einfach dort weitermachen.
+
+## Offene Punkte (Stand Übernahme, Dez. 2026)
+- „When It Rains It Pours“ (YouTube) startet ohne Fehlermeldung nicht.
+- Bei „Mein Heroin“ (Premium-only) löst die Meldung „nicht verfügbar“ noch nicht in jedem Fall die Suche
+  nach der freien Version aus – live nachprüfen.
+- 2.9.0 (Google-Login per Code) live mit dem Nutzer einrichten: Google-Cloud-App anlegen, auf „In Produktion“
+  stellen (sonst läuft die Anmeldung nach 7 Tagen ab), beide Profile anmelden.
+- Optional: eigene Spotify-App einrichten, Haus-Bilder für die Haus-Ansicht hochladen.
