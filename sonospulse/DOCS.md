@@ -102,7 +102,15 @@ nicht sein – die Punkte setzt du selbst.
 
 ## YouTube-Music-Anmeldung
 
-**Empfohlen (ab 2.9): mit Google statt Cookie.** Einmalig legst du eine eigene, kostenlose Google-App an
+**Neu (ab 2.10, Test): YouTube Music über Sonos.** ⓘ-Menü → „YouTube Music über Sonos“ → „Testen“ →
+„Mit YouTube Music verknüpfen“. SonosPulse zeigt einen Link (und ggf. einen Code); dort mit dem Google-Konto
+bestätigen. Danach erscheinen deine Startseite, Mixes und Playlists – ▶ spielt direkt auf dem Sonos.
+Das ist derselbe Zugang, den die Sonos-App nutzt: kein Cookie, kein Ablaufen.
+
+**Hinweis zur Google-App (2.9):** YouTube Music lehnt Anmeldungen über eigene Google-Apps seit 2025 ab
+(HTTP 400, nicht durch dich behebbar). Der folgende Weg funktioniert deshalb derzeit nicht.
+
+**Mit Google statt Cookie (2.9, derzeit von YouTube gesperrt).** Einmalig legst du eine eigene, kostenlose Google-App an
 (ⓘ-Menü → „YouTube-Anmeldung“ → „Einrichten“, der Assistent führt durch die Google Cloud Console:
 Projekt, „YouTube Data API v3“ aktivieren, Google Auth Platform mit Zielgruppe „Extern“, **App
 veröffentlichen**, Client vom Typ „Fernseher und Geräte mit eingeschränkter Eingabe“). Client-ID und

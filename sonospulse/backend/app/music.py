@@ -619,8 +619,11 @@ class YtProfiles:
             raise ValueError(f"Anmeldung bei YouTube Music fehlgeschlagen: {exc}") from exc
         if not account:
             tmp.unlink(missing_ok=True)
-            raise ValueError("Google hat die Anmeldung bestätigt, aber YouTube Music nimmt sie nicht an. "
-                             "Ist im Google-Projekt die „YouTube Data API v3“ aktiviert?")
+            # 2.10: YouTube Music refuses tokens of own Google apps (HTTP 400, ytmusicapi #813 since
+            # Sep 2025) – not a setup mistake, so don't send the user hunting in the Cloud Console
+            raise ValueError("Google hat die Anmeldung bestätigt, aber YouTube Music sperrt diese Art der "
+                             "Anmeldung seit 2025 für eigene Google-Apps (HTTP 400). Bitte „Mit Cookie“ "
+                             "(Firefox) nutzen oder YouTube Music über Sonos verknüpfen (ⓘ-Menü).")
         # ytmusicapi may have renewed the token meanwhile and written it to the temporary file
         tmp.replace(self.auth_file(pid))
         self._clients.pop(pid, None)

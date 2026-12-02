@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.10.0 – YouTube Music über Sonos (Test)
+- **Neu (Test):** ⓘ-Menü → „YouTube Music über Sonos“. SonosPulse verknüpft sich mit YouTube Music so wie
+  die Sonos-App – ohne Cookie und ohne eigene Google-App. Danach zeigt es deine YouTube-Music-Startseite mit
+  Mixes und Playlists, und ein Tipp auf ▶ spielt sie direkt auf dem Sonos im aktiven Raum.
+- **Google-Anmeldung (2.9):** YouTube Music sperrt seit 2025 Anmeldungen über eigene Google-Apps
+  (Fehler „HTTP 400“). Die Meldung sagt das jetzt klar, statt nach der „YouTube Data API v3“ zu fragen.
+  Bis der Sonos-Weg fertig ist: „Mit Cookie“ über Firefox anmelden.
+
 ## 2.9.0 – YouTube-Anmeldung mit Google
 - **Anmelden per Code statt Cookie:** Mit einer eigenen, kostenlosen Google-App (einmalig einrichten,
   Assistent im ⓘ-Menü → „YouTube-Anmeldung“) meldet sich jedes Profil mit einem Code auf

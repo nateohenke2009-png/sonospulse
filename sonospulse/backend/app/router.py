@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from typing import Any
 
 from .bridges import MuxerClient, SpotifyBridge, YouTubeBridge
 from .config import Settings, detect_lan_ip
@@ -579,6 +580,11 @@ class PlaybackRouter:
 
     async def play_favorite(self, fav_id: str | None = None, uid: str | None = None, title: str | None = None) -> None:
         fav_id = self.find_favorite(fav_id or title or "")
+        await self.play_native(lambda coord: self.sonos.play_favorite(coord, fav_id), uid)
+
+    async def play_native(self, start, uid: str | None = None) -> Any:
+        """The speaker plays by itself (Sonos favorite, 2.10: YouTube Music via Sonos) – the
+        SonosPulse stream and both bridges step aside. `start(coord)` is awaited."""
         if uid:
             if uid not in self.sonos.speakers:
                 raise KeyError(f"unknown speaker {uid}")
@@ -591,8 +597,9 @@ class PlaybackRouter:
             self.source = "sonos"
             self._streaming_on = None
             self._stream_started = time.monotonic()
-            await self.sonos.play_favorite(coord, fav_id)
+            result = await start(coord)
         self.notify()
+        return result
 
     # ------------------------------------------------------------------ sleep timer
     async def sleep_start(self, minutes: float, fade_minutes: float = 3, uid: str | None = None) -> dict:

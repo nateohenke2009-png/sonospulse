@@ -26,6 +26,7 @@ from .config import load_settings, setup_logging
 from .hub import Hub
 from .router import PlaybackRouter
 from .sonos import SonosManager
+from .sonos_music import SonosMusic
 from .diagnostics import self_test, tail_log
 from .history import History, HouseStore
 from . import updates
@@ -53,6 +54,7 @@ class Ctx:
     house: HouseStore
     queue: PlayQueue
     art: ArtProxy
+    sonos_music: SonosMusic
 
 
 ctx = Ctx()
@@ -101,6 +103,7 @@ async def lifespan(_app: FastAPI):
     ctx.lyrics = Lyrics()
     ctx.history = History(settings.data_dir)
     ctx.house = HouseStore(settings.data_dir)
+    ctx.sonos_music = SonosMusic(settings.data_dir, ctx.sonos)
     ctx.queue = PlayQueue(
         settings.data_dir,
         start_item=lambda item: ctx.music.start_queue_item(item, ctx.queue.upcoming()),
@@ -396,6 +399,46 @@ async def api_yt_google_poll(body: dict = Body(...)):
         return _ok(r)
     entry = await ctx.music.profiles.save_google(r["name"], r["pid"], r["token"], r.get("test_mode_days"))
     return _ok({"status": "done", "profile": entry, "test_mode_days": r.get("test_mode_days")})
+
+
+# ---------------------------------------------------------------------- 2.10: YouTube Music via Sonos (test)
+@app.get("/api/sonos-music")
+async def api_sonos_music():
+    return await ctx.sonos_music.status()
+
+
+@app.post("/api/sonos-music/begin")
+async def api_sonos_music_begin():
+    return _ok(await ctx.sonos_music.begin())
+
+
+@app.post("/api/sonos-music/finish")
+async def api_sonos_music_finish():
+    return _ok(await ctx.sonos_music.finish())
+
+
+@app.delete("/api/sonos-music")
+async def api_sonos_music_unlink():
+    await ctx.sonos_music.unlink()
+    return _ok()
+
+
+@app.get("/api/sonos-music/browse")
+async def api_sonos_music_browse(id: str = "root", index: int = 0, count: int = 100):  # noqa: A002
+    return await ctx.sonos_music.browse(id, index, min(max(count, 1), 200))
+
+
+@app.post("/api/sonos-music/play")
+async def api_sonos_music_play(body: dict = Body(...)):
+    """{"id": "...", "container": true, "title": "Mein Supermix", "uid": optional room}"""
+    item_id = str(body.get("id") or "")
+    if not item_id:
+        raise ValueError("id fehlt")
+    title = str(body.get("title") or "")
+    ctx.queue.active = False  # the speaker plays by itself – the SonosPulse queue steps aside
+    uri = await ctx.router.play_native(
+        lambda coord: ctx.sonos_music.play(coord, item_id, bool(body.get("container")), title), body.get("uid"))
+    return _ok({"uri": uri})
 
 
 @app.get("/api/music/youtube/home")

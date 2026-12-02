@@ -1029,6 +1029,60 @@ async def _music():
     assert sent[-1] == (["player", "play"], {"uri": "spotify:album:9", "skip_to_uri": "spotify:track:1"}), sent
 
 
+async def _sonos_music():
+    """2.10: YouTube Music through the Sonos music service – parsing, tokens, queue URIs."""
+    from types import SimpleNamespace
+    from app.sonos_music import FileTokenStore, SonosMusic, parse_items
+
+    items = parse_items({
+        "mediaCollection": [
+            {"id": "mix:supermix", "title": "Mein Supermix", "itemType": "playlist", "canPlay": "true",
+             "albumArtURI": "https://x/a.jpg"},
+            {"id": "home:shelf", "title": "Schnellauswahl", "itemType": "container", "canPlay": "false"},
+        ],
+        "mediaMetadata": {"id": "ytm:track:abc", "title": "Song", "itemType": "track",
+                          "trackMetadata": {"artist": "Band", "albumArtURI": "https://x/b.jpg"}},
+    })
+    assert [i["id"] for i in items] == ["mix:supermix", "home:shelf", "ytm:track:abc"]
+    assert items[0]["can_play"] and items[0]["container"] and items[0]["art"] == "https://x/a.jpg"
+    assert not items[1]["can_play"] and items[1]["can_open"]
+    assert items[2]["subtitle"] == "Band" and not items[2]["container"] and items[2]["can_play"]
+    assert parse_items({}) == []
+
+    with tempfile.TemporaryDirectory() as d:
+        store = FileTokenStore(Path(d) / "sm" / "tokens.json")
+        assert not store.has_token(284, "HH")
+        store.save_token_pair(284, "HH", ("tok", "key"))
+        again = FileTokenStore(Path(d) / "sm" / "tokens.json")
+        assert again.has_token(284, "HH") and again.load_token_pair(284, "HH") == ["tok", "key"]
+        again.clear()
+        assert not FileTokenStore(Path(d) / "sm" / "tokens.json").has_token(284, "HH")
+
+        calls = []
+        zone = SimpleNamespace(
+            clear_queue=lambda: calls.append("clear"),
+            avTransport=SimpleNamespace(AddURIToQueue=lambda args: calls.append(dict(args))),
+            play_from_queue=lambda i: calls.append(("play", i)),
+        )
+
+        async def run(fn, *a, **k):
+            return fn(*a, **k)
+
+        sonos = SimpleNamespace(zone=lambda uid: zone, call=run, request_poll=lambda: None, speakers={"A": 1})
+        sm = SonosMusic(d, sonos)
+        sm._svc = SimpleNamespace(service_id=284, service_type="72711")
+        sm._account = ("3", "SA_RINCON72711_X_#Svc72711-0-Token")
+        uri = await sm.play("A", "mix:supermix", True, "Mein Supermix & Co")
+        assert uri == "x-rincon-cpcontainer:0fffffffmix%3Asupermix"
+        meta = calls[1]["EnqueuedURIMetaData"]
+        assert "Mein Supermix &amp; Co" in meta and "SA_RINCON72711_X_#Svc72711-0-Token" in meta
+        assert calls[0] == "clear" and calls[-1] == ("play", 0)
+        calls.clear()
+        uri = await sm.play("A", "ytm:track:abc", False, "Song")
+        assert uri == "x-sonos-http:ytm%3Atrack%3Aabc?sid=284&flags=8224&sn=3"
+        assert "<item " in calls[1]["EnqueuedURIMetaData"]
+
+
 if __name__ == "__main__":
     asyncio.run(_music())
     asyncio.run(_favorites())
@@ -1051,4 +1105,5 @@ if __name__ == "__main__":
     asyncio.run(_cookie_keepalive())
     asyncio.run(_yt_google())
     asyncio.run(_queue_preempt())
+    asyncio.run(_sonos_music())
     print("smoke tests OK")
