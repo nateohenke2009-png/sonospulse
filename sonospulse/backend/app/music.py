@@ -29,6 +29,7 @@ import httpx
 
 from .config import Settings
 from .spotify_app import SpotifyApp
+from .yt_google import YtGoogle
 
 log = logging.getLogger("sonospulse.music")
 SPOTIFY_API = "https://api.spotify.com/v1"
@@ -61,6 +62,7 @@ class MusicService:
         self._token: tuple[str, float] | None = None
         self._ytm = None
         self.profiles = YtProfiles(settings.data_dir)  # 2.2: YouTube Music accounts
+        self.profiles.google = YtGoogle(settings.data_dir, self.http)  # 2.9: own Google app (optional)
         self.sp_app = SpotifyApp(settings.data_dir, self.http)  # 2.7: own Spotify app (optional)
         # 2.6.4: Spotify Web API rate limit (429) – respect Retry-After, cache answers
         self._sp_blocked_until = 0.0
@@ -353,8 +355,8 @@ def sapisid_hash(sapisid: str, origin: str = "https://music.youtube.com") -> str
 
 
 NOT_LOGGED_IN = ("YouTube hat die Anmeldung nicht angenommen – der Cookie ist abgelaufen oder ungültig. "
-                 "Tipp: in einem Inkognito-Fenster bei music.youtube.com anmelden, den Cookie kopieren und das "
-                 "Fenster danach schließen (nicht abmelden).")
+                 "Am zuverlässigsten: das Profil „neu anmelden“ → „Mit Google“ (Code statt Cookie). Mit Cookie: in "
+                 "Firefox (privates Fenster) kopieren und das Fenster danach nur schließen, nicht abmelden.")
 
 
 async def account_name(ytm) -> str | None:
@@ -364,6 +366,20 @@ async def account_name(ytm) -> str | None:
         return (info or {}).get("accountName") or (info or {}).get("channelHandle") or None
     except Exception as exc:  # noqa: BLE001 – logged out: the account menu has no active account
         log.info("YouTube Music account check: not logged in (%s)", str(exc)[:120])
+        return None
+
+
+async def login_name(ytm, google: bool = False) -> str | None:
+    """Account name when logged in. 2.9: for a Google (OAuth) profile a library request also proves
+    the login, in case YouTube shows the account menu differently for OAuth tokens."""
+    name = await account_name(ytm)
+    if name or not google:
+        return name
+    try:
+        await asyncio.to_thread(ytm.get_library_playlists, 1)
+        return "Google-Konto"
+    except Exception as exc:  # noqa: BLE001 – token revoked / expired
+        log.info("YouTube Music Google login check failed: %s", str(exc)[:120])
         return None
 
 
@@ -419,6 +435,7 @@ class YtProfiles:
         self.index = self.dir / "profiles.json"
         self._clients: dict[str, Any] = {}
         self.keepalive: dict[str, dict] = {}  # pid -> {"ok", "at", "detail"}
+        self.google = None  # 2.9: YtGoogle (own Google app) – set by MusicService
 
     async def refresh_cookie(self, pid: str, http: httpx.AsyncClient) -> bool:
         """Rotate the Google session cookie once; True = still logged in (fresh values saved)."""
@@ -509,14 +526,20 @@ class YtProfiles:
             for p in self.list():
                 if p.get("login_lost_at") and rounds % 6:
                     continue  # 2.8: a logged-out profile is only looked at about once an hour
+                google = p.get("auth") == "google"
                 try:
-                    ok = await self.refresh_cookie(p["id"], http)
-                    if not ok:
-                        log.warning("YouTube Music profile %r: cookie renewal refused (%s)", p["name"],
-                                    self.keepalive[p["id"]]["detail"])
+                    if google:
+                        # 2.9: no cookie – ytmusicapi renews the Google token by itself when it is used
+                        self.keepalive[p["id"]] = {"ok": True, "at": time.time(),
+                                                   "detail": "Google-Anmeldung (erneuert sich selbst)"}
+                    else:
+                        ok = await self.refresh_cookie(p["id"], http)
+                        if not ok:
+                            log.warning("YouTube Music profile %r: cookie renewal refused (%s)", p["name"],
+                                        self.keepalive[p["id"]]["detail"])
                     # 2.8: Google just answered, so a failed account check really means "logged out"
                     try:
-                        acc = await asyncio.wait_for(account_name(await self.client(p["id"])), 30)
+                        acc = await asyncio.wait_for(login_name(await self.client(p["id"]), google), 30)
                         self.note_login(p["id"], bool(acc))
                     except asyncio.TimeoutError:
                         pass  # YouTube slow – next round
@@ -575,6 +598,53 @@ class YtProfiles:
         log.info("YouTube Music profile %r logged in as %r", name, account)
         return entry
 
+    async def save_google(self, name: str, pid: str | None, token: dict,
+                          test_mode_days: int | None = None) -> dict:
+        """2.9: profile logged in through the own Google app – a ytmusicapi oauth.json instead of
+        browser headers. Re-logging a cookie profile this way replaces its cookie."""
+        creds = self.google.credentials() if self.google else None
+        if not creds:
+            raise ValueError("Zuerst die eigene Google-App einrichten (Client-ID und Geheimnis)")
+        name = (name or "").strip()[:30]
+        pid = pid or re.sub(r"[^a-z0-9]", "", name.lower())[:12] or uuid.uuid4().hex[:8]
+        self.dir.mkdir(parents=True, exist_ok=True)
+        tmp = self.dir / f"{pid}.tmp.json"
+        tmp.write_text(json.dumps(token), encoding="utf-8")
+        try:
+            ytm = await self._oauth_client(tmp, creds)
+            account = await login_name(ytm, google=True)
+        except Exception as exc:  # noqa: BLE001
+            tmp.unlink(missing_ok=True)
+            log.warning("YouTube Music Google login check failed: %s", exc)
+            raise ValueError(f"Anmeldung bei YouTube Music fehlgeschlagen: {exc}") from exc
+        if not account:
+            tmp.unlink(missing_ok=True)
+            raise ValueError("Google hat die Anmeldung bestätigt, aber YouTube Music nimmt sie nicht an. "
+                             "Ist im Google-Projekt die „YouTube Data API v3“ aktiviert?")
+        # ytmusicapi may have renewed the token meanwhile and written it to the temporary file
+        tmp.replace(self.auth_file(pid))
+        self._clients.pop(pid, None)
+        entry = {"id": pid, "name": name, "account": account, "auth": "google", "login_ok_at": int(time.time())}
+        if test_mode_days:
+            entry["google_test_until"] = int(time.time()) + int(test_mode_days) * 86400
+        old = next((p for p in self.list() if p["id"] == pid), {})
+        if old.get("greet"):
+            entry["greet"] = old["greet"]
+        self._write([p for p in self.list() if p["id"] != pid] + [entry])
+        log.info("YouTube Music profile %r logged in with Google as %r", name, account)
+        return entry
+
+    @staticmethod
+    async def _oauth_client(path: Path, creds: tuple[str, str]):
+        from ytmusicapi import YTMusic
+        from ytmusicapi.auth.oauth import OAuthCredentials
+
+        return await asyncio.to_thread(lambda: YTMusic(str(path), oauth_credentials=OAuthCredentials(*creds),
+                                                       language="de", location="DE"))
+
+    def is_google(self, pid: str) -> bool:
+        return any(p["id"] == pid and p.get("auth") == "google" for p in self.list())
+
     def set_greet(self, pid: str, greet: str) -> dict:
         """2.4.1: name used in the start page greeting ("Hallo, Oli" for the profile "Dad")."""
         profiles = self.list()
@@ -598,6 +668,12 @@ class YtProfiles:
         if pid not in self._clients:
             if not self.auth_file(pid).is_file():
                 raise KeyError(f"Profil {pid} unbekannt")
+            if self.is_google(pid):
+                creds = self.google.credentials() if self.google else None
+                if not creds:
+                    raise ValueError("Für dieses Profil fehlt die Google-App (Client-ID) – im ⓘ-Menü einrichten")
+                self._clients[pid] = await self._oauth_client(self.auth_file(pid), creds)
+                return self._clients[pid]
             from ytmusicapi import YTMusic
             self._clients[pid] = await asyncio.to_thread(
                 lambda: YTMusic(str(self.auth_file(pid)), language="de", location="DE"))
@@ -847,6 +923,8 @@ async def youtube_home(self: MusicService, pid: str) -> dict:
     )
     if isinstance(account, Exception):
         account = None
+    if not account and self.profiles.is_google(pid) and isinstance(playlists, list):
+        account = "Google-Konto"  # 2.9: the library answered with the OAuth token -> logged in
     if all(isinstance(x, Exception) for x in (home, liked, playlists)):
         raise RuntimeError(f"Anmeldung abgelaufen oder ungültig – bitte das Profil neu anmelden ({home})")
     shelves = []

@@ -524,6 +524,89 @@ async def _cookie_keepalive():
     print("cookie keep-alive ok")
 
 
+async def _yt_google():
+    """2.9: own Google app – device code login, token file that ytmusicapi loads as OAuth."""
+    import json as _json
+
+    import httpx
+    from app.music import YtProfiles
+    from app.yt_google import TOKEN_KEYS, YtGoogle
+
+    calls = []
+    answers = {"poll": [(428, {"error": "authorization_pending"}), (403, {"error": "slow_down"}),
+                        (200, {"access_token": "AT", "refresh_token": "RT", "expires_in": 3599,
+                               "refresh_token_expires_in": 604799, "scope": "https://www.googleapis.com/auth/youtube",
+                               "token_type": "Bearer"})]}
+
+    def handler(request):
+        body = dict(x.split("=", 1) for x in request.content.decode().split("&"))
+        calls.append((request.url.host, body))
+        if request.url.host == "www.youtube.com":
+            if body["client_id"].startswith("bad"):
+                return httpx.Response(401, json={"error": "invalid_client"})
+            return httpx.Response(200, json={"device_code": "DEV", "user_code": "ABCD-EFGH",
+                                             "verification_url": "https://www.google.com/device",
+                                             "expires_in": 1800, "interval": 5})
+        status, js = answers["poll"].pop(0)
+        return httpx.Response(status, json=js)
+
+    with tempfile.TemporaryDirectory() as d:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            g = YtGoogle(d, http)
+            assert g.status() == {"configured": False, "client_id": None}
+            for bad in (("abc", "GOCSPX-123456789"), ("1-a.apps.googleusercontent.com", "x")):
+                try:
+                    g.set_client(*bad)
+                    raise AssertionError(f"must refuse {bad}")
+                except ValueError:
+                    pass
+            g.set_client("bad-1.apps.googleusercontent.com", "GOCSPX-abcdefghij")
+            try:
+                await g.begin("Nate")
+                raise AssertionError("invalid client must fail")
+            except ValueError as exc:
+                assert "YouTube Data API" in str(exc), exc
+            cid = "123456789012-abcdef.apps.googleusercontent.com"
+            st = g.set_client(cid, "GOCSPX-abcdefghij")
+            assert st["configured"] and "…" in st["client_id"] and "GOCSPX" not in _json.dumps(st)
+            assert YtGoogle(d, http).credentials() == (cid, "GOCSPX-abcdefghij"), "saved for the next start"
+            b = await g.begin("Nate")
+            assert b["user_code"] == "ABCD-EFGH" and b["interval"] == 5 and b["flow"]
+            assert calls[-1][1]["scope"].startswith("https%3A%2F%2Fwww.googleapis.com"), calls[-1]
+            assert (await g.poll(b["flow"]))["status"] == "pending"
+            p2 = await g.poll(b["flow"])
+            assert p2 == {"status": "pending", "interval": 10}, p2
+            done = await g.poll(b["flow"])
+            assert done["status"] == "done" and done["name"] == "Nate" and done["test_mode_days"] == 7, done
+            tok = done["token"]
+            assert tuple(tok) == TOKEN_KEYS and tok["refresh_token"] == "RT" and tok["expires_at"] > 0, tok
+            assert calls[-1][1]["client_secret"] == "GOCSPX-abcdefghij" and calls[-1][1]["code"] == "DEV"
+            try:
+                await g.poll(b["flow"])
+                raise AssertionError("a finished flow is gone")
+            except ValueError:
+                pass
+
+        # the token file loads in ytmusicapi as an OAuth login (no network: token not expiring)
+        p = YtProfiles(d)
+        p.google = g
+        p._write([{"id": "nate", "name": "Nate", "auth": "google"}])
+        p.auth_file("nate").write_text(_json.dumps(tok), encoding="utf-8")
+        assert p.is_google("nate")
+        from ytmusicapi.auth.types import AuthType
+        ytm = await p.client("nate")
+        assert ytm.auth_type == AuthType.OAUTH_CUSTOM_CLIENT, ytm.auth_type
+        assert ytm._token.access_token == "AT"
+        g.clear()
+        p._clients.clear()
+        try:
+            await p.client("nate")
+            raise AssertionError("no Google app -> clear error")
+        except ValueError as exc:
+            assert "Google-App" in str(exc)
+    print("youtube google login ok")
+
+
 def test_greet_name():
     """2.4.1: profile "Dad" greets as "Oli"; resetting to the profile name removes it."""
     import json as _json
@@ -966,5 +1049,6 @@ if __name__ == "__main__":
     test_update_versions()
     test_greet_name()
     asyncio.run(_cookie_keepalive())
+    asyncio.run(_yt_google())
     asyncio.run(_queue_preempt())
     print("smoke tests OK")

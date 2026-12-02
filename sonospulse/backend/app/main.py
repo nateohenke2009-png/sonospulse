@@ -367,6 +367,37 @@ async def api_yt_profile_delete(pid: str):
     return _ok()
 
 
+# ---------------------------------------------------------------------- 2.9: own Google app
+@app.get("/api/youtube/google")
+async def api_yt_google():
+    return ctx.music.profiles.google.status()
+
+
+@app.post("/api/youtube/google/client")
+async def api_yt_google_client(body: dict = Body(...)):
+    return _ok(ctx.music.profiles.google.set_client(body.get("client_id", ""), body.get("client_secret", "")))
+
+
+@app.delete("/api/youtube/google/client")
+async def api_yt_google_client_delete():
+    ctx.music.profiles.google.clear()
+    return _ok()
+
+
+@app.post("/api/youtube/google/begin")
+async def api_yt_google_begin(body: dict = Body(...)):
+    return _ok(await ctx.music.profiles.google.begin(body.get("name", ""), body.get("id")))
+
+
+@app.post("/api/youtube/google/poll")
+async def api_yt_google_poll(body: dict = Body(...)):
+    r = await ctx.music.profiles.google.poll(body.get("flow", ""))
+    if r["status"] != "done":
+        return _ok(r)
+    entry = await ctx.music.profiles.save_google(r["name"], r["pid"], r["token"], r.get("test_mode_days"))
+    return _ok({"status": "done", "profile": entry, "test_mode_days": r.get("test_mode_days")})
+
+
 @app.get("/api/music/youtube/home")
 async def api_yt_home(profile: str):
     return await ctx.music.youtube_home(profile)

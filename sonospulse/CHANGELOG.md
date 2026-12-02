@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.9.0 – YouTube-Anmeldung mit Google
+- **Anmelden per Code statt Cookie:** Mit einer eigenen, kostenlosen Google-App (einmalig einrichten,
+  Assistent im ⓘ-Menü → „YouTube-Anmeldung“) meldet sich jedes Profil mit einem Code auf
+  google.com/device an – wie beim Fernseher, auch vom Handy aus. Die Anmeldung erneuert sich selbst und
+  läuft nicht mehr nach Stunden ab (Chrome-Bindung, Abmelden im Browser spielen keine Rolle).
+- Im Profil-Fenster gibt es dafür „Mit Google (empfohlen)“ und weiterhin „Mit Cookie“.
+- Steht die Google-App noch auf „Testen“ (Anmeldung endet nach 7 Tagen), warnt SonosPulse direkt nach der
+  Anmeldung und in der Diagnose.
+
 ## 2.8.0 – Feinschliff der Optik
 - **Neue Glas-Optik:** Schwebende Teile (Mini-Player, Kopfzeile, Navigation, Menüs, Raum-Wahl) haben
   jetzt mattes Glas mit feiner Lichtkante oben, weichem Schatten und satteren Farben dahinter – in

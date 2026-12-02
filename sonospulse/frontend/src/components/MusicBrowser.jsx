@@ -5,6 +5,7 @@ import Home, { Eq, ItemMenu, isPlayingItem } from './Home.jsx';
 import { useLongPress } from '../lib/gestures.js';
 import { getOwner } from '../lib/owner.js';
 import SpotifySetup from './SpotifySetup.jsx';
+import { GoogleLogin } from './YtGoogleLogin.jsx';
 import { Chevron, Close, Disc, Play, PlayNext, Plus, Search, Shuffle, Star } from './Icons.jsx';
 
 const TABS = [
@@ -192,9 +193,17 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
   const [headers, setHeaders] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [mode, setMode] = useState('google'); // 2.9: Google login (code) or copied cookie
   useEffect(() => {
-    if (open) { setName(profile?.name ?? ''); setHeaders(''); setError(null); }
+    if (open) { setName(profile?.name ?? ''); setHeaders(''); setError(null); setMode('google'); }
   }, [open, profile]);
+  const googleDone = (r) => {
+    onSaved();
+    onClose();
+    if (r?.test_mode_days) {
+      window.alert(`Angemeldet ✓ – aber deine Google-App steht noch auf „Testen“. Google meldet das Profil dann nach ${r.test_mode_days} Tagen ab.\n\nIn der Google Cloud Console unter „Google Auth Platform“ → „Zielgruppe“ → „App veröffentlichen“ und das Profil danach noch einmal anmelden.`);
+    }
+  };
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -210,6 +219,15 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
   };
   return (
     <Sheet open={open} onClose={onClose} title={profile ? `„${profile.name}“ neu anmelden` : 'YouTube-Music-Profil hinzufügen'}>
+      <div className="segmented mb-4 flex gap-1 rounded-2xl p-1">
+        {[['google', 'Mit Google (empfohlen)'], ['cookie', 'Mit Cookie']].map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setMode(id)}
+            className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${mode === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {mode === 'google' ? <GoogleLogin profile={profile} onDone={googleDone} /> : (<>
       <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-sm text-white/65">
         <li>Am <b>PC</b> in <b>Firefox</b> ein <b>privates Fenster</b> öffnen (Strg+Umschalt+P), dort <b>music.youtube.com</b> öffnen und mit dem gewünschten Konto anmelden.</li>
         <li><b>F12</b> drücken → Reiter <b>„Netzwerk“</b> → ins Filterfeld <b>browse</b> tippen.</li>
@@ -236,6 +254,7 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
         className="w-full rounded-xl bg-accent py-3 font-semibold text-black transition active:scale-95 disabled:opacity-40">
         {busy ? 'Prüfe Anmeldung …' : 'Speichern'}
       </button>
+      </>)}
     </Sheet>
   );
 }

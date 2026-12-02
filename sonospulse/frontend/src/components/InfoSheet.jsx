@@ -6,6 +6,7 @@ import { Sheet, Toggle } from './Controls.jsx';
 import Diagnostics from './Diagnostics.jsx';
 import Updates from './Updates.jsx';
 import SpotifySetup, { useSpotifyApp } from './SpotifySetup.jsx';
+import YtGoogleSetup, { useYtGoogle } from './YtGoogleLogin.jsx';
 import { useFrameHouse } from './Screensaver.jsx';
 
 function Row({ label, children }) {
@@ -42,6 +43,29 @@ function SpotifyCard() {
         </button>
       </div>
       <SpotifySetup open={open} onClose={() => setOpen(false)} onChanged={reload} />
+    </div>
+  );
+}
+
+// 2.9: own Google app for YouTube Music logins (instead of copied cookies)
+function YouTubeCard() {
+  const [open, setOpen] = useState(false);
+  const [st, reload] = useYtGoogle([open]);
+  return (
+    <div className="mb-5 rounded-2xl surface p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold uppercase tracking-widest text-white/45">YouTube-Anmeldung</div>
+          <div className="mt-0.5 text-sm">
+            {st?.configured ? 'Eigene Google-App ✓ – Profile per Code anmelden' : 'Per Cookie – läuft oft ab'}
+          </div>
+        </div>
+        <button type="button" onClick={() => setOpen(true)}
+          className="shrink-0 rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold ring-1 ring-white/10 transition active:scale-95">
+          {st?.configured ? 'Verwalten' : 'Einrichten'}
+        </button>
+      </div>
+      <YtGoogleSetup open={open} onClose={() => setOpen(false)} onChanged={reload} />
     </div>
   );
 }
@@ -96,6 +120,7 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
     <Sheet open={open} onClose={onClose} title="System">
       <Updates onError={onError} />
       <SpotifyCard />
+      <YouTubeCard />
       <div className="mb-5 rounded-2xl surface px-4">
         <Toggle label="Tablet-Modus (dieses Gerät)"
           hint="Nach 3 Minuten ohne Berührung: großes Cover mit Uhr. In der Android-App bleibt das Display an."

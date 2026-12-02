@@ -102,6 +102,23 @@ nicht sein – die Punkte setzt du selbst.
 
 ## YouTube-Music-Anmeldung
 
+**Empfohlen (ab 2.9): mit Google statt Cookie.** Einmalig legst du eine eigene, kostenlose Google-App an
+(ⓘ-Menü → „YouTube-Anmeldung“ → „Einrichten“, der Assistent führt durch die Google Cloud Console:
+Projekt, „YouTube Data API v3“ aktivieren, Google Auth Platform mit Zielgruppe „Extern“, **App
+veröffentlichen**, Client vom Typ „Fernseher und Geräte mit eingeschränkter Eingabe“). Client-ID und
+Clientschlüssel einfügen – fertig.
+
+Danach pro Profil im YouTube-Reiter „＋ Profil“ bzw. „neu anmelden“ → **„Mit Google“** → „Code anzeigen“.
+Auf irgendeinem Handy oder PC **google.com/device** öffnen, den Code eingeben, das Konto wählen. Kommt
+„Google hat diese App nicht überprüft“: „Erweitert“ → „Zu SonosPulse (unsicher)“ – es ist deine eigene
+App. SonosPulse merkt die Bestätigung von selbst. Die Anmeldung erneuert sich danach selbst; Chrome,
+Abmelden im Browser usw. spielen keine Rolle mehr.
+
+Wichtig: Steht die Google-App noch auf „Testen“, beendet Google die Anmeldung nach 7 Tagen. SonosPulse
+warnt dann direkt nach der Anmeldung und in der Diagnose.
+
+**Mit Cookie (wie bisher):**
+
 Seit 2.5 erneuert SonosPulse den Cookie selbst alle ~10 Minuten (wie ein offener Browser-Tab).
 Wichtig bleibt: Cookie in einem **privaten Fenster** holen und das Fenster danach **nur schließen**,
 nicht abmelden. Wer sich im selben Browser abmeldet, beendet die Sitzung auch für SonosPulse.

@@ -83,12 +83,13 @@ async def self_test(ctx) -> list[dict]:
     profiles = ctx.music.profiles.list()
     if not profiles:
         add("YouTube-Music-Profile", None, "keine angelegt")
-    from .music import account_name  # local import: keeps diagnostics importable without ytmusicapi
+    from .music import login_name  # local import: keeps diagnostics importable without ytmusicapi
 
     async def profile_login(p):
         # 2.6.1: all profiles at once and at most 12 s – the self-test used to hang on YouTube
         try:
-            acc = await asyncio.wait_for(account_name(await ctx.music.profiles.client(p["id"])), 12)
+            acc = await asyncio.wait_for(login_name(await ctx.music.profiles.client(p["id"]),
+                                                    p.get("auth") == "google"), 12)
             return acc, "nicht angemeldet – Profil neu anmelden"
         except asyncio.TimeoutError:
             return None, "YouTube antwortet nicht (Zeitüberschreitung)"
@@ -108,6 +109,10 @@ async def self_test(ctx) -> list[dict]:
             if p.get("login_ok_at"):
                 err += f" (zuletzt angemeldet {when(p['login_ok_at'])})"
             err += " – Profil neu anmelden (Anleitung: am besten mit Firefox)"
+        if acc and p.get("google_test_until"):
+            # 2.9: Google ends logins of apps in "Testing" after 7 days
+            acc += (f" · Achtung: Google-App steht auf „Testen“ – Anmeldung endet am {when(p['google_test_until'])}; "
+                    "in der Google Cloud Console auf „In Produktion“ stellen und neu anmelden")
         ka = ctx.music.profiles.keepalive.get(p["id"])
         if ka:
             mins = int((time.time() - ka["at"]) / 60)
