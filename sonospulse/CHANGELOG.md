@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.10.3 – YouTube-Cookie hält länger
+- **SonosPulse erneuert den YouTube-Music-Cookie nicht mehr selbst.** Das Erneuern alle ~10 Minuten
+  (seit 2.5) hat die Anmeldung eher beendet: YouTube meldet eine Sitzung ab, wenn sie zu oft oder an
+  zwei Stellen erneuert wird. Ein Cookie, der unverändert bleibt, hält dagegen Wochen.
+  (Music Assistant hat genau das im November 2026 ebenfalls festgestellt und ausgebaut.)
+- SonosPulse prüft jetzt nur noch alle 30 Minuten, ob ein Profil angemeldet ist („Seit wann abgemeldet?“
+  in der Diagnose bleibt). Ist YouTube gerade nicht erreichbar, gilt das nicht mehr als „abgemeldet“.
+- **Bereits angemeldete Profile müssen nichts tun.** Abgemeldete Profile einmal neu anmelden
+  (Firefox, privates Fenster, danach sofort schließen und nie wieder öffnen).
+
 ## 2.10.2
 - **„YouTube Music über Sonos“ entfernt.** Der Test aus 2.10 funktioniert nicht: Google erlaubt diesen
   Zugang nur echten Sonos-Lautsprechern und der Sonos-App (Antwort „HTTP 403 – Permission denied“).

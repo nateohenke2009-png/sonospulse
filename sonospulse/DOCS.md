@@ -128,14 +128,19 @@ warnt dann direkt nach der Anmeldung und in der Diagnose.
 
 **Mit Cookie (wie bisher):**
 
-Seit 2.5 erneuert SonosPulse den Cookie selbst alle ~10 Minuten (wie ein offener Browser-Tab).
-Wichtig bleibt: Cookie in einem **privaten Fenster** holen und das Fenster danach **nur schließen**,
-nicht abmelden. Wer sich im selben Browser abmeldet, beendet die Sitzung auch für SonosPulse.
+Seit 2.10.3 lässt SonosPulse den Cookie **unverändert** und prüft nur noch alle 30 Minuten, ob das
+Profil angemeldet ist. (2.5 bis 2.10.2 haben ihn wie ein offener Browser-Tab alle ~10 Minuten erneuert –
+das hat die Anmeldung aber eher beendet. Ein nie erneuerter Cookie hält dagegen Wochen.)
+
+So hält er am längsten:
+- Cookie in einem **privaten Fenster** holen und das Fenster danach **sofort nur schließen**,
+  nicht abmelden. Abmelden beendet die Sitzung auch für SonosPulse.
+- Diese Sitzung nie wieder im Browser öffnen und denselben Cookie **nirgends sonst** eintragen
+  (jede zweite Stelle, die ihn benutzt, kann ihn ungültig machen). Jedes Profil bekommt seine eigene Anmeldung.
 
 **Am besten mit Firefox** (privates Fenster: Strg+Umschalt+P). Chrome bindet Google-Anmeldungen
 seit 2026 an den Computer („Device Bound Session Credentials“). Ein aus Chrome kopierter Cookie läuft
-dann oft schon nach Stunden ab, egal wie oft SonosPulse ihn erneuert. Die Schritte stehen im
-YouTube-Reiter unter „＋ Profil“ bzw. „neu anmelden“.
+dann oft schon nach Stunden ab. Die Schritte stehen im YouTube-Reiter unter „＋ Profil“ bzw. „neu anmelden“.
 
 **Seit wann abgemeldet?** ⓘ-Menü → Diagnose zeigt bei jedem Profil „nicht angemeldet seit …
 (zuletzt angemeldet …)“. So siehst du, wie lange eine Anmeldung hält.

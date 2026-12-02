@@ -21,7 +21,6 @@ import re
 import uuid
 import logging
 import time
-from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
@@ -383,51 +382,17 @@ async def login_name(ytm, google: bool = False) -> str | None:
         return None
 
 
-# The cookie is copied from music.youtube.com, so its own domain rotates it (the YouTube page loads
-# accounts.youtube.com/RotateCookiesPage for that); accounts.google.com is the fallback.
-ROTATE_ENDPOINTS = (
-    ("youtube", "https://accounts.youtube.com/RotateCookies", "https://accounts.youtube.com"),
-    ("google", "https://accounts.google.com/RotateCookies", "https://accounts.google.com"),
-)
-KEEPALIVE_S = 540  # what a browser tab does roughly every 10 minutes
-_DEFAULT_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-               "Chrome/130.0 Safari/537.36")
-
-
-def parse_cookie(text: str) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for part in (text or "").split(";"):
-        name, sep, value = part.strip().partition("=")
-        if sep and name:
-            out[name] = value
-    return out
-
-
-def cookie_header(cookies: dict[str, str]) -> str:
-    return "; ".join(f"{k}={v}" for k, v in cookies.items())
-
-
-def _cookie_gone(attrs: str) -> bool:
-    """Set-Cookie attributes that delete the cookie (Max-Age=0 or an Expires in the past)."""
-    m = re.search(r"max-age\s*=\s*(-?\d+)", attrs, re.I)
-    if m:
-        return int(m.group(1)) <= 0
-    m = re.search(r"expires\s*=\s*([^;]+)", attrs, re.I)
-    if m:
-        try:
-            return parsedate_to_datetime(m.group(1).strip()).timestamp() < time.time()
-        except (TypeError, ValueError, IndexError):
-            return False
-    return False
+LOGIN_CHECK_S = 1800  # 2.10.3: only checks whether a profile is still logged in – never renews the cookie
 
 
 class YtProfiles:
     """Several YouTube Music accounts ("Nate", "Dad"): browser headers -> ytmusicapi auth file.
 
-    2.5: keep-alive. Google rotates part of the login cookie (__Secure-1PSIDTS …) – a browser tab
-    calls accounts.google.com/RotateCookies about every 10 minutes and stores the new values.
-    Without that, a copied cookie stops working after a while ("Profil nicht angemeldet").
-    SonosPulse now does the same for every profile and writes the fresh cookie back.
+    2.10.3: the cookie is left exactly as copied. 2.5–2.10.2 renewed it every 9 minutes via
+    accounts.youtube.com/RotateCookies like an open browser tab. That signs the session out instead:
+    YouTube keeps one chain per login, a copy two rotations behind is logged out, a second rotation
+    within 600 s gets a 429, and a cookie that is never renewed stays valid for weeks
+    (same finding and removal in Music Assistant, PR #7448, Nov 2026).
     """
 
     def __init__(self, data_dir: str) -> None:
@@ -436,66 +401,6 @@ class YtProfiles:
         self._clients: dict[str, Any] = {}
         self.keepalive: dict[str, dict] = {}  # pid -> {"ok", "at", "detail"}
         self.google = None  # 2.9: YtGoogle (own Google app) – set by MusicService
-
-    async def refresh_cookie(self, pid: str, http: httpx.AsyncClient) -> bool:
-        """Rotate the Google session cookie once; True = still logged in (fresh values saved)."""
-        path = self.auth_file(pid)
-        data = json.loads(path.read_text(encoding="utf-8"))
-        key = "cookie" if "cookie" in data else next((k for k in data if k.lower() == "cookie"), "cookie")
-        cookies = parse_cookie(data.get(key, ""))
-        if not cookies:
-            raise ValueError("kein Cookie gespeichert")
-        tried = []
-        r = None
-        for label, url, origin in ROTATE_ENDPOINTS:
-            r = await http.post(url, content='[000,"-0000000000000000000"]', timeout=20.0, headers={
-                "cookie": cookie_header(cookies),
-                "origin": origin,
-                "content-type": "application/json",
-                "user-agent": data.get("user-agent") or _DEFAULT_UA,
-            })
-            tried.append(f"{label} {r.status_code}")
-            if r.status_code < 400:
-                break
-        else:
-            # refused everywhere – this alone does not mean logged out (the account check decides)
-            self.keepalive[pid] = {"ok": False, "at": time.time(),
-                                   "detail": f"Erneuern abgelehnt ({', '.join(tried)})"}
-            return False
-        updates: dict[str, str] = {}
-        gone: list[str] = []
-        names: list[str] = []
-        for raw in r.headers.get_list("set-cookie"):
-            first, _, attrs = raw.partition(";")
-            name, sep, value = first.strip().partition("=")
-            if not (sep and name):
-                continue
-            dom = re.search(r"domain\s*=\s*\.?([^;\s]+)", attrs, re.I)
-            names.append(f"{name} ({dom.group(1) if dom else 'host'})")
-            if dom and not dom.group(1).lower().endswith("youtube.com"):
-                continue  # 2.8: a google.com cookie must never replace the YouTube cookie of the same name
-            if not value or _cookie_gone(attrs):
-                gone.append(name)  # 2.8: Google deletes it -> delete it here too (was kept as a value)
-            else:
-                updates[name] = value
-        if names:
-            log.info("cookie rotation %s: %s", pid, ", ".join(names))  # names only – never the values
-        changed = {k: v for k, v in updates.items() if cookies.get(k) != v}
-        dropped = [k for k in gone if k in cookies]
-        if changed or dropped:
-            cookies.update(changed)
-            for k in dropped:
-                cookies.pop(k, None)
-            data[key] = cookie_header(cookies)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            tmp.replace(path)
-            self._clients.pop(pid, None)  # next request uses the fresh cookie
-        via = tried[-1].split()[0]
-        n = len(changed) + len(dropped)
-        self.keepalive[pid] = {"ok": True, "at": time.time(),
-                               "detail": f"erneuert über {via} ({n} Werte)" if n else f"bestätigt über {via}"}
-        return True
 
     def note_login(self, pid: str, ok: bool) -> None:
         """2.8: when a profile was last seen logged in and since when YouTube refuses it – shows how
@@ -518,35 +423,38 @@ class YtProfiles:
         if changed:
             self._write(profiles)
 
+    async def check_logins(self, http: httpx.AsyncClient, rounds: int = 0) -> None:
+        """One round: is every profile still logged in? Reads only – the stored cookie is never changed."""
+        for p in self.list():
+            if p.get("login_lost_at") and rounds % 2:
+                continue  # 2.8: a logged-out profile is only looked at about once an hour
+            google = p.get("auth") == "google"
+            try:
+                try:
+                    acc = await asyncio.wait_for(login_name(await self.client(p["id"]), google), 30)
+                except asyncio.TimeoutError:
+                    continue  # YouTube slow – next round
+                if not acc:
+                    # a failed check only means "logged out" when YouTube itself is reachable
+                    # (plain request without the cookie – it does not touch the login)
+                    r = await http.get("https://music.youtube.com/", timeout=15.0)
+                    if r.status_code >= 500:
+                        raise RuntimeError(f"YouTube antwortet {r.status_code}")
+                self.note_login(p["id"], bool(acc))
+                detail = ("Google-Anmeldung (erneuert sich selbst)" if google
+                          else "Cookie bleibt unverändert, nur geprüft")
+                self.keepalive[p["id"]] = {"ok": bool(acc), "at": time.time(), "detail": detail}
+            except Exception as exc:  # noqa: BLE001 – network hiccup: try again next round
+                self.keepalive[p["id"]] = {"ok": None, "at": time.time(), "detail": str(exc)[:120]}
+                log.info("YouTube Music login check for %r failed: %s", p["name"], exc)
+
     async def keepalive_loop(self, http: httpx.AsyncClient) -> None:
         await asyncio.sleep(30)
         rounds = 0
         while True:
             rounds += 1
-            for p in self.list():
-                if p.get("login_lost_at") and rounds % 6:
-                    continue  # 2.8: a logged-out profile is only looked at about once an hour
-                google = p.get("auth") == "google"
-                try:
-                    if google:
-                        # 2.9: no cookie – ytmusicapi renews the Google token by itself when it is used
-                        self.keepalive[p["id"]] = {"ok": True, "at": time.time(),
-                                                   "detail": "Google-Anmeldung (erneuert sich selbst)"}
-                    else:
-                        ok = await self.refresh_cookie(p["id"], http)
-                        if not ok:
-                            log.warning("YouTube Music profile %r: cookie renewal refused (%s)", p["name"],
-                                        self.keepalive[p["id"]]["detail"])
-                    # 2.8: Google just answered, so a failed account check really means "logged out"
-                    try:
-                        acc = await asyncio.wait_for(login_name(await self.client(p["id"]), google), 30)
-                        self.note_login(p["id"], bool(acc))
-                    except asyncio.TimeoutError:
-                        pass  # YouTube slow – next round
-                except Exception as exc:  # noqa: BLE001 – network hiccup: try again next round
-                    self.keepalive[p["id"]] = {"ok": None, "at": time.time(), "detail": str(exc)[:120]}
-                    log.info("cookie keep-alive for %r failed: %s", p["name"], exc)
-            await asyncio.sleep(KEEPALIVE_S)
+            await self.check_logins(http, rounds)
+            await asyncio.sleep(LOGIN_CHECK_S)
 
     def list(self) -> list[dict]:
         try:

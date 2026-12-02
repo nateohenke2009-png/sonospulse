@@ -357,9 +357,7 @@ async def api_yt_profiles():
 @app.post("/api/music/youtube/profiles")
 async def api_yt_profile_save(body: dict = Body(...)):
     entry = await ctx.music.profiles.save(body.get("name", ""), body.get("headers", ""), body.get("id"))
-    # 2.5: rotate right away – the copied cookie is the oldest it will ever be
-    task = asyncio.create_task(ctx.music.profiles.refresh_cookie(entry["id"], ctx.music.http))
-    task.add_done_callback(lambda t: t.cancelled() or (t.exception() and log.info("first cookie renewal failed: %s", t.exception())))
+    # 2.10.3: the copied cookie is never renewed (renewing signed the session out, see YtProfiles)
     return _ok(entry)
 
 

@@ -116,9 +116,9 @@ async def self_test(ctx) -> list[dict]:
         ka = ctx.music.profiles.keepalive.get(p["id"])
         if ka:
             mins = int((time.time() - ka["at"]) / 60)
-            err += f" · Cookie-Erhalt: {ka['detail']} (vor {mins} min)"
+            err += f" · Anmeldeprüfung: {ka['detail']} (vor {mins} min)"
             if acc:
-                acc += f" · Cookie-Erhalt: {ka['detail']} (vor {mins} min)"
+                acc += f" · Anmeldeprüfung: {ka['detail']} (vor {mins} min)"
         add(f"YouTube-Music-Profil „{p['name']}“", bool(acc), f"angemeldet als {acc}" if acc else err)
 
     bundled, installed = _version(BUNDLED_INTEGRATION), _version(HA_INTEGRATION)
