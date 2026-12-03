@@ -52,6 +52,8 @@ class SceneStore:
             "name": str(x.get("name") or "Szene")[:40],
             "verbund": bool(x.get("verbund")),
             "keep_together": bool(x.get("keep_together", x.get("verbund"))),
+            # 2.17: floor plan shows only the Verbund's name (one marker instead of every speaker)
+            "plan_name_only": bool(x.get("plan_name_only")) and bool(x.get("verbund")),
             "coordinator": coord,
             "members": members,
             "volumes": {str(k): int(v) for k, v in (x.get("volumes") or {}).items()},

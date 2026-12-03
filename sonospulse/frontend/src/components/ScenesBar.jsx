@@ -28,6 +28,22 @@ export default function ScenesBar({ scenes, speakers, hasActive, command, onErro
     try { await command('delete_scene', { id: sc.id }); } catch (e) { onError(e); }
   };
 
+  // 2.17: no scenes yet -> one slim row instead of a card with a paragraph
+  if (!list.length && !adding) {
+    return (
+      <div className="surface flex items-center justify-between gap-3 rounded-3xl px-4 py-3">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold uppercase tracking-widest text-white/55">Szenen</div>
+          <div className="truncate text-xs text-white/55">Gruppe für später merken</div>
+        </div>
+        <button type="button" disabled={!hasActive} onClick={() => setAdding(true)}
+          className="chip shrink-0 border border-dashed border-white/25 px-3 py-2 text-sm text-white/75 transition hover:bg-white/5 disabled:opacity-40">
+          <Plus size={14} /> Speichern
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="surface rounded-3xl p-4">
       <div className="mb-2 flex items-center justify-between">
@@ -69,11 +85,6 @@ export default function ScenesBar({ scenes, speakers, hasActive, command, onErro
           </div>
         )}
       </div>
-      {!list.length && !adding && (
-        <p className="mt-2 text-xs text-white/40">
-          Stell eine Gruppe zusammen (z. B. Wohnzimmer + Küche + Esszimmer) und speichere sie – danach reicht ein Tipp.
-        </p>
-      )}
     </div>
   );
 }

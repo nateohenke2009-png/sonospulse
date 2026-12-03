@@ -9,6 +9,7 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
   const [members, setMembers] = useState([]);
   const [coordinator, setCoordinator] = useState('');
   const [keep, setKeep] = useState(true);
+  const [nameOnly, setNameOnly] = useState(false); // 2.17
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -17,6 +18,7 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
     setMembers(preset?.members ?? verbund?.members ?? []);
     setCoordinator(preset?.coordinator ?? verbund?.coordinator ?? '');
     setKeep(verbund?.keep_together ?? true);
+    setNameOnly(verbund?.plan_name_only ?? false);
   }, [open, verbund, preset]);
 
   // rooms already used by another Verbund cannot be picked twice
@@ -28,7 +30,7 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
 
   const save = async () => {
     setBusy(true);
-    const data = { name: name.trim(), members, coordinator: coord, verbund: true, keep_together: keep };
+    const data = { name: name.trim(), members, coordinator: coord, verbund: true, keep_together: keep, plan_name_only: nameOnly };
     try {
       if (verbund) await command('update_scene', { id: verbund.id, data: { ...data, capture_volumes: true } });
       else await command('save_scene', { data: { ...data, with_volumes: true } });
@@ -101,6 +103,9 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
       <Toggle label="Automatisch zusammenhalten"
         hint="Fällt ein Gerät während der Wiedergabe raus, holt SonosPulse es zurück."
         checked={keep} onChange={setKeep} />
+      <Toggle label={`Im Grundriss nur „${name.trim() || 'Verbund'}“ zeigen`}
+        hint="Statt jedem einzelnen Lautsprecher steht im Grundriss nur ein Name – übersichtlicher."
+        checked={nameOnly} onChange={setNameOnly} />
       <p className="mt-2 text-xs text-white/40">
         Beim Speichern merkt sich SonosPulse die aktuellen Lautstärke-Verhältnisse der Räume.
       </p>

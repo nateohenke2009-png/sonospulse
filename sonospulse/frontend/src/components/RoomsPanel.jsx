@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Link, Muted, Plus, Unlink, Volume } from './Icons.jsx';
+import GroupCard from './GroupCard.jsx';
+import { Plus } from './Icons.jsx';
 import RoomCard from './RoomCard.jsx';
 import RoomSheet from './RoomSheet.jsx';
 import ScenesBar from './ScenesBar.jsx';
 import VerbundCard from './VerbundCard.jsx';
 import VerbundEditor from './VerbundEditor.jsx';
 import VerbundSuggestions from './VerbundSuggestions.jsx';
-import VolumeSlider from './VolumeSlider.jsx';
 import { apiGet } from '../lib/api.js';
 import { byPlaying, groupNow } from '../lib/groups.js';
+import { groupUnits } from '../lib/myroom.js';
 
 // 2.15: `narrow` = side column next to the house on the PC (one card per row)
 export default function RoomsPanel({ state, command, onError, narrow = false }) {
-  const [busy, setBusy] = useState(null);
   const [settingsFor, setSettingsFor] = useState(null); // speaker uid
   const [editor, setEditor] = useState(null); // null | 'new' | verbund object | {suggestion}
   const [house, setHouse] = useState(null); // 2.15: floor plan for the Verbund suggestions
@@ -32,7 +32,10 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
   const active = groups.find((g) => g.id === state?.active_group);
   const byId = Object.fromEntries(groups.map((g) => [g.id, g]));
 
-  const singles = speakers.filter((s) => !inVerbund.has(s.uid));
+  // 2.17: the rooms of your own group live in the top card – below only the rooms you can add
+  const mine = new Set(groupUnits(active, state).map((u) => u.key));
+  const singles = speakers.filter((s) => !inVerbund.has(s.uid) && !mine.has(s.uid));
+  const others = verbuende.filter((v) => !mine.has(`v:${v.id}`));
 
   // 2.15: grouped by floor (from the house plan) – rooms and Verbünde under their floor's name
   const floors = (house?.floors ?? []).filter((f) => Object.keys(f.rooms ?? {}).length);
@@ -40,7 +43,7 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
   floors.forEach((f, i) => Object.keys(f.rooms).forEach((u) => { floorOf[u] ??= i; }));
   const sections = floors.map((f) => ({ id: f.id, name: f.name, items: [] }));
   const rest = { id: 'rest', name: floors.length ? 'Weitere Räume' : '', items: [] };
-  for (const v of verbuende) {
+  for (const v of others) {
     const i = floorOf[v.coordinator] ?? v.members.map((u) => floorOf[u]).find((x) => x !== undefined);
     (i !== undefined ? sections[i] : rest).items.push({ verbund: v });
   }
@@ -52,11 +55,6 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
     : { name: it.sp.name, playing: playingUid(it.sp.uid) });
   for (const sec of [...sections, rest]) sec.items = byPlaying(sec.items, info);
   const shown = [...sections, rest].filter((s) => s.items.length);
-
-  const bulk = async (action) => {
-    setBusy(action);
-    try { await command(action); } catch (e) { onError(e); } finally { setBusy(null); }
-  };
 
   if (!speakers.length) {
     return (
@@ -71,41 +69,8 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
   return (
     <div className="flex flex-col gap-3">
       {active && (
-        <div className="surface rounded-3xl p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold uppercase tracking-widest text-white/45">{active.members.length > 1 ? 'Deine Gruppe' : 'Dein Raum'} · Lautstärke</div>
-              <div className="truncate text-xl font-bold">{active.name}</div>
-            </div>
-            <span className="text-2xl font-semibold tabular-nums text-white/80">{active.volume}</span>
-          </div>
-          <div className="mt-1 flex items-center gap-3">
-            <button
-              type="button"
-              aria-label={active.muted ? 'Gruppe Ton an' : 'Gruppe stumm'}
-              onClick={() => command('group_mute', { coordinator: active.id, mute: !active.muted }).catch(onError)}
-              className={`btn-icon h-12 w-12 shrink-0 ${active.muted ? 'bg-red-500/20 text-red-300' : 'text-white/85'}`}
-            >
-              {active.muted ? <Muted size={22} /> : <Volume size={22} />}
-            </button>
-            <VolumeSlider
-              large
-              value={active.volume}
-              label="Gruppen-Lautstärke"
-              onChange={(v, phase) => command('group_volume', { coordinator: active.id, volume: v, phase }).catch(onError)}
-            />
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <button type="button" disabled={!!busy} onClick={() => bulk('group_all')}
-              className="chip justify-center bg-white/10 py-2.5 text-sm ring-1 ring-white/10 transition hover:bg-white/15 active:scale-[.98] disabled:opacity-50">
-              <Link /> {busy === 'group_all' ? 'Gruppiere …' : 'Alle gruppieren'}
-            </button>
-            <button type="button" disabled={!!busy} onClick={() => bulk('ungroup_all')}
-              className="chip justify-center bg-white/10 py-2.5 text-sm ring-1 ring-white/10 transition hover:bg-white/15 active:scale-[.98] disabled:opacity-50">
-              <Unlink /> {busy === 'ungroup_all' ? 'Trenne …' : 'Alle trennen'}
-            </button>
-          </div>
-        </div>
+        <GroupCard group={active} state={state} command={command} onError={onError}
+          onSettings={setSettingsFor} onEditVerbund={setEditor} />
       )}
 
       <VerbundSuggestions speakers={speakers} scenes={scenes} house={house} command={command} onError={onError}
@@ -113,6 +78,9 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
 
       <ScenesBar scenes={scenes} speakers={speakers} hasActive={!!active} command={command} onError={onError} />
 
+      {!shown.length && (
+        <p className="px-1 py-2 text-center text-sm text-white/55">Alle Räume sind in deiner Gruppe.</p>
+      )}
       {shown.map((sec) => (
         <section key={sec.id} className="flex flex-col gap-3" aria-label={sec.name || 'Räume'}>
           {sec.name && (

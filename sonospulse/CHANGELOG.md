@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.17.0 – Räume-Liste neu + Verbund nur mit Namen im Grundriss
+- **„Deine Gruppe“ zeigt ihre Räume direkt:** Oben unter **Haus** stehen jetzt alle Räume deiner Gruppe in einer Karte –
+  der Chef mit 👑, jeder Raum mit eigenem Lautstärke-Regler und **×** zum Rausnehmen (ein Verbund zählt als ein Raum).
+  Darunter stehen nur noch die Räume, die du **dazuschalten** kannst. Vorher tauchten die Räume der Gruppe unten ein
+  zweites Mal als „Dabei“-Karten auf.
+- **Kompakter:** „Alle dazuschalten / Alle trennen“ sind kleine Knöpfe in der Gruppen-Karte, und solange es keine Szenen
+  gibt, ist die Szenen-Karte nur eine schmale Zeile.
+- **Verbund im Grundriss nur mit Namen:** Im Verbund-Editor gibt es den Schalter **„Im Grundriss nur „Wohnzimmer“ zeigen“**.
+  Dann steht im Grundriss statt Living Room, Living Room 2, 3, 4 und Blue nur noch **ein** Name; die Lautsprecher sind kleine
+  Punkte. Antippen und Gedrückthalten wirken auf den ganzen Verbund (Lautstärke, dazuschalten, rausnehmen).
+  „2 Räume spielen“ zählt einen Verbund als einen Raum.
+- **Grundriss am Handy größer:** Die Stockwerk-Knöpfe stehen am Handy über dem Plan statt daneben – der Plan bekommt die
+  volle Breite.
+
 ## 2.16.1 – Gruppen-Linien im Grundriss, keine Sortierung nach Nutzung
 - **Sortierung nach Nutzung wieder entfernt:** Räume stehen wieder von A–Z, nur Räume mit laufender Musik
   stehen weiterhin vorne. SonosPulse zählt auch nicht mehr, wie lange in welchem Raum Musik läuft.

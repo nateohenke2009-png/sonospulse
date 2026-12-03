@@ -1330,6 +1330,20 @@ async def _unjoin_s1():
     assert topo["ZIMMER"] == "ZIMMER" and topo["BAD"] == "BAD"
 
 
+def test_verbund_plan_name_only():
+    """2.17: a Verbund can show only its name in the floor plan; scenes never do."""
+    with tempfile.TemporaryDirectory() as d:
+        st = SceneStore(d)
+        v = st.create({"name": "Wohnzimmer", "verbund": True, "members": ["A", "B"], "plan_name_only": True})
+        assert v["plan_name_only"] is True
+        assert st.update(v["id"], {"plan_name_only": False})["plan_name_only"] is False
+        assert SceneStore(d).get(v["id"])["plan_name_only"] is False, "persisted"
+        sc = st.create({"name": "Party", "members": ["C"], "plan_name_only": True})
+        assert sc["plan_name_only"] is False
+        old = st.create({"name": "Alt", "verbund": True, "members": ["D"]})
+        assert old["plan_name_only"] is False
+
+
 if __name__ == "__main__":
     asyncio.run(_unjoin_s1())
     print("unjoin S1 (2.12.2) ok")
@@ -1341,6 +1355,7 @@ if __name__ == "__main__":
     asyncio.run(_favorites())
     test_bond_roles()
     test_scene_store()
+    test_verbund_plan_name_only()
     asyncio.run(_volume_scaling())
     asyncio.run(_sleep_timer())
     test_install_integration()

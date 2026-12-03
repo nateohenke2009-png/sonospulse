@@ -55,17 +55,42 @@ function Plate({ name }) {
   );
 }
 
+/** 2.17: Verbünde set to "only the Verbund's name" – one marker per floor instead of every speaker.
+ *  Placed on the drawn area of its main room (or any member's area), else in the middle of its speakers. */
+export function namedVerbuende(floor, state) {
+  const out = [];
+  for (const v of state?.scenes ?? []) {
+    if (!v.verbund || !v.plan_name_only) continue;
+    const here = v.members.filter((u) => floor.rooms[u] || areaOf(floor, u));
+    if (!here.length) continue;
+    const anchor = here.includes(v.coordinator) ? v.coordinator : here[0];
+    const areaUid = [anchor, ...here].find((u) => areaOf(floor, u));
+    const pts = here.map((u) => roomPos(floor, u));
+    const pos = areaUid ? roomPos(floor, areaUid)
+      : [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+    out.push({ v, here, anchor, pos, hasArea: Boolean(areaUid) });
+  }
+  return out;
+}
+
 /** Lines between rooms of the same group on this floor (coordinator -> members).
- *  2.16: also between two drawn areas – the dashed outline alone did not show WHICH rooms play together. */
-function GroupLines({ floor, state }) {
+ *  2.16: also between two drawn areas – the dashed outline alone did not show WHICH rooms play together.
+ *  2.17: a Verbund shown by name only is one point – no lines inside it. */
+function GroupLines({ floor, state, named = [] }) {
+  const of = new Map(named.flatMap((n) => n.here.map((u) => [u, n])));
+  const key = (u) => (of.has(u) ? `v:${of.get(u).v.id}` : u);
+  const pos = (u) => of.get(u)?.pos ?? roomPos(floor, u);
   const lines = [];
+  const seen = new Set();
   for (const g of state?.groups ?? []) {
     const placed = (g.members ?? []).filter((uid) => floor.rooms[uid] || areaOf(floor, uid));
     if (placed.length < 2) continue;
     const hub = placed.includes(g.id) ? g.id : placed[0];
     for (const uid of placed) {
-      if (uid === hub) continue;
-      lines.push({ key: `${hub}-${uid}`, a: roomPos(floor, hub), b: roomPos(floor, uid), playing: groupNow(g, state).playing });
+      const k = `${key(hub)}-${key(uid)}`;
+      if (key(uid) === key(hub) || seen.has(k)) continue;
+      seen.add(k);
+      lines.push({ key: k, a: pos(hub), b: pos(uid), playing: groupNow(g, state).playing });
     }
   }
   if (!lines.length) return null;
@@ -81,7 +106,7 @@ function GroupLines({ floor, state }) {
   );
 }
 
-function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly, hasArea = false }) {
+function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly, hasArea = false, verbund = null }) {
   const { sp, g, now, playing } = roomInfo(state, uid);
   const press = useLongPress(() => onToggleGroup?.(uid));
   if (!sp) return null;
@@ -90,7 +115,7 @@ function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly, 
   // 2.12: 👑 = Chef of a group; the ring marks the room this device controls
   // 2.16: only on the Chef's own speaker, and only when the group has more than one room (a Verbund alone is one room)
   const unit = groupUnits(g, state).length > 1 ? unitOf(uid, state) : null;
-  const crown = unit?.chef && uid === g?.id;
+  const crown = unit?.chef && (uid === g?.id || Boolean(verbund));
   const mine = state?.my_room && unitOf(state.my_room, state)?.key === unitOf(uid, state)?.key
     && state?.groups?.find((x) => x.members?.includes(state.my_room))?.id === g?.id;
   // 2.16: rooms near the edge keep their name inside the plan (it was cut off at the right and bottom)
@@ -114,19 +139,20 @@ function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly, 
       <span className={`max-w-[11rem] rounded-xl px-2 py-1 text-center leading-tight backdrop-blur ${playing ? 'bg-black/70' : 'bg-black/50'} ${mine ? 'ring-2 ring-accent' : ''}`}>
         <span className="flex items-center justify-center gap-1 truncate text-xs font-semibold">
           {crown && <Crown size={11} className="shrink-0 text-accent" aria-label="Chef der Gruppe" />}
-          <span className="truncate">{sp.name}</span>
+          <span className="truncate">{verbund ? verbund.name : sp.name}</span>
         </span>
-        {playing && t.title && <span className="block truncate text-[11px] text-accent">{t.title} · {sp.volume}</span>}
+        {playing && t.title && <span className="block truncate text-[11px] text-accent">{t.title} · {verbund ? verbund.volume : sp.volume}</span>}
       </span>
     </button>
   );
 }
 
+// 2.17: on the phone a row of chips above the plan (the plan gets the full width), beside it from tablet size on
 function FloorSwitcher({ floors, index, setIndex, playingFloors }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2">
+    <div className="order-first flex flex-wrap items-center justify-center gap-2 sm:order-none sm:flex-col sm:flex-nowrap">
       <button type="button" aria-label="Stockwerk hoch" disabled={index <= 0} onClick={() => setIndex(index - 1)}
-        className="btn-icon h-10 w-10 text-white/70 disabled:opacity-20"><Up /></button>
+        className="btn-icon hidden h-10 w-10 text-white/70 disabled:opacity-20 sm:inline-flex"><Up /></button>
       {floors.map((f, i) => (
         <button key={f.id} type="button" onClick={() => setIndex(i)}
           className={`relative min-w-[3.25rem] rounded-full px-3 py-1.5 text-xs font-semibold transition ${i === index ? 'bg-white text-black' : 'bg-white/10 text-white/70'}`}>
@@ -135,7 +161,7 @@ function FloorSwitcher({ floors, index, setIndex, playingFloors }) {
         </button>
       ))}
       <button type="button" aria-label="Stockwerk runter" disabled={index >= floors.length - 1} onClick={() => setIndex(index + 1)}
-        className="btn-icon h-10 w-10 text-white/70 disabled:opacity-20"><Down /></button>
+        className="btn-icon hidden h-10 w-10 text-white/70 disabled:opacity-20 sm:inline-flex"><Down /></button>
     </div>
   );
 }
@@ -179,12 +205,19 @@ function RoomBar({ uid, state, command, onError, onClose }) {
   const unit = groupUnits(g, state).length > 1 ? unitOf(uid, state) : null;
   const mine = state?.my_room && unitOf(state.my_room, state)?.key === unitOf(uid, state)?.key
     && state?.groups?.find((x) => x.members?.includes(state.my_room))?.id === g?.id;
+  // 2.17: a Verbund shown by name only is handled as one room here too (name, slider, join/leave)
+  const v = (state?.scenes ?? []).find((x) => x.verbund && x.plan_name_only && x.members.includes(uid));
+  const vIn = v && v.members.every((u) => active?.members?.includes(u) || !state.speakers.some((s) => s.uid === u));
+  const isActiveHere = v ? v.members.includes(active?.id) : active?.id === uid;
+  const joinLeave = () => (v
+    ? command(vIn ? 'detach_scene' : 'attach_scene', vIn ? { id: v.id } : { id: v.id, uid: active.id })
+    : command('set_member', { coordinator: active.id, uid, member: !inActive })).catch(onError);
   return (
     <div className="glass-strong animate-in mt-3 flex flex-wrap items-center gap-3 rounded-2xl p-3">
       <div className="min-w-0 flex-1 basis-full sm:basis-0">
         <div className="flex items-center gap-1.5 truncate font-semibold">
           {unit?.chef && <Crown size={14} className="shrink-0 text-accent" />}
-          <span className="truncate">{sp.name}</span>
+          <span className="truncate">{v ? v.name : sp.name}</span>
         </div>
         <div className="truncate text-xs text-white/55">
           {playing && t.title ? `${t.title}${t.artist ? ` · ${t.artist}` : ''}` : 'frei'}
@@ -202,12 +235,17 @@ function RoomBar({ uid, state, command, onError, onClose }) {
         {playing ? <Pause size={18} /> : <Play size={18} className="translate-x-[1px]" />}
       </button>
       <div className="w-40 sm:w-52">
-        <VolumeSlider value={sp.volume} onChange={(v) => command('speaker_volume', { uid, volume: v }).catch(onError)} />
+        {v ? (
+          <VolumeSlider value={v.volume} label={`Lautstärke ${v.name}`}
+            onChange={(x, phase) => command('scene_volume', { id: v.id, volume: x, phase }).catch(onError)} />
+        ) : (
+          <VolumeSlider value={sp.volume} label={`Lautstärke ${sp.name}`} onChange={(x) => command('speaker_volume', { uid, volume: x }).catch(onError)} />
+        )}
       </div>
-      {active && active.id !== uid && (
-        <button type="button" onClick={() => command('set_member', { coordinator: active.id, uid, member: !inActive }).catch(onError)}
+      {active && !isActiveHere && (
+        <button type="button" onClick={joinLeave}
           className="chip bg-white/10 px-3 py-2 text-sm ring-1 ring-white/10">
-          {inActive ? 'Aus Gruppe nehmen' : <><Plus size={14} /> zu „{active.name}“</>}
+          {(v ? vIn : inActive) ? 'Aus Gruppe nehmen' : <><Plus size={14} /> zu „{active.name}“</>}
         </button>
       )}
       {mine ? (
@@ -259,6 +297,14 @@ export default function HouseView({ state, command, onError, readOnly = false, m
   const toggleGroup = (uid) => {
     const active = state?.groups?.find((x) => x.id === state?.active_group);
     if (!active || active.id === uid) return;
+    // 2.17: a Verbund shown by name is one room – it joins / leaves as a whole
+    const v = (state?.scenes ?? []).find((s) => s.verbund && s.plan_name_only && s.members.includes(uid));
+    if (v) {
+      if (v.members.includes(active.id)) return;
+      const inIt = v.members.every((u) => active.members.includes(u) || !state.speakers.some((s) => s.uid === u));
+      command(inIt ? 'detach_scene' : 'attach_scene', inIt ? { id: v.id } : { id: v.id, uid: active.id }).catch(onError);
+      return;
+    }
     command('set_member', { coordinator: active.id, uid, member: !active.members.includes(uid) }).catch(onError);
   };
   const select = (u) => {
@@ -284,7 +330,11 @@ export default function HouseView({ state, command, onError, readOnly = false, m
     );
   }
   const floor = floors[Math.min(index, floors.length - 1)];
-  const playingHere = Object.keys(floor.rooms).filter((uid) => roomInfo(state, uid).playing).length;
+  const named = namedVerbuende(floor, state); // 2.17
+  const hiddenUids = new Set(named.flatMap((n) => n.here));
+  // 2.17: a Verbund counts as one room („2 Räume spielen“, not one per speaker)
+  const playingHere = new Set(Object.keys(floor.rooms).filter((uid) => roomInfo(state, uid).playing)
+    .map((uid) => (state?.scenes ?? []).find((v) => v.verbund && v.members.includes(uid))?.id ?? uid)).size;
 
   return (
     <div>
@@ -297,15 +347,24 @@ export default function HouseView({ state, command, onError, readOnly = false, m
           <button type="button" onClick={() => (onEdit ? onEdit() : setEditing(true))} className="text-sm font-semibold text-white/60 hover:text-white">Bearbeiten</button>
         </div>
       )}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1 overflow-hidden" {...(readOnly ? {} : handlers)} style={{ touchAction: 'pan-x' }}>
           <div key={floor.id} style={{ animation: dir ? `${dir > 0 ? 'floor-up' : 'floor-down'} .4s cubic-bezier(.22,.61,.36,1) both` : undefined }}>
             <FloorCanvas floor={floor} maxH={maxH}>
               <PlanLayer floor={floor} state={state} selected={selected} readOnly={readOnly} onSelect={select} onToggleGroup={toggleGroup} />
-              <GroupLines floor={floor} state={state} />
-              {Object.keys(floor.rooms).map((uid) => (
+              <GroupLines floor={floor} state={state} named={named} />
+              {/* 2.17: speakers of a Verbund shown by name only – just a small dot where each one stands */}
+              {named.flatMap((n) => n.here.filter((u) => floor.rooms[u] && !areaOf(floor, u)).map((u) => (
+                <span key={`dot-${u}`} aria-hidden className="pointer-events-none absolute z-[5] h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/45 ring-1 ring-black/30"
+                  style={{ left: `${floor.rooms[u][0] * 100}%`, top: `${floor.rooms[u][1] * 100}%` }} />
+              )))}
+              {Object.keys(floor.rooms).filter((uid) => !hiddenUids.has(uid)).map((uid) => (
                 <Marker key={uid} uid={uid} pos={roomPos(floor, uid)} hasArea={Boolean(areaOf(floor, uid))} state={state}
                   selected={selected === uid} readOnly={readOnly} onSelect={select} onToggleGroup={toggleGroup} />
+              ))}
+              {named.map((n) => (
+                <Marker key={`v:${n.v.id}`} uid={n.anchor} pos={n.pos} hasArea={n.hasArea} state={state} verbund={n.v}
+                  selected={selected === n.anchor} readOnly={readOnly} onSelect={select} onToggleGroup={toggleGroup} />
               ))}
             </FloorCanvas>
           </div>
