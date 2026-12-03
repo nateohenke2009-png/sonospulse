@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Check, Chevron, Muted, Plus, Target, Volume } from './Icons.jsx';
 import RoomCard from './RoomCard.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
+import { groupNow } from '../lib/groups.js';
 
 // A Verbund shown as ONE room: one slider (proportional over its members), expandable details.
-export default function VerbundCard({ verbund, speakers, groups, active, command, onError, onEdit, onSettings }) {
+export default function VerbundCard({ verbund, speakers, groups, active, state, command, onError, onEdit, onSettings }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const members = verbund.members.map((u) => speakers.find((s) => s.uid === u)).filter(Boolean);
@@ -13,29 +14,34 @@ export default function VerbundCard({ verbund, speakers, groups, active, command
   const isOwn = !!active && verbund.members.includes(active.id); // active group is led by this Verbund
   const allMuted = members.length > 0 && members.every((m) => m.muted);
   const together = new Set(members.map((m) => m.group)).size <= 1;
-  const anyGroup = groups.find((g) => g.id === members[0]?.group);
-  const playing = anyGroup?.transport === 'PLAYING';
+  // 2.16: the group of the Verbund's main room tells what plays (not the first member's)
+  const main = members.find((m) => m.uid === verbund.coordinator) ?? members[0];
+  const mainGroup = groups.find((g) => g.id === main?.group);
+  const now = groupNow(mainGroup, state);
+  const nameOf = (uid) => speakers.find((s) => s.uid === uid)?.name ?? uid;
+  // rooms of this Verbund that play along in another group right now (e.g. Kitchen 3 with the living room)
+  const away = members.filter((m) => m.group !== main?.group && groups.find((g) => g.id === m.group)?.members.length > 1);
+  const guests = (mainGroup?.members ?? []).filter((u) => !verbund.members.includes(u));
 
   const run = async (action) => {
     setBusy(true);
     try { await command(action, { id: verbund.id }); } catch (e) { onError(e); } finally { setBusy(false); }
   };
 
-  let status = together ? `${members.length} Räume verbunden` : 'Nicht vollständig verbunden';
-  if (isOwn) status = 'Aktiv – wird gesteuert';
-  else if (inActive) status = `In der Gruppe „${active?.name}“`;
-  if (playing && anyGroup?.track?.title && !isOwn) status = `Spielt: ${anyGroup.track.title}`;
+  // 2.16: plain words – an idle Verbund that is not joined yet is normal (it joins when music starts)
+  let status = together ? `${members.length} Räume verbunden` : `${members.length} Räume · verbinden sich beim Abspielen`;
+  if (away.length) status = `${away.map((m) => m.name).join(', ')} spielt gerade woanders mit`;
+  if (isOwn) status = 'Dein Raum';
+  else if (inActive) status = `Spielt mit in „${active?.name}“`;
+  if (now.playing && now.title && !isOwn) status = `Spielt: ${now.title}`;
+  if (guests.length && (isOwn || together)) status += ` · mit ${guests.map(nameOf).join(', ')}`;
 
   return (
     <div className={`rounded-3xl p-4 transition-all duration-300 ${
       isOwn || inActive ? 'bg-white/[0.11] ring-1 ring-accent/50 shadow-lg shadow-pure-black/20' : 'surface'}`}>
       <div className="flex items-start justify-between gap-3">
-        <button type="button" onClick={() => onEdit(verbund)} className="min-w-0 text-left">
-          <div className="truncate text-lg font-semibold">{verbund.name}</div>
-          <div className={`flex items-center gap-1.5 text-sm ${isOwn || inActive ? 'text-accent' : 'text-white/50'}`}>
-            <span className="chip shrink-0 bg-white/10 px-1.5 py-0 text-[10px] uppercase text-white/60">Verbund</span>
-            <span className="truncate">{status}</span>
-          </div>
+        <button type="button" onClick={() => onEdit(verbund)} className="min-w-0 truncate py-1 text-left text-lg font-semibold">
+          {verbund.name}
         </button>
         {isOwn ? (
           <span className="chip shrink-0 bg-accent px-4 py-2 text-sm text-black"><Check size={16} /> Aktiv</span>
@@ -50,6 +56,11 @@ export default function VerbundCard({ verbund, speakers, groups, active, command
           </button>
         )}
       </div>
+      {/* 2.16: status on its own full-width line – it was cut off next to the button */}
+      <p className={`-mt-1 line-clamp-2 text-sm ${isOwn || inActive ? 'text-accent' : 'text-white/50'}`}>
+        <span className="chip mr-1.5 inline-flex -translate-y-px bg-white/10 px-1.5 py-0 align-middle text-[10px] uppercase text-white/60">Verbund</span>
+        {status}
+      </p>
 
       <div className="mt-2 flex items-center gap-3">
         <button type="button" aria-label={allMuted ? 'Ton an' : 'Stumm'}
@@ -79,6 +90,7 @@ export default function VerbundCard({ verbund, speakers, groups, active, command
         <div className="mt-3 flex flex-col gap-2 border-t border-white/10 pt-3">
           {members.map((sp) => (
             <RoomCard key={sp.uid} compact speaker={sp} group={groups.find((g) => g.id === sp.group)}
+              now={groupNow(groups.find((g) => g.id === sp.group), state)}
               inActive={activeMembers.has(sp.uid)} activeGroupId={active?.id}
               soloActive={(active?.members.length ?? 0) <= 1}
               command={command} onError={onError} onSettings={onSettings} />

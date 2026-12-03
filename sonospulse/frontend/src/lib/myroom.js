@@ -15,11 +15,13 @@ function save(uid) {
   try { localStorage.setItem(KEY, uid); } catch { /* private mode */ }
 }
 
-/** Rooms of a group as the user sees them: a Verbund is one room. Chef (coordinator) first. */
+/** Rooms of a group as the user sees them: a Verbund is one room. Chef (coordinator) first.
+ *  2.16: a Verbund only counts as one room in the group that holds its main room (or all of it) –
+ *  a single Verbund room playing along somewhere else (Kitchen 3 with the living room) keeps its own name. */
 export function groupUnits(g, state) {
   if (!g) return [];
   const speakers = state?.speakers ?? [];
-  const verbuende = (state?.scenes ?? []).filter((s) => s.verbund);
+  const verbuende = (state?.scenes ?? []).filter((s) => s.verbund && verbundHere(s, g, speakers));
   const units = [];
   const seen = new Set();
   for (const uid of g.members ?? []) {
@@ -36,6 +38,41 @@ export function groupUnits(g, state) {
     });
   }
   return units.sort((a, b) => b.chef - a.chef);
+}
+
+// the Verbund's main room is in this group – or every reachable room of it is
+function verbundHere(v, g, speakers) {
+  const members = g.members ?? [];
+  const coordKnown = speakers.some((s) => s.uid === v.coordinator && s.reachable !== false);
+  if (coordKnown) return members.includes(v.coordinator);
+  const live = v.members.filter((u) => speakers.some((s) => s.uid === u && s.reachable !== false));
+  return live.length > 0 && live.every((u) => members.includes(u));
+}
+
+/** 2.16: a group's name as the user sees it: „Wohnzimmer“, „Wohnzimmer + Kitchen 3“, „Bad + 2“. */
+export function groupLabel(g, state) {
+  const units = groupUnits(g, state);
+  if (!units.length) return g?.name ?? '';
+  if (units.length === 1) return units[0].name;
+  if (units.length === 2) return `${units[0].name} + ${units[1].name}`;
+  return `${units[0].name} + ${units.length - 1}`;
+}
+
+/** 2.16: rooms of a Verbund that sit alone, idle, while the Verbund's main room is elsewhere.
+ *  They join it as soon as the Verbund plays – shown as part of the Verbund, not as rooms of their own. */
+export function isVerbundPart(g, state) {
+  if (!g || groupNow(g, state).playing) return false;
+  const speakers = state?.speakers ?? [];
+  return (state?.scenes ?? []).some((v) => v.verbund
+    && g.members.every((u) => v.members.includes(u))
+    && !g.members.includes(v.coordinator)
+    && speakers.some((s) => s.uid === v.coordinator && s.reachable !== false));
+}
+
+/** 2.16: every group carries the name the user knows (Verbund names instead of „Living Room + 5“). */
+export function withNames(state) {
+  if (!state?.groups) return state;
+  return { ...state, groups: state.groups.map((g) => ({ ...g, sonos_name: g.name, name: groupLabel(g, state) })) };
 }
 
 /** The unit (room / Verbund) a speaker belongs to inside its group. */

@@ -15,8 +15,8 @@ import { useSonosPulse } from './hooks/useSonosPulse.js';
 import { artUrl } from './lib/api.js';
 import { accentFor, dominantColor } from './lib/color.js';
 import { useTheme } from './lib/theme.js';
-import { groupNow } from './lib/groups.js';
-import { groupUnits, unitOf, useMyRoom } from './lib/myroom.js';
+import { groupNow, sortGroups } from './lib/groups.js';
+import { groupUnits, isVerbundPart, unitOf, useMyRoom, withNames } from './lib/myroom.js';
 import { needsReload } from './lib/reload.js';
 
 function useIsDesktop() {
@@ -107,15 +107,17 @@ function withZones(state) {
 function GroupPicker({ state, myUid, command, onError, solo, setSolo }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
-  const groups = state?.groups ?? [];
-  const active = groups.find((g) => g.id === state?.active_group);
+  const all = state?.groups ?? [];
+  const active = all.find((g) => g.id === state?.active_group);
+  // 2.16: playing rooms first, then the ones used most; idle Verbund parts belong to their Verbund
+  const groups = sortGroups(all.filter((g) => g.id === active?.id || !isVerbundPart(g, state)), state);
   const mine = unitOf(myUid, state);
   useEffect(() => {
     const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
     document.addEventListener('pointerdown', close);
     return () => document.removeEventListener('pointerdown', close);
   }, []);
-  if (!groups.length) return null;
+  if (!all.length) return null;
   const pick = (uid, alone = false) => {
     setOpen(false);
     command('activate_group', { uid }).then(() => setSolo(alone)).catch(onError);
@@ -129,7 +131,7 @@ function GroupPicker({ state, myUid, command, onError, solo, setSolo }) {
         <span className="truncate">{label ?? 'Raum wählen'}</span><Chevron />
       </button>
       {open && (
-        <div className="glass-strong menu-solid pop-in absolute left-0 top-full z-30 mt-2 max-h-[70vh] w-72 origin-top-left overflow-y-auto rounded-2xl bg-ink/95 p-1.5">
+        <div className="glass-strong menu-solid pop-in absolute left-0 top-full z-30 mt-2 max-h-[70vh] w-80 max-w-[calc(100vw-1.5rem)] origin-top-left overflow-y-auto rounded-2xl bg-ink/95 p-1.5">
           {groups.map((g) => {
             const now = groupNow(g, state);
             const units = groupUnits(g, state);
@@ -202,7 +204,7 @@ function GroupPicker({ state, myUid, command, onError, solo, setSolo }) {
 
 export default function App() {
   const { state: rawState, connected, command: send, clockOffset } = useSonosPulse();
-  const zoned = useMemo(() => withZones(rawState), [rawState]);
+  const zoned = useMemo(() => withNames(withZones(rawState)), [rawState]); // 2.16: Verbund names everywhere
   // 2.12: this device's own room – state.active_group / now_playing / queue below mean "my room"
   const { myUid, myState: state, cmd: command, solo, setSolo } = useMyRoom(zoned, send);
   // 2.12.1: the server runs a newer version than this page (e.g. kept alive in the app) -> reload once

@@ -27,7 +27,7 @@ from .hub import Hub
 from .router import PlaybackRouter
 from .sonos import SonosManager
 from .diagnostics import self_test, tail_log
-from .history import History, HouseStore
+from .history import History, HouseStore, Usage, playing_speakers
 from . import updates
 from .lyrics import Lyrics
 from .music import MusicService
@@ -52,6 +52,7 @@ class Ctx:
     lyrics: Lyrics
     history: History
     house: HouseStore
+    usage: Usage
     queue: PlayQueue
     players: Players
     art: ArtProxy
@@ -92,7 +93,18 @@ async def lifespan(_app: FastAPI):
         data = {**ctx.zones.augment(ctx.router.snapshot()), "queue": ctx.queue.snapshot()}
         data["views"] = ctx.players.views(data)  # 2.12: every device shows its own room
         data["version"] = updates.current_version()  # 2.12.1: an old page in the app reloads itself after an update
+        data["usage"] = ctx.usage.snapshot()  # 2.16: rooms used most come first in the UI
         return data
+
+    async def usage_loop() -> None:
+        """2.16: once a minute – which rooms play music right now (for sorting by use)."""
+        while True:
+            await asyncio.sleep(60)
+            try:
+                st = {**ctx.router.snapshot()}
+                ctx.usage.observe(playing_speakers(st["groups"], ctx.players.views(st)))
+            except Exception as exc:  # noqa: BLE001
+                log.debug("usage sample failed: %s", exc)
 
     ctx.hub = Hub(build_state)
     ctx.sonos = SonosManager(settings, on_sonos_change)
@@ -110,6 +122,7 @@ async def lifespan(_app: FastAPI):
     ctx.lyrics = Lyrics()
     ctx.history = History(settings.data_dir)
     ctx.house = HouseStore(settings.data_dir)
+    ctx.usage = Usage(settings.data_dir)
     ctx.queue = PlayQueue(
         settings.data_dir,
         start_item=lambda item: ctx.music.start_queue_item(item, ctx.queue.upcoming()),
@@ -127,9 +140,12 @@ async def lifespan(_app: FastAPI):
     ctx.router.start()
     ctx.zones.start()
     keepalive = asyncio.create_task(ctx.music.profiles.keepalive_loop(ctx.music.http))  # 2.5
+    usage = asyncio.create_task(usage_loop())  # 2.16
     log.info("SonosPulse API ready on :%d", settings.http_port)
     yield
     keepalive.cancel()
+    usage.cancel()
+    ctx.usage.save()
     await ctx.zones.stop()
     await ctx.sonos.stop()
 

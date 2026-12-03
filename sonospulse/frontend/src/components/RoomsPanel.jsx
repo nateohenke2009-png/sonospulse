@@ -8,6 +8,7 @@ import VerbundEditor from './VerbundEditor.jsx';
 import VerbundSuggestions from './VerbundSuggestions.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { apiGet } from '../lib/api.js';
+import { byUse, groupNow } from '../lib/groups.js';
 
 // 2.15: `narrow` = side column next to the house on the PC (one card per row)
 export default function RoomsPanel({ state, command, onError, narrow = false }) {
@@ -31,26 +32,26 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
   const active = groups.find((g) => g.id === state?.active_group);
   const byId = Object.fromEntries(groups.map((g) => [g.id, g]));
 
-  const singles = speakers
-    .filter((s) => !inVerbund.has(s.uid))
-    .sort((a, b) => {
-      const ia = active?.members.includes(a.uid) ? 0 : 1;
-      const ib = active?.members.includes(b.uid) ? 0 : 1;
-      return ia - ib || a.name.localeCompare(b.name, 'de');
-    });
+  const singles = speakers.filter((s) => !inVerbund.has(s.uid));
 
   // 2.15: grouped by floor (from the house plan) – rooms and Verbünde under their floor's name
   const floors = (house?.floors ?? []).filter((f) => Object.keys(f.rooms ?? {}).length);
   const floorOf = {};
   floors.forEach((f, i) => Object.keys(f.rooms).forEach((u) => { floorOf[u] ??= i; }));
-  const sections = floors.map((f) => ({ id: f.id, name: f.name, verbuende: [], singles: [] }));
-  const rest = { id: 'rest', name: floors.length ? 'Weitere Räume' : '', verbuende: [], singles: [] };
+  const sections = floors.map((f) => ({ id: f.id, name: f.name, items: [] }));
+  const rest = { id: 'rest', name: floors.length ? 'Weitere Räume' : '', items: [] };
   for (const v of verbuende) {
     const i = floorOf[v.coordinator] ?? v.members.map((u) => floorOf[u]).find((x) => x !== undefined);
-    (i !== undefined ? sections[i] : rest).verbuende.push(v);
+    (i !== undefined ? sections[i] : rest).items.push({ verbund: v });
   }
-  for (const sp of singles) (floorOf[sp.uid] !== undefined ? sections[floorOf[sp.uid]] : rest).singles.push(sp);
-  const shown = [...sections, rest].filter((s) => s.verbuende.length || s.singles.length);
+  for (const sp of singles) (floorOf[sp.uid] !== undefined ? sections[floorOf[sp.uid]] : rest).items.push({ sp });
+  // 2.16: in every floor – playing rooms first, then the ones used most (Verbünde and single rooms mixed)
+  const playingUid = (u) => groupNow(byId[speakers.find((s) => s.uid === u)?.group], state).playing;
+  const info = (it) => (it.verbund
+    ? { uids: it.verbund.members, name: it.verbund.name, playing: playingUid(it.verbund.coordinator) }
+    : { uids: [it.sp.uid], name: it.sp.name, playing: playingUid(it.sp.uid) });
+  for (const sec of [...sections, rest]) sec.items = byUse(sec.items, state, info);
+  const shown = [...sections, rest].filter((s) => s.items.length);
 
   const bulk = async (action) => {
     setBusy(action);
@@ -118,31 +119,31 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
             <h3 className="mt-2 flex items-baseline justify-between px-1">
               <span className="text-xs font-semibold uppercase tracking-widest text-white/60">{sec.name}</span>
               <span className="text-xs tabular-nums text-white/65">
-                {sec.verbuende.length + sec.singles.length} {sec.verbuende.length + sec.singles.length === 1 ? 'Raum' : 'Räume'}
+                {sec.items.length} {sec.items.length === 1 ? 'Raum' : 'Räume'}
               </span>
             </h3>
           )}
-          {sec.verbuende.map((v) => (
-            <VerbundCard key={v.id} verbund={v} speakers={speakers} groups={groups} active={active}
-              command={command} onError={onError} onEdit={setEditor} onSettings={(sp) => setSettingsFor(sp.uid)} />
-          ))}
-          {sec.singles.length > 0 && (
-            <div className={`grid grid-cols-1 gap-3 ${narrow ? '' : 'md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2'}`}>
-              {sec.singles.map((sp) => (
-                <RoomCard
-                  key={sp.uid}
-                  speaker={sp}
-                  group={byId[sp.group]}
-                  inActive={!!active?.members.includes(sp.uid)}
-                  soloActive={(active?.members.length ?? 0) <= 1}
-                  activeGroupId={active?.id}
-                  command={command}
-                  onError={onError}
-                  onSettings={(s) => setSettingsFor(s.uid)}
-                />
-              ))}
-            </div>
-          )}
+          <div className={`grid grid-flow-row-dense grid-cols-1 gap-3 ${narrow ? '' : 'md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2'}`}>
+            {sec.items.map(({ verbund: v, sp }) => (v ? (
+              <div key={v.id} className={narrow ? '' : 'md:col-span-2 lg:col-span-1 xl:col-span-2'}>
+                <VerbundCard verbund={v} speakers={speakers} groups={groups} active={active} state={state}
+                  command={command} onError={onError} onEdit={setEditor} onSettings={(x) => setSettingsFor(x.uid)} />
+              </div>
+            ) : (
+              <RoomCard
+                key={sp.uid}
+                speaker={sp}
+                group={byId[sp.group]}
+                now={groupNow(byId[sp.group], state)}
+                inActive={!!active?.members.includes(sp.uid)}
+                soloActive={(active?.members.length ?? 0) <= 1}
+                activeGroupId={active?.id}
+                command={command}
+                onError={onError}
+                onSettings={(s) => setSettingsFor(s.uid)}
+              />
+            )))}
+          </div>
         </section>
       ))}
 

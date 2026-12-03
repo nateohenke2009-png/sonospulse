@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.16.0 – Meistgenutzte Räume zuerst + Verbund-Anzeige repariert
+- **Räume nach Nutzung sortiert:** Auf der Startseite (Reihe „Räume“), in der Räume-Liste unter **Haus** und in der
+  Raum-Auswahl oben stehen Räume, in denen gerade Musik läuft, ganz vorne. Danach kommen die Räume, die du am meisten
+  nutzt. SonosPulse zählt dafür, wie lange in jedem Raum Musik läuft (auch über die Spotify- oder Sonos-App).
+  Alte Gewohnheiten verblassen: nach zwei Wochen zählt eine Minute nur noch halb.
+- **Verbünde heißen überall wie ein Raum:** Statt „Living Room + 5“ steht jetzt „Wohnzimmer“ – auf der Startseite,
+  in der Raum-Auswahl, im Player und in der Räume-Liste. Spielt ein einzelner Raum eines anderen Verbunds mit,
+  heißt es z. B. „Wohnzimmer + Kitchen 3“ (vorher fälschlich „Wohnzimmer + Küche“).
+- **Ein Verbund = eine Karte:** Räume eines Verbunds, die gerade allein und still sind, erscheinen auf der Startseite
+  nicht mehr als eigene Karte – sie verbinden sich beim Abspielen. Der Schieberegler einer Verbund-Karte regelt
+  alle Räume des Verbunds.
+- **Grundriss:** Die 👑 steht nur noch am Chef-Gerät der Gruppe (vorher an jedem Raum des Verbunds), und Raumnamen
+  am Rand werden nicht mehr abgeschnitten.
+- **Klarere Texte in der Räume-Liste:** „Dein Raum“ statt „Chef-Gerät der Gruppe“, wenn ein Raum allein spielt;
+  „Hier steuern“ bei einzelnen Räumen; ein Verbund zeigt „verbinden sich beim Abspielen“ statt „Nicht vollständig
+  verbunden“ und nennt Räume, die gerade woanders mitspielen. Der Status wird nicht mehr abgeschnitten.
+- Verbünde stehen auf der Startseite nicht mehr doppelt (als Raum und als Szenen-Knopf).
+
 ## 2.15.0 – Räume am PC + Verbund-Vorschläge
 - **Räume-Liste jetzt auch am PC:** Unter **Haus** steht rechts neben dem Grundriss die Räume-Liste mit
   Gruppen-Lautstärke, **Dazuschalten / Dabei**, Szenen und Verbünden – bisher gab es die nur am Handy.

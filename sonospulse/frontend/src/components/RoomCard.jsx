@@ -4,7 +4,7 @@ import { Check, Gear, Muted, Plus, Target, Volume } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 
 export default function RoomCard({
-  speaker, group, inActive, activeGroupId, soloActive, command, onError, onSettings, compact = false,
+  speaker, group, now, inActive, activeGroupId, soloActive, command, onError, onSettings, compact = false,
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -20,11 +20,13 @@ export default function RoomCard({
     }
   };
 
-  const playingElsewhere = !inActive && group?.transport === 'PLAYING' && group?.track?.title;
+  // 2.16: what really plays (not our silent stream / an old title); alone in your group = „Dein Raum“
+  const title = now ? (now.playing ? now.title : '') : (group?.transport === 'PLAYING' ? group?.track?.title : '');
+  const together = (group?.members.length ?? 1) > 1;
   let status = 'Frei';
-  if (inActive) status = speaker.is_coordinator ? 'Chef-Gerät der Gruppe' : 'In deiner Gruppe';
-  else if (group && group.members.length > 1) status = `Gruppe „${group.name}“`;
-  if (playingElsewhere) status = `Spielt: ${group.track.title}${group.zoneName ? ` · ${group.zoneName}` : ''}`;
+  if (inActive) status = !together ? 'Dein Raum' : speaker.is_coordinator ? 'Chef der Gruppe' : 'In deiner Gruppe';
+  else if (together) status = `Spielt mit in „${group.name}“`;
+  if (!inActive && title) status = `Spielt: ${title}${group.zoneName ? ` · ${group.zoneName}` : ''}`;
   const chips = bondChips(speaker);
 
   const shell = compact
@@ -40,7 +42,7 @@ export default function RoomCard({
             <span className={`truncate font-semibold ${compact ? 'text-base' : 'text-lg'}`}>{speaker.name}</span>
             <Gear size={15} className="shrink-0 text-white/35 transition group-hover:text-white/80" />
           </div>
-          <div className={`truncate text-sm ${inActive ? 'text-accent' : 'text-white/50'}`}>{status}</div>
+          <div className={`line-clamp-2 break-words text-sm ${inActive ? 'text-accent' : 'text-white/50'}`}>{status}</div>
           {chips.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1">
               {chips.map((c) => (
@@ -87,7 +89,7 @@ export default function RoomCard({
           onClick={() => command('activate_group', { uid: speaker.uid }).catch(onError)}
           className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-white/45 transition hover:text-white/80"
         >
-          <Target size={14} /> Diese Gruppe steuern
+          <Target size={14} /> {together ? 'Diese Gruppe steuern' : 'Hier steuern'}
         </button>
       )}
     </div>

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { apiGet, artUrl } from '../lib/api.js';
 import { useLongPress } from '../lib/gestures.js';
 import { useOwner } from '../lib/owner.js';
-import { groupNow } from '../lib/groups.js';
+import { groupNow, sortGroups } from '../lib/groups.js';
+import { groupUnits, isVerbundPart } from '../lib/myroom.js';
 import { Sheet } from './Controls.jsx';
 import { Chevron, Disc, Folder, Pause, Play, PlayNext, Plus, Speaker } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
@@ -98,6 +99,13 @@ function RoomCard({ group, state, active, command, onError }) {
   const now = groupNow(group, state);
   const live = now.playing || now.paused;
   const cover = live ? now.cover : '';
+  // 2.16: a Verbund on its own – one slider for all its rooms, even while they are not joined yet
+  const units = groupUnits(group, state);
+  const verbund = units.length === 1 && units[0].key.startsWith('v:')
+    ? state?.scenes?.find((s) => `v:${s.id}` === units[0].key) : null;
+  const setVolume = (v, phase) => (verbund
+    ? command('scene_volume', { id: verbund.id, volume: v, phase })
+    : command('group_volume', { coordinator: group.id, volume: v, phase })).catch(onError);
   const line = live && now.title
     ? `${now.paused ? 'Pausiert · ' : ''}${[now.title, now.artist].filter(Boolean).join(' · ')}`
     : 'frei';
@@ -132,8 +140,7 @@ function RoomCard({ group, state, active, command, onError }) {
             {now.playing ? <Pause size={16} /> : <Play size={16} className="translate-x-[1px]" />}
           </button>
           <div className="min-w-0 flex-1">
-            <VolumeSlider value={group.volume}
-              onChange={(v, phase) => command('group_volume', { coordinator: group.id, volume: v, phase }).catch(onError)} />
+            <VolumeSlider value={verbund ? verbund.volume : group.volume} label={`Lautstärke ${group.name}`} onChange={setVolume} />
           </div>
         </div>
       </div>
@@ -219,8 +226,9 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
     if (status?.spotify?.available) apiGet('music/spotify/library').then(setSpotify).catch(() => setSpotify({}));
   }, [status?.spotify?.available]);
 
-  const groups = [...(state?.groups ?? [])].sort((a, b) => groupNow(b, state).playing - groupNow(a, state).playing);
-  const scenes = state?.scenes ?? [];
+  // 2.16: playing rooms first, then the ones used most; idle parts of a Verbund are shown by the Verbund
+  const groups = sortGroups((state?.groups ?? []).filter((g) => !isVerbundPart(g, state)), state);
+  const scenes = (state?.scenes ?? []).filter((s) => !s.verbund); // Verbünde are rooms (in „Räume“), not scenes
   const suggestion = suggestedScene(scenes);
   const favorites = (state?.favorites ?? []).map((f) => ({
     service: 'sonos', kind: 'favorite', id: f.id, title: f.title, subtitle: f.folder ? 'Ordner' : 'Sonos-Favorit', cover: f.cover, folder: f.folder,

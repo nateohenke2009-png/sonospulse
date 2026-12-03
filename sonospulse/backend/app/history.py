@@ -45,6 +45,75 @@ class History:
         return self.items
 
 
+USAGE_HALF_LIFE_S = 14 * 86400  # 2.16: old habits fade – after two weeks a minute counts half
+USAGE_START_BONUS = 5.0  # a fresh start counts like 5 minutes, so short sessions matter too
+USAGE_SAVE_S = 300
+
+
+class Usage:
+    """2.16: how much each room is used (minutes of music, fading over time).
+
+    `observe()` is called about once a minute with the speakers that play right now. The UI sorts
+    rooms by it: playing rooms first, then the ones used most."""
+
+    def __init__(self, data_dir: str) -> None:
+        self.path = Path(data_dir) / "usage.json"
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            self.scores: dict[str, float] = {str(k): float(v) for k, v in raw.get("scores", {}).items()}
+            self.at = float(raw.get("at") or time.time())
+        except (OSError, ValueError, AttributeError, TypeError):
+            self.scores, self.at = {}, time.time()
+        self._last: tuple[float, set[str]] | None = None  # (time, playing) of the previous sample
+        self._saved = time.monotonic()
+
+    def _decay(self, now: float) -> None:
+        dt = now - self.at
+        if dt <= 0:
+            return
+        f = 0.5 ** (dt / USAGE_HALF_LIFE_S)
+        self.scores = {k: v * f for k, v in self.scores.items() if v * f >= 0.05}
+        self.at = now
+
+    def observe(self, playing: set[str], now: float | None = None) -> None:
+        now = time.time() if now is None else now
+        self._decay(now)
+        if self._last:
+            last_t, last_playing = self._last
+            minutes = min(max(now - last_t, 0), 300) / 60  # a gap (restart, sleep) counts 5 min at most
+            for uid in last_playing & playing:
+                self.scores[uid] = self.scores.get(uid, 0.0) + minutes
+            new = playing - last_playing
+        else:
+            new = set()  # first sample after a start: don't count music that was already on as a new start
+        for uid in new:
+            self.scores[uid] = self.scores.get(uid, 0.0) + USAGE_START_BONUS
+        self._last = (now, set(playing))
+        if new or time.monotonic() - self._saved > USAGE_SAVE_S:
+            self.save()
+
+    def save(self) -> None:
+        self._saved = time.monotonic()
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps({"at": self.at, "scores": self.scores}), encoding="utf-8")
+        except OSError as exc:
+            log.debug("usage save failed: %s", exc)
+
+    def snapshot(self) -> dict[str, float]:
+        return {k: round(v, 1) for k, v in self.scores.items()}
+
+
+def playing_speakers(groups: list[dict], views: dict) -> set[str]:
+    """Speakers that really play music right now (not our silent stream, not paused)."""
+    out: set[str] = set()
+    for g in groups:
+        np = (views.get(g["id"]) or {}).get("now_playing") or {}
+        if np.get("playing") and np.get("title"):
+            out.update(g.get("members") or [])
+    return out
+
+
 MAX_IMAGE = 12 * 1024 * 1024
 _IMG_NAME = re.compile(r"^[a-z0-9_-]{1,20}\.(png|jpg|webp)$")
 

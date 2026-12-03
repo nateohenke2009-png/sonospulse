@@ -4,7 +4,7 @@ import { useLongPress, useSwipe } from '../lib/gestures.js';
 import { Check, Close, Crown, Down, Pause, Play, Plus, Up } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
-import { unitOf } from '../lib/myroom.js';
+import { groupUnits, unitOf } from '../lib/myroom.js';
 import { GRID, RATIOS, areaOf, centroid, hasPlan, inside, roomInfo, roomPos } from '../lib/plan.js';
 import { PlanEditLayer, PlanLayer } from './Plan.jsx';
 
@@ -88,12 +88,17 @@ function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly, 
   const t = now;
   const active = g && g.id === state?.active_group;
   // 2.12: 👑 = Chef of a group; the ring marks the room this device controls
-  const unit = g?.members?.length > 1 ? unitOf(uid, state) : null;
+  // 2.16: only on the Chef's own speaker, and only when the group has more than one room (a Verbund alone is one room)
+  const unit = groupUnits(g, state).length > 1 ? unitOf(uid, state) : null;
+  const crown = unit?.chef && uid === g?.id;
   const mine = state?.my_room && unitOf(state.my_room, state)?.key === unitOf(uid, state)?.key
     && state?.groups?.find((x) => x.members?.includes(state.my_room))?.id === g?.id;
+  // 2.16: rooms near the edge keep their name inside the plan (it was cut off at the right and bottom)
+  const edgeX = pos[0] > 0.85 ? '-translate-x-full items-end' : pos[0] < 0.15 ? 'items-start' : '-translate-x-1/2 items-center';
+  const edgeY = pos[1] > 0.85 ? '-translate-y-full flex-col-reverse' : '-translate-y-1/2 flex-col';
   return (
     <button type="button" disabled={readOnly} onClick={() => onSelect?.(uid)} {...(readOnly ? {} : press)}
-      className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 outline-none"
+      className={`absolute z-10 flex gap-1 outline-none ${edgeX} ${edgeY}`}
       style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%` }}>
       {playing ? (
         <span className="relative flex h-12 w-12 items-center justify-center lg:h-14 lg:w-14">
@@ -108,7 +113,7 @@ function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly, 
       )}
       <span className={`max-w-[11rem] rounded-xl px-2 py-1 text-center leading-tight backdrop-blur ${playing ? 'bg-black/70' : 'bg-black/50'} ${mine ? 'ring-2 ring-accent' : ''}`}>
         <span className="flex items-center justify-center gap-1 truncate text-xs font-semibold">
-          {unit?.chef && <Crown size={11} className="shrink-0 text-accent" aria-label="Chef der Gruppe" />}
+          {crown && <Crown size={11} className="shrink-0 text-accent" aria-label="Chef der Gruppe" />}
           <span className="truncate">{sp.name}</span>
         </span>
         {playing && t.title && <span className="block truncate text-[11px] text-accent">{t.title} · {sp.volume}</span>}
@@ -171,7 +176,7 @@ function RoomBar({ uid, state, command, onError, onClose }) {
   const active = state?.groups?.find((x) => x.id === state?.active_group);
   const inActive = active?.members?.includes(uid);
   const t = now;
-  const unit = g?.members?.length > 1 ? unitOf(uid, state) : null;
+  const unit = groupUnits(g, state).length > 1 ? unitOf(uid, state) : null;
   const mine = state?.my_room && unitOf(state.my_room, state)?.key === unitOf(uid, state)?.key
     && state?.groups?.find((x) => x.members?.includes(state.my_room))?.id === g?.id;
   return (
