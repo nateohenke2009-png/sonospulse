@@ -790,24 +790,38 @@ class SonosManager:
 
     async def unjoin(self, uid: str, avoid=()) -> str | None:
         """Remove a speaker from its group. Returns the group's new coordinator if `uid` was it.
-        2.12.1: `avoid` = rooms that leave too (a Verbund) – the Chef role goes to a room that stays."""
+        2.12.1: `avoid` = rooms that leave too (a Verbund) – the Chef role goes to a room that stays.
+        2.12.2: S1 does not answer DelegateGroupCoordinationTo (the speaker hangs ~4 s). A plain unjoin is
+        enough there: Sonos picks the new Chef itself and the music keeps playing (tested live). We read
+        which room it picked; if that room leaves too (`avoid`), it leaves as well until a staying room leads."""
         g = self.group_of(uid)
-        new_coord: str | None = None
-        if g and g.id == uid and len(g.members) > 1:
-            stay = [u for u in g.members if u != uid and u not in avoid]
-            new_coord = (stay or [u for u in g.members if u != uid])[0]
-            try:
-                await self.call(
-                    self.zone(uid).avTransport.DelegateGroupCoordinationTo,
-                    [("InstanceID", 0), ("NewCoordinator", new_coord), ("RejoinGroup", 0)],
-                )
-            except Exception as exc:  # noqa: BLE001
-                log.info("DelegateGroupCoordinationTo not supported (%s) – plain unjoin", exc)
-                await self.call(self.zone(uid).unjoin)
-        else:
+        if not (g and g.id == uid and len(g.members) > 1):
             await self.call(self.zone(uid).unjoin)
-        await self._after_topology_change()
+            await self._after_topology_change()
+            return None
+        others = [u for u in g.members if u != uid]
+        stay = [u for u in others if u not in avoid]
+        probe = (stay or others)[0]
+        leaving, new_coord = uid, probe
+        for _ in range(len(others)):
+            await self.call(self.zone(leaving).unjoin)
+            await self._after_topology_change()
+            new_coord = await self._coordinator_after(probe, leaving)
+            if not stay or new_coord not in avoid:
+                break
+            log.info("Sonos made %s the Chef, but it leaves too – it steps out as well", new_coord)
+            leaving = new_coord
         return new_coord
+
+    async def _coordinator_after(self, probe: str, left: str) -> str:
+        """Coordinator of `probe` once the topology shows that `left` is gone (the speakers need a moment)."""
+        for _ in range(6):
+            await self.poll()
+            sp = self.speakers.get(probe)
+            if sp and sp.group and sp.group != left:
+                return sp.group
+            await asyncio.sleep(0.3)
+        return probe  # topology not updated in time – best guess
 
     async def group_all(self, coord_uid: str) -> None:
         coord = self.zone(coord_uid)

@@ -1234,7 +1234,60 @@ async def _chef_solo():
         assert set(house.groups["GARTEN"].members) == {"GARTEN", "BAD"} and router.main_on() == "GARTEN"
 
 
+async def _unjoin_s1():
+    """2.12.2: S1 has no DelegateGroupCoordinationTo – a plain unjoin, Sonos picks the new Chef itself."""
+    topo = {}  # uid -> coordinator
+
+    class Zone:
+        def __init__(self, uid):
+            self.uid = uid
+
+        def unjoin(self):
+            old = topo[self.uid]
+            topo[self.uid] = self.uid
+            if old == self.uid:  # the Chef leaves: Sonos picks the alphabetically first remaining room
+                rest = sorted(u for u, c in topo.items() if c == old and u != self.uid)
+                for u in rest:
+                    topo[u] = rest[0]
+
+        @property
+        def avTransport(self):
+            raise AssertionError("2.12.2: DelegateGroupCoordinationTo must not be called (S1 hangs)")
+
+    mgr = SonosManager(Settings(), on_change=lambda: None)
+    mgr._after_topology_change = lambda: asyncio.sleep(0)
+
+    async def poll():
+        mgr.groups = {}
+        for u, c in topo.items():
+            mgr.speakers[u].group = c
+            mgr.groups.setdefault(c, GroupState(id=c, members=[])).members.append(u)
+        for g in mgr.groups.values():  # coordinator first, like the real poll
+            g.members.sort(key=lambda u, g=g: u != g.id)
+
+    mgr.poll = poll
+    for u in ("KUECHE", "ANBAU", "BAD", "ZIMMER"):
+        mgr.zones[u] = Zone(u)
+        mgr.speakers[u] = SpeakerState(u, u.title(), "ip")
+        topo[u] = "KUECHE"
+    await poll()
+    # the Chef leaves alone: Sonos picks ANBAU, which stays -> that is the new Chef
+    assert await mgr.unjoin("KUECHE") == "ANBAU"
+    assert topo == {"KUECHE": "KUECHE", "ANBAU": "ANBAU", "BAD": "ANBAU", "ZIMMER": "ANBAU"}
+    # a Verbund (KUECHE + ANBAU) leaves, Sonos would make ANBAU the Chef -> it steps out too, BAD leads
+    for u in topo:
+        topo[u] = "KUECHE"
+    await poll()
+    assert await mgr.unjoin("KUECHE", avoid=("KUECHE", "ANBAU")) == "BAD"
+    assert topo["BAD"] == "BAD" and topo["ZIMMER"] == "BAD" and topo["ANBAU"] == "ANBAU"
+    # a room that only plays along: no Chef change
+    assert await mgr.unjoin("ZIMMER") is None
+    assert topo["ZIMMER"] == "ZIMMER" and topo["BAD"] == "BAD"
+
+
 if __name__ == "__main__":
+    asyncio.run(_unjoin_s1())
+    print("unjoin S1 (2.12.2) ok")
     asyncio.run(_players())
     print("players (2.12) ok")
     asyncio.run(_chef_solo())

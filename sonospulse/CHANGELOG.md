@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.12.2 – Chef „nur hier“ schneller
+- **Schnellere Chef-Übergabe:** Verlässt der Chef mit „nur hier“ seine Gruppe, hat SonosPulse zuerst einen
+  Befehl probiert, den S1-Lautsprecher nicht kennen – sie haben 4 Sekunden lang nicht geantwortet. Jetzt geht
+  der Chef direkt raus, Sonos wählt den neuen Chef selbst und die anderen Räume spielen ohne Pause weiter
+  (live auf S1 getestet). Deine neue Musik startet dadurch etwa 4–5 Sekunden früher.
+- **Richtiger neuer Chef:** SonosPulse liest jetzt nach, welchen Raum Sonos zum neuen Chef gemacht hat
+  (vorher nur geraten). Geht ein ganzer Verbund raus und Sonos wählt einen Raum daraus, geht der auch
+  gleich mit, damit ein Raum Chef wird, der wirklich bleibt.
+
 ## 2.12.1 – Chef allein, App immer aktuell
 - **Chef „nur hier“ 👑:** Im Raum-Menü hat der Chef einer Gruppe jetzt zwei Knöpfe: **ganze Gruppe**
   (wie bisher) oder **nur hier**. Mit „nur hier“ verlässt der Chef beim nächsten Lied die Gruppe und
