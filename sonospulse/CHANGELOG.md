@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.16.1 – Gruppen-Linien im Grundriss, keine Sortierung nach Nutzung
+- **Sortierung nach Nutzung wieder entfernt:** Räume stehen wieder von A–Z, nur Räume mit laufender Musik
+  stehen weiterhin vorne. SonosPulse zählt auch nicht mehr, wie lange in welchem Raum Musik läuft.
+- **Linien auch zwischen gezeichneten Räumen:** Schaltest du z. B. den Dining Room zum Wohnzimmer dazu, verbindet
+  jetzt eine Linie die beiden – auch wenn beide als Fläche gezeichnet sind. Vorher gab es dann nur einen
+  gestrichelten Rand, und man sah nicht, welche Räume zusammen spielen.
+- **Verbund-Status korrigiert:** Spielt ein Verbund in einer anderen Gruppe mit, stand dort eine lange Liste von
+  Lautsprechern („mit Living Room, Dining Room, Living Room 2 …“). Jetzt steht nur „Spielt mit in „Wohnzimmer + 3““,
+  und der führende Verbund nennt die anderen Räume mit Namen („Dein Raum · mit Bad, Dining Room, Küche“).
+
 ## 2.16.0 – Meistgenutzte Räume zuerst + Verbund-Anzeige repariert
 - **Räume nach Nutzung sortiert:** Auf der Startseite (Reihe „Räume“), in der Räume-Liste unter **Haus** und in der
   Raum-Auswahl oben stehen Räume, in denen gerade Musik läuft, ganz vorne. Danach kommen die Räume, die du am meisten

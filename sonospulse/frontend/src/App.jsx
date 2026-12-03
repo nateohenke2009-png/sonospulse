@@ -109,7 +109,7 @@ function GroupPicker({ state, myUid, command, onError, solo, setSolo }) {
   const ref = useRef(null);
   const all = state?.groups ?? [];
   const active = all.find((g) => g.id === state?.active_group);
-  // 2.16: playing rooms first, then the ones used most; idle Verbund parts belong to their Verbund
+  // 2.16: playing rooms first, then A–Z; idle Verbund parts belong to their Verbund
   const groups = sortGroups(all.filter((g) => g.id === active?.id || !isVerbundPart(g, state)), state);
   const mine = unitOf(myUid, state);
   useEffect(() => {

@@ -12,28 +12,16 @@ export function isStreamGroup(g, state) {
   return Boolean(on && (g.id === on || g.members?.includes(on)));
 }
 
-/** 2.16: how much a set of rooms is used (server: minutes of music, fading over two weeks). */
-export function useScore(uids, state) {
-  const usage = state?.usage ?? {};
-  return Math.max(0, ...uids.map((u) => usage[u] ?? 0));
-}
-
-/** 2.16: order for room lists – playing first, then the rooms used most, then A–Z.
- *  `info(x)` returns {uids, name, playing}. */
-export function byUse(items, state, info) {
-  const rows = items.map((x) => {
-    const i = info(x);
-    return { x, rank: i.playing ? 0 : 1, score: useScore(i.uids, state), name: i.name ?? '' };
-  });
-  rows.sort((a, b) => a.rank - b.rank || b.score - a.score || a.name.localeCompare(b.name, 'de'));
+/** 2.16: order for room lists – playing first, then A–Z. `info(x)` returns {name, playing}. */
+export function byPlaying(items, info) {
+  const rows = items.map((x) => ({ x, ...info(x) }));
+  rows.sort((a, b) => b.playing - a.playing || (a.name ?? '').localeCompare(b.name ?? '', 'de'));
   return rows.map((r) => r.x);
 }
 
 /** Groups in that order. */
 export function sortGroups(groups, state) {
-  return byUse(groups, state, (g) => {
-    return { uids: g.members ?? [], name: g.name, playing: groupNow(g, state).playing };
-  });
+  return byPlaying(groups, (g) => ({ name: g.name, playing: groupNow(g, state).playing }));
 }
 
 /** {playing, paused, title, artist, cover} for a group card / picker / house marker. */

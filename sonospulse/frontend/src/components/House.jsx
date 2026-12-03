@@ -56,15 +56,15 @@ function Plate({ name }) {
 }
 
 /** Lines between rooms of the same group on this floor (coordinator -> members).
- *  2.13: rooms that both have a drawn area share their outline instead – no line. */
+ *  2.16: also between two drawn areas – the dashed outline alone did not show WHICH rooms play together. */
 function GroupLines({ floor, state }) {
   const lines = [];
   for (const g of state?.groups ?? []) {
-    const placed = (g.members ?? []).filter((uid) => floor.rooms[uid]);
+    const placed = (g.members ?? []).filter((uid) => floor.rooms[uid] || areaOf(floor, uid));
     if (placed.length < 2) continue;
-    const hub = floor.rooms[g.id] ? g.id : placed[0];
+    const hub = placed.includes(g.id) ? g.id : placed[0];
     for (const uid of placed) {
-      if (uid === hub || (areaOf(floor, hub) && areaOf(floor, uid))) continue;
+      if (uid === hub) continue;
       lines.push({ key: `${hub}-${uid}`, a: roomPos(floor, hub), b: roomPos(floor, uid), playing: groupNow(g, state).playing });
     }
   }

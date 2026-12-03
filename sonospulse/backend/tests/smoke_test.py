@@ -1330,34 +1330,6 @@ async def _unjoin_s1():
     assert topo["ZIMMER"] == "ZIMMER" and topo["BAD"] == "BAD"
 
 
-def test_usage():
-    """2.16: rooms used most – minutes of music, start bonus, fading, persisted."""
-    from app.history import USAGE_HALF_LIFE_S, Usage, playing_speakers
-
-    with tempfile.TemporaryDirectory() as d:
-        u = Usage(d)
-        t = __import__("time").time()
-        u.observe({"A", "B"}, t)  # first sample after start: no start bonus for music already on
-        assert u.snapshot() == {}, u.snapshot()
-        u.observe({"A"}, t + 60)  # A kept playing 1 min, B stopped
-        assert u.snapshot() == {"A": 1.0}, u.snapshot()
-        u.observe({"A", "C"}, t + 120)  # C starts -> bonus
-        assert u.snapshot() == {"A": 2.0, "C": 5.0}, u.snapshot()
-        u.observe({"A"}, t + 120 + 3600)  # long gap counts 5 min at most
-        assert u.snapshot()["A"] == 7.0, u.snapshot()
-        u.save()
-        v = Usage(d)
-        assert v.snapshot()["A"] == 7.0, "persisted"
-        v.observe(set(), t + 120 + 3600 + USAGE_HALF_LIFE_S)
-        assert v.snapshot()["A"] == 3.5 and v.snapshot()["C"] == 2.5, v.snapshot()
-
-    groups = [{"id": "A", "members": ["A", "B"]}, {"id": "C", "members": ["C"]}, {"id": "D", "members": ["D"]}]
-    views = {"A": {"now_playing": {"playing": True, "title": "Hey You"}},
-             "C": {"now_playing": {"playing": True, "title": ""}},  # our silent stream
-             "D": {"now_playing": {"playing": False, "title": "x"}}}
-    assert playing_speakers(groups, views) == {"A", "B"}
-
-
 if __name__ == "__main__":
     asyncio.run(_unjoin_s1())
     print("unjoin S1 (2.12.2) ok")
@@ -1378,7 +1350,6 @@ if __name__ == "__main__":
     test_lyrics()
     test_yt_headers()
     test_history_house()
-    test_usage()
     test_align_volumes()
     asyncio.run(_yt_premium_fallback())
     asyncio.run(_spotify_rate_limit())

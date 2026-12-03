@@ -8,7 +8,7 @@ import VerbundEditor from './VerbundEditor.jsx';
 import VerbundSuggestions from './VerbundSuggestions.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { apiGet } from '../lib/api.js';
-import { byUse, groupNow } from '../lib/groups.js';
+import { byPlaying, groupNow } from '../lib/groups.js';
 
 // 2.15: `narrow` = side column next to the house on the PC (one card per row)
 export default function RoomsPanel({ state, command, onError, narrow = false }) {
@@ -45,12 +45,12 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
     (i !== undefined ? sections[i] : rest).items.push({ verbund: v });
   }
   for (const sp of singles) (floorOf[sp.uid] !== undefined ? sections[floorOf[sp.uid]] : rest).items.push({ sp });
-  // 2.16: in every floor – playing rooms first, then the ones used most (Verbünde and single rooms mixed)
+  // 2.16: in every floor – playing rooms first, then A–Z (Verbünde and single rooms mixed)
   const playingUid = (u) => groupNow(byId[speakers.find((s) => s.uid === u)?.group], state).playing;
   const info = (it) => (it.verbund
-    ? { uids: it.verbund.members, name: it.verbund.name, playing: playingUid(it.verbund.coordinator) }
-    : { uids: [it.sp.uid], name: it.sp.name, playing: playingUid(it.sp.uid) });
-  for (const sec of [...sections, rest]) sec.items = byUse(sec.items, state, info);
+    ? { name: it.verbund.name, playing: playingUid(it.verbund.coordinator) }
+    : { name: it.sp.name, playing: playingUid(it.sp.uid) });
+  for (const sec of [...sections, rest]) sec.items = byPlaying(sec.items, info);
   const shown = [...sections, rest].filter((s) => s.items.length);
 
   const bulk = async (action) => {

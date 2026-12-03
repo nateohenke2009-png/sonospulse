@@ -226,7 +226,7 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
     if (status?.spotify?.available) apiGet('music/spotify/library').then(setSpotify).catch(() => setSpotify({}));
   }, [status?.spotify?.available]);
 
-  // 2.16: playing rooms first, then the ones used most; idle parts of a Verbund are shown by the Verbund
+  // 2.16: playing rooms first, then A–Z; idle parts of a Verbund are shown by the Verbund
   const groups = sortGroups((state?.groups ?? []).filter((g) => !isVerbundPart(g, state)), state);
   const scenes = (state?.scenes ?? []).filter((s) => !s.verbund); // Verbünde are rooms (in „Räume“), not scenes
   const suggestion = suggestedScene(scenes);

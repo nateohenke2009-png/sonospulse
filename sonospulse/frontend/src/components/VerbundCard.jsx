@@ -3,6 +3,7 @@ import { Check, Chevron, Muted, Plus, Target, Volume } from './Icons.jsx';
 import RoomCard from './RoomCard.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
+import { groupUnits } from '../lib/myroom.js';
 
 // A Verbund shown as ONE room: one slider (proportional over its members), expandable details.
 export default function VerbundCard({ verbund, speakers, groups, active, state, command, onError, onEdit, onSettings }) {
@@ -18,10 +19,11 @@ export default function VerbundCard({ verbund, speakers, groups, active, state, 
   const main = members.find((m) => m.uid === verbund.coordinator) ?? members[0];
   const mainGroup = groups.find((g) => g.id === main?.group);
   const now = groupNow(mainGroup, state);
-  const nameOf = (uid) => speakers.find((s) => s.uid === uid)?.name ?? uid;
   // rooms of this Verbund that play along in another group right now (e.g. Kitchen 3 with the living room)
   const away = members.filter((m) => m.group !== main?.group && groups.find((g) => g.id === m.group)?.members.length > 1);
-  const guests = (mainGroup?.members ?? []).filter((u) => !verbund.members.includes(u));
+  // other rooms in the group this Verbund leads – by room name (a Verbund once), never its own speakers
+  const leads = !!mainGroup && verbund.members.includes(mainGroup.id);
+  const guests = leads ? groupUnits(mainGroup, state).filter((u) => u.key !== `v:${verbund.id}`).map((u) => u.name) : [];
 
   const run = async (action) => {
     setBusy(true);
@@ -30,11 +32,11 @@ export default function VerbundCard({ verbund, speakers, groups, active, state, 
 
   // 2.16: plain words – an idle Verbund that is not joined yet is normal (it joins when music starts)
   let status = together ? `${members.length} Räume verbunden` : `${members.length} Räume · verbinden sich beim Abspielen`;
-  if (away.length) status = `${away.map((m) => m.name).join(', ')} spielt gerade woanders mit`;
+  if (away.length) status = `${away.map((m) => m.name).join(', ')} ${away.length > 1 ? 'spielen' : 'spielt'} gerade woanders mit`;
   if (isOwn) status = 'Dein Raum';
   else if (inActive) status = `Spielt mit in „${active?.name}“`;
   if (now.playing && now.title && !isOwn) status = `Spielt: ${now.title}`;
-  if (guests.length && (isOwn || together)) status += ` · mit ${guests.map(nameOf).join(', ')}`;
+  if (guests.length) status += ` · mit ${guests.join(', ')}`;
 
   return (
     <div className={`rounded-3xl p-4 transition-all duration-300 ${
