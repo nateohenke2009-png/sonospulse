@@ -196,6 +196,37 @@ async def health():
     }
 
 
+# ---------------------------------------------------------------------- 2.14: first-start assistant
+# Data an existing installation already has – then the assistant is not shown (it was set up before 2.14).
+_SETUP_LEGACY = ("scenes.json", "house.json", "history.json", "ytmusic", "spotify_app.json")
+
+
+APK_URL = f"https://github.com/{updates.REPO}/releases/download/android-latest/SonosPulse.apk"
+
+
+def setup_done() -> bool:
+    data = Path(settings.data_dir)
+    try:
+        return bool(json.loads((data / "setup.json").read_text(encoding="utf-8")).get("done"))
+    except (OSError, ValueError):
+        return any((data / name).exists() for name in _SETUP_LEGACY)
+
+
+@app.get("/api/setup")
+async def api_setup():
+    return {"done": setup_done(), "app_url": f"http://{ctx.router.lan_ip}:{settings.http_port}",
+            "apk_url": APK_URL}
+
+
+@app.post("/api/setup/done")
+async def api_setup_done(body: dict = Body(default={})):
+    done = bool(body.get("done", True))  # False = "Einrichtung erneut zeigen"
+    path = Path(settings.data_dir) / "setup.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"done": done}), encoding="utf-8")
+    return _ok({"done": done})
+
+
 # ---------------------------------------------------------------------- commands
 async def _dispatch(action: str, args: dict[str, Any]) -> Any:
     r = ctx.router

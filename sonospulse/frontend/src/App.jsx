@@ -6,6 +6,7 @@ import MiniPlayer from './components/MiniPlayer.jsx';
 import MusicBrowser from './components/MusicBrowser.jsx';
 import { Chevron, Crown, Expand, HomeIcon, Info, Music, Search, Speaker } from './components/Icons.jsx';
 import InfoSheet from './components/InfoSheet.jsx';
+import SetupWizard, { useSetupWizard } from './components/SetupWizard.jsx';
 import Screensaver, { useTabletMode } from './components/Screensaver.jsx';
 import NowPlaying from './components/NowPlaying.jsx';
 import { useLyrics } from './components/Lyrics.jsx';
@@ -213,6 +214,7 @@ export default function App() {
   const switchView = (v) => { setView(v); localStorage.setItem('sonospulse.view', v); window.scrollTo({ top: 0 }); };
   const [playerOpen, setPlayerOpen] = useState(false); // 2.4: big player over everything
   const [infoOpen, setInfoOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useSetupWizard(); // 2.14: first-start assistant
   const [toast, setToast] = useState(null);
   useKioskWakeLock();
   const [tabletMode, setTabletMode] = useTabletMode();
@@ -372,6 +374,7 @@ export default function App() {
         np={np} lyrics={lyrics} clockOffset={clockOffset} state={state} command={command} onError={onError} />
       <InfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} state={state} connected={connected}
         command={command} onError={onError} tabletMode={tabletMode} setTabletMode={setTabletMode} />
+      <SetupWizard open={setupOpen} onClose={() => setSetupOpen(false)} state={state} onError={onError} />
       <Screensaver enabled={tabletMode} np={np} groupName={activeGroup?.name} lyrics={lyrics} clockOffset={clockOffset}
         state={state} command={command} onError={onError} />
 

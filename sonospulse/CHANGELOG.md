@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.14.0 – Einfach installieren
+- **Schneller installieren und aktualisieren:** SonosPulse kommt jetzt als fertiges Paket. Home Assistant lädt
+  es nur noch herunter, statt es mehrere Minuten lang selbst zu bauen. Auch Updates gehen dadurch viel schneller.
+- **Läuft jetzt auch auf dem Raspberry Pi 4/5, Home Assistant Green und Yellow** (ARM), nicht mehr nur auf normalen PCs.
+- **Einrichtungs-Assistent:** Beim ersten Öffnen zeigt SonosPulse in vier kurzen Schritten, welche Räume gefunden
+  wurden, wie Spotify und YouTube sofort funktionieren, wie es aufs Handy kommt und macht am Ende einen Selbsttest.
+  Bestehende Installationen sehen ihn nicht von selbst – ⓘ → **Einrichtung erneut zeigen**.
+- **App aufs Handy per QR-Code:** ⓘ → **App aufs Handy** zeigt QR-Codes für den Browser (iPhone & Android) und für die
+  Android-App. Keine Adresse mehr abtippen.
+- **Android-App findet SonosPulse selbst:** Beim ersten Start sucht die App im WLAN nach SonosPulse. Auch über das
+  Menü der Zurück-Taste: **Im WLAN suchen**. Deine gespeicherte Adresse bleibt, wie sie ist.
+- **YouTube-Music-Profil per Datei:** Statt mit F12 den Cookie zu kopieren, reicht jetzt eine `cookies.txt`-Datei
+  (Firefox-Add-on „cookies.txt“). Der alte Weg geht weiter.
+- **Home Assistant findet die Integration selbst:** Nach dem einmaligen Neustart steht unter Geräte & Dienste
+  „Neu entdeckt: SonosPulse“ – nur noch **Hinzufügen** tippen.
+- Aufgeräumt: Die von YouTube gesperrte Google-Anmeldung (2.9) wird nur noch angezeigt, wenn sie schon eingerichtet war.
+  Spotify sagt jetzt klar, dass eine eigene Verbindung nur bei „Limit erreicht“ nötig ist.
+
 ## 2.13.0 – Grundriss selbst zeichnen
 - **Haus zeichnen am PC:** Unter Haus → Bearbeiten gibt es jetzt Werkzeuge für **Wände** (auch schräg),
   **Räume als Rechteck** und **Räume als Vieleck** (schräge Wände, L-Formen). Mit Raster zum Einrasten,

@@ -210,6 +210,30 @@ def notify_ha(title: str, message: str) -> None:
         log.debug("notification failed: %s", exc)
 
 
+def announce_discovery(port: int) -> bool:
+    """2.14: tell Home Assistant "SonosPulse is here" (needs `discovery: [sonospulse]` in config.yaml).
+
+    Home Assistant then shows "Discovered: SonosPulse" under Devices & services – one click instead of
+    searching for the integration and typing the address. Sending it again on every start is harmless.
+    """
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        return False  # docker compose / tests
+    import urllib.request
+    req = urllib.request.Request(
+        "http://supervisor/discovery",
+        data=json.dumps({"service": "sonospulse", "config": {"host": "127.0.0.1", "port": port}}).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        urllib.request.urlopen(req, timeout=5).close()
+        return True
+    except OSError as exc:
+        log.debug("discovery announce failed: %s", exc)
+        return False
+
+
 async def wait_port(port: int, timeout: float = 10.0) -> bool:
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -234,9 +258,10 @@ async def main() -> None:
             notify_ha,
             "SonosPulse: Home-Assistant-Integration bereit",
             f"Version {installed} wurde installiert. Bitte **Home Assistant einmal neu starten** "
-            "(Einstellungen → System → Neu starten). Danach unter *Einstellungen → Geräte & Dienste → "
-            "Integration hinzufügen* nach **SonosPulse** suchen und mit den vorgegebenen Werten bestätigen.",
+            "(Einstellungen → System → Neu starten). Danach erscheint unter *Einstellungen → Geräte & Dienste* "
+            "**„Neu entdeckt: SonosPulse“** – nur noch auf **Hinzufügen** tippen.",
         )
+    await asyncio.to_thread(announce_discovery, s.http_port)
 
     py = sys.executable
     muxer = Service(

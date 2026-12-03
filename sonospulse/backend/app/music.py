@@ -305,12 +305,43 @@ _HEADER_NAME = re.compile(r"^:?[a-z0-9-]+:?$", re.I)
 _YT_KEEP = ("cookie", "x-goog-authuser", "user-agent", "accept-language", "x-goog-visitor-id")
 
 
+def netscape_to_cookie(text: str) -> str | None:
+    """2.14: a cookies.txt file (Netscape format, e.g. from the Firefox add-on "cookies.txt") ->
+    "name=value; …" for YouTube. Returns None if the text is not such a file."""
+    pairs: dict[str, str] = {}
+    is_file = False
+    for raw in (text or "").replace("\r", "").split("\n"):
+        line = raw.strip()
+        if line.startswith("#HttpOnly_"):
+            line = line[len("#HttpOnly_"):]  # HttpOnly cookies are real cookies, just marked like a comment
+        elif not line or line.startswith("#"):
+            if "Netscape HTTP Cookie File" in line:
+                is_file = True
+            continue
+        parts = line.split("\t")
+        if len(parts) < 7:
+            continue
+        is_file = True
+        domain, name, value = parts[0].lower(), parts[5], parts[6]
+        if domain.lstrip(".").endswith("youtube.com") and name:
+            pairs[name] = value
+    if not is_file:
+        return None
+    if not pairs:
+        raise ValueError("In der Datei sind keine YouTube-Cookies – beim Exportieren muss music.youtube.com offen sein")
+    return "; ".join(f"{k}={v}" for k, v in pairs.items())
+
+
 def normalize_yt_headers(text: str) -> str:
     """Accept whatever the browser gives us and return "name: value" lines for ytmusicapi.
 
     Supported: classic raw headers ("cookie: ..."), Chrome's newer copy format (name and value
-    on separate lines), and the bare cookie value alone ("YSC=...; SAPISID=...").
+    on separate lines), the bare cookie value alone ("YSC=...; SAPISID=...") and (2.14) a whole
+    cookies.txt file.
     """
+    from_file = netscape_to_cookie(text)
+    if from_file:
+        text = from_file
     lines = [ln.strip() for ln in (text or "").replace("\r", "").split("\n") if ln.strip()]
     if not lines:
         raise ValueError("Bitte den Cookie einfügen")

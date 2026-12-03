@@ -1,0 +1,86 @@
+name: image
+
+# 2.14: ready-made add-on images, so Home Assistant only downloads instead of building for minutes.
+# One image per architecture (amd64 = normal PCs/NUCs, aarch64 = Raspberry Pi 4/5, HA Green/Yellow),
+# each built on a native runner, started and checked before it is pushed.
+#
+# Home Assistant pulls  ghcr.io/<owner>/sonospulse-<arch>:<version from config.yaml>.
+# Release order: push the work branch -> this workflow pushes the images -> only then fast-forward main
+# (otherwise HA offers a version whose image does not exist yet).
+
+on:
+  push:
+    paths: ["sonospulse/**", ".github/workflows/image.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version and image name
+        id: meta
+        run: |
+          version=$(grep -E '^version:' sonospulse/config.yaml | sed -E 's/version: *"?([^"]+)"?/\1/')
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/$owner/sonospulse-${{ matrix.arch }}" >> "$GITHUB_OUTPUT"
+          echo "image ghcr.io/$owner/sonospulse-${{ matrix.arch }}:$version"
+
+      - name: Build
+        run: |
+          docker build \
+            --build-arg BUILD_VERSION=${{ steps.meta.outputs.version }} \
+            --label io.hass.type=addon \
+            --label io.hass.name=SonosPulse \
+            --label io.hass.arch=${{ matrix.arch }} \
+            --label io.hass.version=${{ steps.meta.outputs.version }} \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            -t ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }} \
+            sonospulse
+
+      - name: Start and check (API, muxer, Spotify, YouTube)
+        run: |
+          mkdir -p "$RUNNER_TEMP/data"
+          docker run -d --name sp --network host -v "$RUNNER_TEMP/data:/data" \
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+          for i in $(seq 1 90); do
+            h=$(curl -s -m 3 http://127.0.0.1:8077/api/health || true)
+            if echo "$h" | grep -q '"spotify_online":true' && echo "$h" | grep -q '"youtube_online":true' \
+               && echo "$h" | grep -q '"encoder_running":true'; then
+              echo "OK after $((i * 2)) s"; exit 0
+            fi
+            sleep 2
+          done
+          echo "last health: $h"; docker logs sp 2>&1 | tail -80; exit 1
+
+      - name: Push
+        if: github.event_name != 'pull_request'
+        run: |
+          # a work branch must never overwrite the image of a version that is already released on main
+          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            git fetch -q --depth 1 origin main
+            released=$(git show origin/main:sonospulse/config.yaml | grep -E '^version:' | sed -E 's/version: *"?([^"]+)"?/\1/')
+            if [ "$released" = "${{ steps.meta.outputs.version }}" ]; then
+              echo "version $released is already released on main – not pushing from a branch"; exit 0
+            fi
+          fi
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            docker tag ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }} ${{ steps.meta.outputs.image }}:latest
+            docker push ${{ steps.meta.outputs.image }}:latest
+          fi

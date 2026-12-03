@@ -8,6 +8,10 @@
           "host": "Adresse",
           "port": "Port"
         }
+      },
+      "hassio_confirm": {
+        "title": "SonosPulse hinzufügen",
+        "description": "Das SonosPulse-Add-on wurde gefunden. Zu Home Assistant hinzufügen? Danach gibt es pro Raum einen Medien-Player, Knöpfe für deine Szenen und den Sleep-Timer."
       }
     },
     "error": {

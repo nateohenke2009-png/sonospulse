@@ -1,8 +1,8 @@
 name: android
 
 on:
+  # 2.14: built on every branch (catches errors before a release); published only from main
   push:
-    branches: [main, "release-*"]
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 

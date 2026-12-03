@@ -1,5 +1,5 @@
 name: SonosPulse
-version: "2.13.0"
+version: "2.14.0"
 slug: sonospulse
 description: >-
   Die moderne Steuerung für Sonos S1 – Spotify Connect, YouTube Music Cast,
@@ -7,6 +7,10 @@ description: >-
 url: https://github.com/nateohenke2009-png/sonospulse
 arch:
   - amd64
+  - aarch64
+# 2.14: ready-made images (built by .github/workflows/image.yml) – Home Assistant downloads instead of
+# building for minutes. {arch} is filled in by Home Assistant (amd64 / aarch64).
+image: ghcr.io/nateohenke2009-png/sonospulse-{arch}
 init: false
 startup: application
 boot: auto
@@ -18,6 +22,9 @@ panel_title: SonosPulse
 # installs the bundled Home Assistant integration into /homeassistant/custom_components
 # and shows a notification when Home Assistant needs a restart
 homeassistant_api: true
+# 2.14: announces itself, Home Assistant shows "Discovered: SonosPulse"
+discovery:
+  - sonospulse
 map:
   - type: share
     read_only: true

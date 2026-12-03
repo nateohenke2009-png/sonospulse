@@ -177,3 +177,28 @@ async def test_config_flow_cannot_connect(hass: HomeAssistant, socket_enabled) -
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "127.0.0.1", "port": 1})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_config_flow_hassio_discovery(hass: HomeAssistant, fake_addon) -> None:
+    """2.14: the add-on announces itself -> "Discovered", one click adds it; a second announce is ignored."""
+    try:
+        from homeassistant.helpers.service_info.hassio import HassioServiceInfo
+    except ImportError:
+        from homeassistant.components.hassio import HassioServiceInfo
+    port, _calls = fake_addon
+    info = HassioServiceInfo(config={"host": "127.0.0.1", "port": port}, name="SonosPulse",
+                             slug="local_sonospulse", uuid="1234")
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_HASSIO},
+                                                       data=info)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "hassio_confirm"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {"host": "127.0.0.1", "port": port}
+    await hass.async_block_till_done()
+    again = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_HASSIO},
+                                                      data=info)
+    assert again["type"] is FlowResultType.ABORT
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

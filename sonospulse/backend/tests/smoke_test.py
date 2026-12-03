@@ -147,6 +147,26 @@ def test_install_integration():
         assert supervisor.install_ha_integration() is None, "no HA config mapped -> skip"
 
 
+def test_setup_flag():
+    """2.14: first-start assistant – new install shows it, existing data (pre-2.14) or a saved flag hides it."""
+    import supervisor
+    from app import main
+
+    with tempfile.TemporaryDirectory() as d:
+        old = main.settings.data_dir
+        main.settings.data_dir = d
+        try:
+            assert main.setup_done() is False, "fresh install -> assistant"
+            (Path(d) / "scenes.json").write_text("[]", encoding="utf-8")
+            assert main.setup_done() is True, "existing installation -> no assistant"
+            (Path(d) / "setup.json").write_text('{"done": false}', encoding="utf-8")
+            assert main.setup_done() is False, "'Einrichtung erneut zeigen' wins over old data"
+        finally:
+            main.settings.data_dir = old
+    assert supervisor.announce_discovery(8077) is False, "no Supervisor token -> no discovery call"
+    print("setup flag ok")
+
+
 class FakeHouse:
     """A tiny simulated Sonos household: groups, join/unjoin with coordinator hand-over."""
 
@@ -995,6 +1015,19 @@ def test_yt_headers():
     # classic raw headers
     out = normalize_yt_headers(f"accept: */*\r\ncookie: {ck}\r\n")
     assert out.startswith(f"cookie: {ck}\n"), out
+    # 2.14: whole cookies.txt file (Netscape format, HttpOnly lines, other domains ignored)
+    txt = ("# Netscape HTTP Cookie File\n# comment\n\n"
+           ".youtube.com\tTRUE\t/\tTRUE\t0\tYSC\ta\n"
+           "#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t0\tSAPISID\tb/c\n"
+           ".google.com\tTRUE\t/\tTRUE\t0\tNID\tgoogle-only\n"
+           "music.youtube.com\tFALSE\t/\tTRUE\t0\t__Secure-3PAPISID\tb/c\n")
+    out = normalize_yt_headers(txt)
+    assert out == "cookie: YSC=a; SAPISID=b/c; __Secure-3PAPISID=b/c\nx-goog-authuser: 0", out
+    try:
+        _norm("# Netscape HTTP Cookie File\n.google.com\tTRUE\t/\tTRUE\t0\tNID\tx\n")
+        raise AssertionError("a file without YouTube cookies must be rejected")
+    except ValueError as exc:
+        assert "keine YouTube-Cookies" in str(exc)
     for bad in ("", "hallo", "cookie: YSC=a; PREF=x", "cookie: YSC=a; SAPISID=x"):
         try:
             _norm(bad)
@@ -1311,6 +1344,7 @@ if __name__ == "__main__":
     asyncio.run(_volume_scaling())
     asyncio.run(_sleep_timer())
     test_install_integration()
+    test_setup_flag()
     asyncio.run(_zones())
     asyncio.run(_queue())
     test_lyrics()

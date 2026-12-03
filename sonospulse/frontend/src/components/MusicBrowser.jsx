@@ -6,7 +6,7 @@ import Home, { Eq, ItemMenu, isPlayingItem } from './Home.jsx';
 import { useLongPress } from '../lib/gestures.js';
 import { getOwner } from '../lib/owner.js';
 import SpotifySetup from './SpotifySetup.jsx';
-import { GoogleLogin } from './YtGoogleLogin.jsx';
+import { GoogleLogin, useYtGoogle } from './YtGoogleLogin.jsx';
 import { Chevron, Close, Disc, Play, PlayNext, Plus, Search, Shuffle, Star } from './Icons.jsx';
 
 const TABS = [
@@ -194,10 +194,21 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
   const [headers, setHeaders] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [mode, setMode] = useState('google'); // 2.9: Google login (code) or copied cookie
+  // 2.14: cookies.txt file (easiest) or copied cookie; the Google login (2.9) only if it was set up –
+  // YouTube blocks it for own Google apps since 2025
+  const [mode, setMode] = useState('file');
+  const [google] = useYtGoogle([open]);
+  const [fileName, setFileName] = useState('');
   useEffect(() => {
-    if (open) { setName(profile?.name ?? ''); setHeaders(''); setError(null); setMode('google'); }
+    if (open) { setName(profile?.name ?? ''); setHeaders(''); setError(null); setMode('file'); setFileName(''); }
   }, [open, profile]);
+  const readFile = (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    setError(null);
+    f.text().then((t) => { setHeaders(t); setFileName(f.name); }).catch((err) => setError(String(err)));
+  };
+  const modes = [['file', 'Datei (einfach)'], ['cookie', 'Cookie kopieren'], ...(google?.configured ? [['google', 'Mit Google']] : [])];
   const googleDone = (r) => {
     onSaved();
     onClose();
@@ -221,7 +232,7 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
   return (
     <Sheet open={open} onClose={onClose} title={profile ? `„${profile.name}“ neu anmelden` : 'YouTube-Music-Profil hinzufügen'}>
       <div className="segmented mb-4 flex gap-1 rounded-2xl p-1">
-        {[['google', 'Mit Google (empfohlen)'], ['cookie', 'Mit Cookie']].map(([id, label]) => (
+        {modes.map(([id, label]) => (
           <button key={id} type="button" onClick={() => setMode(id)}
             className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${mode === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
             {label}
@@ -229,6 +240,22 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
         ))}
       </div>
       {mode === 'google' ? <GoogleLogin profile={profile} onDone={googleDone} /> : (<>
+      {mode === 'file' ? (<>
+      <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-sm text-white/65">
+        <li>Am <b>PC</b> in <b>Firefox</b> das Add-on <b>„cookies.txt“</b> installieren und bei der Frage <b>„In privaten Fenstern ausführen“</b> erlauben.</li>
+        <li><b>Privates Fenster</b> öffnen (Strg+Umschalt+P), <b>music.youtube.com</b> öffnen und mit dem gewünschten Konto anmelden.</li>
+        <li>Oben auf das <b>cookies.txt-Symbol</b> klicken → <b>„Current Site“</b> → die Datei wird gespeichert.</li>
+        <li>Die Datei unten auswählen und speichern.</li>
+        <li>Danach das private Fenster sofort <b>schließen – nicht abmelden</b>, die Anmeldung <b>nie wieder öffnen</b> und die Datei löschen.</li>
+      </ol>
+      <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="yt-name">Name</label>
+      <input id="yt-name" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="z. B. Anna"
+        className="mb-3 w-full select-text rounded-xl bg-white/10 px-3 py-2.5 outline-none ring-1 ring-white/10 focus:ring-accent" />
+      <label className="mb-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-white/10 px-3 py-3 text-sm font-semibold ring-1 ring-white/10 transition active:scale-95">
+        <input type="file" accept=".txt,text/plain" onChange={readFile} className="sr-only" />
+        {fileName ? `✓ ${fileName}` : 'cookies.txt auswählen …'}
+      </label>
+      </>) : (<>
       <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-sm text-white/65">
         <li>Am <b>PC</b> in <b>Firefox</b> ein <b>privates Fenster</b> öffnen (Strg+Umschalt+P), dort <b>music.youtube.com</b> öffnen und mit dem gewünschten Konto anmelden.</li>
         <li><b>F12</b> drücken → Reiter <b>„Netzwerk“</b> → ins Filterfeld <b>browse</b> tippen.</li>
@@ -239,18 +266,26 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
         <li>Diese Anmeldung danach <b>nie wieder öffnen</b> und den Cookie <b>nirgends sonst</b> eintragen – dann hält er Wochen.</li>
       </ol>
       <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="yt-name">Name</label>
-      <input id="yt-name" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="z. B. Nate"
+      <input id="yt-name" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="z. B. Anna"
         className="mb-3 w-full select-text rounded-xl bg-white/10 px-3 py-2.5 outline-none ring-1 ring-white/10 focus:ring-accent" />
       <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="yt-h">Cookie</label>
       <textarea id="yt-h" value={headers} onChange={(e) => setHeaders(e.target.value)} rows={6}
         placeholder="YSC=…; SAPISID=…; …"
         className="mb-2 w-full select-text rounded-xl bg-white/10 px-3 py-2.5 font-mono text-xs outline-none ring-1 ring-white/10 focus:ring-accent" />
+      </>)}
       {error && <p className="mb-3 rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-200">{error}</p>}
+      {mode === 'cookie' ? (
       <p className="mb-3 rounded-xl bg-amber-500/15 px-3 py-2 text-xs text-amber-100">
         <b>Warum Firefox?</b> Chrome (und Edge) binden die Google-Anmeldung inzwischen an den Computer – ein von dort
         kopierter Cookie läuft oft schon nach Stunden ab. Geht es nur mit Chrome: gleiche Schritte im Inkognito-Fenster
         (Strg+Umschalt+N), Reiter „Network“ → „Headers“ → „Request Headers“.
       </p>
+      ) : (
+      <p className="mb-3 rounded-xl bg-amber-500/15 px-3 py-2 text-xs text-amber-100">
+        <b>Warum Firefox?</b> Chrome (und Edge) binden die Google-Anmeldung inzwischen an den Computer – eine von dort
+        exportierte Anmeldung läuft oft schon nach Stunden ab.
+      </p>
+      )}
       <p className="mb-4 text-xs text-white/40">Den Cookie nirgends sonst einfügen oder verschicken – er ist wie ein Schlüssel zu deinem Konto. Die Daten bleiben auf deinem Home Assistant. Läuft die Anmeldung irgendwann ab, einfach neu einfügen.</p>
       <button type="button" disabled={busy || !name.trim() || !headers.trim()} onClick={save}
         className="w-full rounded-xl bg-accent py-3 font-semibold text-black transition active:scale-95 disabled:opacity-40">

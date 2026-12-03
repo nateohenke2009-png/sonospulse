@@ -26,21 +26,25 @@ import android.widget.TextView;
 
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.List;
 
 /**
  * SonosPulse for Android.
  *
  * Full-screen WebView around the SonosPulse dashboard. Two addresses can be stored:
- * "home" (e.g. http://192.168.178.122:8077) and optionally "away" (e.g. a Tailscale address).
+ * "home" (e.g. http://192.168.1.20:8077) and optionally "away" (e.g. a Tailscale address).
  * On every start / return to the app the first reachable one is used.
+ * 2.14: on the first start the app searches the Wi-Fi for SonosPulse by itself; a QR code from the
+ * dashboard (sonospulse://connect?home=…) also sets the address.
  */
 public class MainActivity extends Activity {
     private static final String PREFS = "sonospulse";
     private static final String KEY_HOME = "home";
     private static final String KEY_AWAY = "away";
-    private static final String DEFAULT_HOME = "http://192.168.178.122:8077";
+    private static final String DEFAULT_HOME = "";
     private static final String OFFLINE = "file:///android_asset/offline.html";
     private static final String LOADING = "file:///android_asset/loading.html";
+    private static final String SEARCHING = "file:///android_asset/searching.html";
 
     private WebView web;
     private SharedPreferences prefs;
@@ -88,11 +92,52 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null && savedInstanceState.getString("base") != null) {
             currentBase = savedInstanceState.getString("base");
             web.restoreState(savedInstanceState);
-        } else if (!prefs.contains(KEY_HOME)) {
-            showSettings(true);
+        } else if (applyLink(getIntent())) {
+            connect();
+        } else if (prefs.getString(KEY_HOME, "").isEmpty()) {
+            search(true);
         } else {
             connect();
         }
+    }
+
+    /** 2.14: QR code from the dashboard: sonospulse://connect?home=http://…:8077&away=… */
+    private boolean applyLink(Intent intent) {
+        Uri u = intent == null ? null : intent.getData();
+        if (u == null || !"sonospulse".equals(u.getScheme())) return false;
+        String home = normalize(u.getQueryParameter("home"));
+        if (home.isEmpty()) return false;
+        SharedPreferences.Editor e = prefs.edit().putString(KEY_HOME, home);
+        String away = u.getQueryParameter("away");
+        if (away != null) e.putString(KEY_AWAY, normalize(away));
+        e.apply();
+        return true;
+    }
+
+    /** 2.14: search the Wi-Fi for SonosPulse; one hit = done, several = choose, none = type it in. */
+    private void search(boolean firstRun) {
+        web.loadUrl(SEARCHING);
+        new Thread(() -> {
+            List<String> found = Finder.scan(this);
+            runOnUiThread(() -> {
+                if (found.size() == 1) {
+                    prefs.edit().putString(KEY_HOME, found.get(0)).apply();
+                    connect();
+                } else if (found.size() > 1) {
+                    final String[] items = found.toArray(new String[0]);
+                    new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                            .setTitle("Mehrere SonosPulse gefunden")
+                            .setCancelable(false)
+                            .setItems(items, (d, which) -> {
+                                prefs.edit().putString(KEY_HOME, items[which]).apply();
+                                connect();
+                            })
+                            .show();
+                } else {
+                    showSettings(firstRun, true);
+                }
+            });
+        }).start();
     }
 
     @Override
@@ -106,6 +151,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (Updater.ACTION_STATUS.equals(intent.getAction())) updater.onStatus(intent);
+        else if (applyLink(intent)) connect();
     }
 
     @Override
@@ -134,6 +180,10 @@ public class MainActivity extends Activity {
     private void connect() {
         web.loadUrl(LOADING);
         final String home = prefs.getString(KEY_HOME, DEFAULT_HOME);
+        if (home.isEmpty()) {
+            search(true);
+            return;
+        }
         final String away = prefs.getString(KEY_AWAY, "");
         new Thread(() -> {
             String found = null;
@@ -188,16 +238,28 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ settings
     private void showSettings(boolean firstRun) {
+        showSettings(firstRun, false);
+    }
+
+    private void showSettings(boolean firstRun, boolean notFound) {
         int pad = (int) (20 * getResources().getDisplayMetrics().density);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(pad, pad / 2, pad, 0);
 
+        if (notFound) {
+            TextView info = new TextView(this);
+            info.setText("SonosPulse wurde im WLAN nicht gefunden. Ist das Handy im selben WLAN wie Home Assistant?\n\n"
+                    + "Einfacher: In SonosPulse am PC ⓘ → „App aufs Handy“ öffnen und den QR-Code mit der Kamera scannen. "
+                    + "Oder die Adresse hier eintippen (z. B. 192.168.1.20).\n");
+            box.addView(info);
+        }
         TextView hint = new TextView(this);
         hint.setText("Zu Hause (WLAN):");
         box.addView(hint);
         final EditText home = new EditText(this);
         home.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
+        home.setHint("192.168.1.20");
         home.setText(prefs.getString(KEY_HOME, DEFAULT_HOME));
         box.addView(home);
 
@@ -220,7 +282,8 @@ public class MainActivity extends Activity {
                             .putString(KEY_AWAY, normalize(away.getText().toString()))
                             .apply();
                     connect();
-                });
+                })
+                .setNeutralButton("Im WLAN suchen", (d, w) -> search(firstRun));
         if (!firstRun) b.setNegativeButton("Abbrechen", null);
         b.show();
     }
@@ -235,11 +298,12 @@ public class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("SonosPulse")
-                .setItems(new CharSequence[] {"Adressen ändern", "Neu verbinden", "Nach Updates suchen", "App schließen"},
+                .setItems(new CharSequence[] {"Adressen ändern", "Im WLAN suchen", "Neu verbinden", "Nach Updates suchen", "App schließen"},
                         (d, which) -> {
                             if (which == 0) showSettings(false);
-                            else if (which == 1) connect();
-                            else if (which == 2) updater.check(true);
+                            else if (which == 1) search(false);
+                            else if (which == 2) connect();
+                            else if (which == 3) updater.check(true);
                             else finish();
                         })
                 .show();

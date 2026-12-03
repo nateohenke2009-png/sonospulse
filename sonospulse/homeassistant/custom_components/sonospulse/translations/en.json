@@ -8,6 +8,10 @@
           "host": "Host",
           "port": "Port"
         }
+      },
+      "hassio_confirm": {
+        "title": "Add SonosPulse",
+        "description": "The SonosPulse add-on was found. Add it to Home Assistant? You then get one media player per room, buttons for your scenes and the sleep timer."
       }
     },
     "error": {

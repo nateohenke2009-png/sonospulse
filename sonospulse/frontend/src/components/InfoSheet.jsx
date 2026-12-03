@@ -8,6 +8,8 @@ import Updates from './Updates.jsx';
 import SpotifySetup, { useSpotifyApp } from './SpotifySetup.jsx';
 import YtGoogleSetup, { useYtGoogle } from './YtGoogleLogin.jsx';
 import { useFrameHouse } from './Screensaver.jsx';
+import PhoneApp from './PhoneApp.jsx';
+import { openSetup } from './SetupWizard.jsx';
 
 function Row({ label, children }) {
   return (
@@ -34,7 +36,7 @@ function SpotifyCard() {
         <div className="min-w-0">
           <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Spotify</div>
           <div className="mt-0.5 text-sm">
-            {st?.connected ? <>Eigene Verbindung ✓{st.user ? ` · ${st.user}` : ''}</> : 'Gemeinsame Kennung – kann gebremst werden'}
+            {st?.connected ? <>Eigene Verbindung ✓{st.user ? ` · ${st.user}` : ''}</> : 'Läuft – einrichten nur, wenn „Limit erreicht“ erscheint'}
           </div>
         </div>
         <button type="button" onClick={() => setOpen(true)}
@@ -51,6 +53,8 @@ function SpotifyCard() {
 function YouTubeCard() {
   const [open, setOpen] = useState(false);
   const [st, reload] = useYtGoogle([open]);
+  // 2.14: YouTube blocks logins through own Google apps (2025) – only shown if it was set up before
+  if (!st?.configured) return null;
   return (
     <div className="mb-5 rounded-2xl surface p-4">
       <div className="flex items-center justify-between gap-3">
@@ -66,6 +70,29 @@ function YouTubeCard() {
         </button>
       </div>
       <YtGoogleSetup open={open} onClose={() => setOpen(false)} onChanged={reload} />
+    </div>
+  );
+}
+
+/** 2.14: QR codes for the phone + the first-start assistant again. */
+function PhoneCard() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mb-5 rounded-2xl surface p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold uppercase tracking-widest text-white/45">App aufs Handy</div>
+          <div className="mt-0.5 text-sm">QR-Code scannen – keine Adresse abtippen</div>
+        </div>
+        <button type="button" onClick={() => setOpen(!open)}
+          className="shrink-0 rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold ring-1 ring-white/10 transition active:scale-95">
+          {open ? 'Schließen' : 'Zeigen'}
+        </button>
+      </div>
+      {open && <div className="mt-4"><PhoneApp /></div>}
+      <button type="button" onClick={openSetup} className="mt-3 text-xs font-semibold text-accent">
+        Einrichtung erneut zeigen
+      </button>
     </div>
   );
 }
@@ -119,6 +146,7 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
   return (
     <Sheet open={open} onClose={onClose} title="System">
       <Updates onError={onError} />
+      <PhoneCard />
       <SpotifyCard />
       <YouTubeCard />
       <div className="mb-5 rounded-2xl surface px-4">

@@ -18,14 +18,16 @@ Gruppen und Klang steuert SonosPulse direkt über das Heimnetz – so wie die or
 
 ## Erste Schritte
 
-1. Im Reiter **Konfiguration** bei `default_coordinator` den Raum eintragen, in dem standardmäßig
-   gespielt werden soll (z. B. `Wohnzimmer`). Speichern.
-2. Im Reiter **Info** auf **Starten** klicken und **„In Seitenleiste anzeigen“** einschalten.
-3. Links in der Seitenleiste **SonosPulse** öffnen. Nach wenigen Sekunden erscheinen deine Räume.
+1. Im Reiter **Info** auf **Starten** klicken und **„In Seitenleiste anzeigen“** einschalten.
+2. Links in der Seitenleiste **SonosPulse** öffnen. Der **Einrichtungs-Assistent** (ab 2.14) zeigt die
+   gefundenen Räume, wie Spotify und YouTube sofort funktionieren, QR-Codes fürs Handy und macht einen Selbsttest.
+3. Fertig. Mehr musst du nicht einstellen – alle Optionen unten sind nur für Sonderfälle.
 
-**Auf dem Tablet oder Handy:** `http://<IP-deines-Home-Assistant>:8077` im Browser öffnen und
-„Zum Startbildschirm hinzufügen“ – dann verhält es sich wie eine App. Für ein festes
-Wohnzimmer-Tablet am besten in den Tablet-Einstellungen die automatische Bildschirmsperre ausschalten.
+**Auf dem Tablet oder Handy:** ⓘ → **App aufs Handy** → QR-Code mit der Kamera scannen → „Zum Startbildschirm
+hinzufügen“. Für ein festes Wohnzimmer-Tablet am besten die automatische Bildschirmsperre ausschalten.
+
+**Läuft auf:** normalen PCs/Mini-PCs (amd64) und ab 2.14 auch auf Raspberry Pi 4/5, Home Assistant Green
+und Yellow (aarch64). Ältere 32-Bit-Raspberrys gehen nicht.
 
 ## Musik abspielen
 
@@ -111,7 +113,7 @@ Am Handy wird der Plan nur angezeigt.
 > (fast schwarz), keine Beschriftungen, kein Text, Querformat 16:9.
 
 Für die weiteren Stockwerke: „Jetzt das **1. Obergeschoss** im **gleichen Stil und gleicher
-Perspektive**: Schlafzimmer Nate, Bad, …“. Tipps: dunkler Hintergrund passt zum SonosPulse-Look;
+Perspektive**: Schlafzimmer, Bad, …“. Tipps: dunkler Hintergrund passt zum SonosPulse-Look;
 Räume grob in der echten Lage beschreiben („Küche links hinten, Wohnzimmer vorne“); genau muss es
 nicht sein – die Punkte setzt du selbst.
 
@@ -125,23 +127,8 @@ mit dem Konto, das in der Sonos-App verknüpft ist. Kein Cookie, nichts läuft a
 (Der Test „YouTube Music über Sonos“ aus 2.10 wurde in 2.10.2 entfernt: Google lässt diesen Zugang nur
 für echte Sonos-Geräte zu.)
 
-**Hinweis zur Google-App (2.9):** YouTube Music lehnt Anmeldungen über eigene Google-Apps seit 2025 ab
-(HTTP 400, nicht durch dich behebbar). Der folgende Weg funktioniert deshalb derzeit nicht.
-
-**Mit Google statt Cookie (2.9, derzeit von YouTube gesperrt).** Einmalig legst du eine eigene, kostenlose Google-App an
-(ⓘ-Menü → „YouTube-Anmeldung“ → „Einrichten“, der Assistent führt durch die Google Cloud Console:
-Projekt, „YouTube Data API v3“ aktivieren, Google Auth Platform mit Zielgruppe „Extern“, **App
-veröffentlichen**, Client vom Typ „Fernseher und Geräte mit eingeschränkter Eingabe“). Client-ID und
-Clientschlüssel einfügen – fertig.
-
-Danach pro Profil im YouTube-Reiter „＋ Profil“ bzw. „neu anmelden“ → **„Mit Google“** → „Code anzeigen“.
-Auf irgendeinem Handy oder PC **google.com/device** öffnen, den Code eingeben, das Konto wählen. Kommt
-„Google hat diese App nicht überprüft“: „Erweitert“ → „Zu SonosPulse (unsicher)“ – es ist deine eigene
-App. SonosPulse merkt die Bestätigung von selbst. Die Anmeldung erneuert sich danach selbst; Chrome,
-Abmelden im Browser usw. spielen keine Rolle mehr.
-
-Wichtig: Steht die Google-App noch auf „Testen“, beendet Google die Anmeldung nach 7 Tagen. SonosPulse
-warnt dann direkt nach der Anmeldung und in der Diagnose.
+**Google-Anmeldung (2.9):** YouTube Music lehnt Anmeldungen über eigene Google-Apps seit 2025 ab. Der Weg wird
+nur noch angezeigt, wenn er schon eingerichtet war. Nimm die Datei oder den Cookie (unten).
 
 **Mit Cookie (wie bisher):**
 
@@ -185,14 +172,18 @@ Warteschlange – ein Tipp auf einen Song setzt sie fort.
 **Songtexte:** Gibt es zum Song einen Text, erscheint unter dem Titel **„Songtext“**. Die aktuelle Zeile
 läuft mit. Im Tablet-Modus zeigt der Bilderrahmen die aktuelle und die nächste Zeile.
 
-## YouTube-Music-Profile (Nate, Dad, …)
+## YouTube-Music-Profile (für jede Person eins)
 
-Damit jeder seine eigene YouTube-Music-Startseite bekommt (Schnellauswahl, Mixes, Lieblingssongs, Playlists):
+Damit jeder seine eigene YouTube-Music-Startseite bekommt (Schnellauswahl, Mixes, Lieblingssongs, Playlists).
+Am einfachsten **per Datei (ab 2.14)**:
 
-1. Am **PC** in Chrome oder Edge ein **Inkognito-Fenster** öffnen (Strg+Umschalt+N), **music.youtube.com** öffnen und mit dem Konto anmelden.
-2. **F12** → Reiter **Netzwerk** → im Filterfeld `browse` eingeben → auf der Seite links **Startseite** klicken.
-3. Einen Eintrag `browse?…` anklicken → **Header** → unter **Anfrage-Header** bei **cookie** den ganzen Wert kopieren.
-4. SonosPulse → **Musik** → **YouTube Music** → **+ Profil** → Name eingeben, Cookie einfügen, Speichern.
+1. Am **PC** in **Firefox** das Add-on **„cookies.txt“** installieren und „In privaten Fenstern ausführen“ erlauben.
+2. **Privates Fenster** (Strg+Umschalt+P) → **music.youtube.com** → mit dem Konto anmelden.
+3. Auf das cookies.txt-Symbol → **Current Site** → Datei speichern.
+4. SonosPulse → **Musik** → **YouTube Music** → **+ Profil** → **Datei** → Name eingeben, Datei wählen, Speichern.
+
+Ohne Add-on geht es auch mit **Cookie kopieren**: im privaten Fenster **F12** → **Netzwerk** → Filter `browse` →
+links **Startseite** klicken → Eintrag `browse?…` → **Kopfzeilen** → bei **Cookie** den ganzen Wert kopieren und einfügen.
 
 Danach das Inkognito-Fenster **nur schließen, nicht abmelden** – beim Abmelden macht Google den Cookie ungültig. SonosPulse zeigt „Angemeldet als …“, wenn alles passt.
 
@@ -256,7 +247,9 @@ Hauptgerät wie in 1.x.
 
 ## Als App auf dem Handy
 
-- **Android:** `http://<IP>:8077` in Chrome öffnen → ⋮ → **Zum Startbildschirm hinzufügen**.
+- **Am einfachsten:** ⓘ → **App aufs Handy** → QR-Code mit der Handy-Kamera scannen (ab 2.14).
+- **Android-App:** Im selben Menü unter „Android-App“. Beim ersten Start sucht die App SonosPulse selbst im WLAN.
+- **Android (Browser):** `http://<IP>:8077` in Chrome öffnen → ⋮ → **Zum Startbildschirm hinzufügen**.
   Eine „echte“ Installation erlaubt Chrome nur über https; die Verknüpfung verhält sich aber gleich.
 - **iPhone:** in Safari öffnen → Teilen → **Zum Home-Bildschirm**.
 - Mit der **Home-Assistant-App** funktioniert SonosPulse auch unterwegs (Seitenleiste, oder als
@@ -276,14 +269,14 @@ Beim ersten Start installiert das Add-on die **SonosPulse-Integration** automati
 Benachrichtigung. Einmalig:
 
 1. **Home Assistant neu starten** (Einstellungen → System → oben rechts ⏻ → Home Assistant neu starten).
-2. **Einstellungen → Geräte & Dienste → Integration hinzufügen** → nach **SonosPulse** suchen.
-3. Die vorgegebenen Werte (`127.0.0.1`, Port `8077`) bestätigen.
+2. Unter **Einstellungen → Geräte & Dienste** steht **„Neu entdeckt: SonosPulse“** (ab 2.14) → **Hinzufügen**.
+   (Falls nicht: **Integration hinzufügen** → nach **SonosPulse** suchen → vorgegebene Werte bestätigen.)
 
 Danach gibt es:
 
 | Was | Name in Home Assistant |
 |---|---|
-| Ein Medien-Gerät pro Raum | z. B. `media_player.sonospulse_bedroom_nate` |
+| Ein Medien-Gerät pro Raum | z. B. `media_player.sonospulse_schlafzimmer` |
 | Ein Medien-Gerät pro Verbund | z. B. `media_player.sonospulse_wohnzimmer` |
 | Ein Knopf pro Szene | z. B. `button.sonospulse_szene_party` |
 | Aktion **Sleep-Timer starten** | `sonospulse.sleep_timer` |
@@ -309,17 +302,17 @@ triggers:
 actions:
   - action: sonospulse.play_favorite
     target:
-      entity_id: media_player.sonospulse_bedroom_nate
+      entity_id: media_player.sonospulse_schlafzimmer
     data:
       favorite: Hey You
   - action: media_player.volume_set
     target:
-      entity_id: media_player.sonospulse_bedroom_nate
+      entity_id: media_player.sonospulse_schlafzimmer
     data:
       volume_level: 0.15
   - action: sonospulse.sleep_timer
     target:
-      entity_id: media_player.sonospulse_bedroom_nate
+      entity_id: media_player.sonospulse_schlafzimmer
     data:
       minutes: 13        # 10 Minuten normal + 3 Minuten leiser werden
       fade_minutes: 3

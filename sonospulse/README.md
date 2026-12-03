@@ -30,4 +30,8 @@ alle Räume über ein schönes Dashboard auf Tablet, Handy oder in der Home-Assi
   <img src="https://raw.githubusercontent.com/nateohenke2009-png/sonospulse/main/docs/screenshot-mobile.png" alt="SonosPulse auf dem Handy" width="300">
 </p>
 
-Alles Weitere zur Einrichtung findest du im Reiter **Dokumentation**.
+## Los geht's
+
+**Installieren → Starten → „In Seitenleiste anzeigen“** – mehr nicht. Beim ersten Öffnen führt ein kurzer
+Assistent durch alles Weitere, mit QR-Code fürs Handy. Läuft auf normalen PCs und auf Raspberry Pi 4/5,
+Home Assistant Green und Yellow. Details im Reiter **Dokumentation**.

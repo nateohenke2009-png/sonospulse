@@ -1,6 +1,6 @@
 # SonosPulse – Notizen für Claude
 
-Self-hosted Steuerung für Sonos S1 als Home-Assistant-Add-on (amd64) plus Android-WebView-App.
+Self-hosted Steuerung für Sonos S1 als Home-Assistant-Add-on (amd64 + aarch64, fertige Images auf ghcr.io) plus Android-WebView-App.
 Immer auf Deutsch antworten und einfach erklären.
 
 ## Aufbau
@@ -23,8 +23,11 @@ Immer auf Deutsch antworten und einfach erklären.
 1. Version in `sonospulse/config.yaml` hochzählen, Eintrag oben in `sonospulse/CHANGELOG.md` (Deutsch,
    nutzerverständlich), ggf. `DOCS.md` ergänzen.
 2. Frontend bauen (`npm run build` in `sonospulse/frontend`), Smoke-Tests laufen lassen.
-3. Commit auf Arbeitsbranch, pushen, CI abwarten (alle Jobs grün).
+3. Commit auf Arbeitsbranch, pushen, CI abwarten (alle Jobs grün – **auch `image`**: es baut und lädt die
+   Images `ghcr.io/nateohenke2009-png/sonospulse-{amd64,aarch64}:<version>` hoch).
 4. Erst nach grünem CI nach `main` (fast-forward) – dann sieht Home Assistant das Update.
+   Wichtig (seit 2.14): `config.yaml` hat `image:` → HA lädt das Image. Ist es für die neue Version noch nicht da,
+   schlägt das Update fehl. Darum immer erst Branch + Images, dann `main`.
    Der Nutzer aktualisiert das Add-on selbst in HA und meldet „Fertig, aktualisiert“.
 
 ## Regeln aus der bisherigen Zusammenarbeit

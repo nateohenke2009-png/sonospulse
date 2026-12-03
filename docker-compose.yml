@@ -1,10 +1,12 @@
-# Local test run on a Linux PC/server – same image as the HAOS add-on.
+# SonosPulse without Home Assistant (Linux PC, Raspberry Pi, NAS) – same image as the HAOS add-on.
 # network_mode: host is mandatory (SSDP/DIAL, mDNS/zeroconf, Sonos UPnP).
 services:
   sonospulse:
+    # 2.14: ready-made image (normal PC = amd64, Raspberry Pi 4/5 = aarch64 via SONOSPULSE_ARCH in .env).
+    # `docker compose up -d --build` builds it yourself instead.
+    image: ghcr.io/nateohenke2009-png/sonospulse-${SONOSPULSE_ARCH:-amd64}:latest
     build:
       context: ./sonospulse
-    image: sonospulse:local
     container_name: sonospulse
     network_mode: host
     restart: unless-stopped
