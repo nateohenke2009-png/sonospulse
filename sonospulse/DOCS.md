@@ -196,8 +196,15 @@ Den Cookie nirgends sonst einfügen oder verschicken – er ist wie ein Schlüss
 |---|---|---|
 | **Raum** | ein Sonos-Raum (auch ein Stereopaar oder Raum mit Sub) | Raum-Karte |
 | **Gruppe** | mehrere Räume spielen dasselbe, perfekt synchron | **Dazuschalten** / **Dabei** auf der Raum-Karte |
-| **Verbund** | mehrere Räume als **ein fester Raum**, z. B. 2 Stereopaare + 2 Amps = Wohnzimmer | **Verbund erstellen** unten im Räume-Bereich |
+| **Verbund** | mehrere Räume als **ein fester Raum**, z. B. 2 Stereopaare + 2 Amps = Wohnzimmer | **Vorschlag** annehmen oder **Verbund erstellen** unten im Räume-Bereich |
 | **Szene** | eine gespeicherte Zusammenstellung, z. B. „Party“ | **Aktuelle Gruppe speichern** |
+
+Die Räume-Liste findest du unter **Haus** – am Handy unter dem Grundriss, am PC rechts daneben.
+
+**Verbund-Vorschläge:** SonosPulse schlägt von selbst Verbünde vor, wenn Räume ähnlich heißen
+(„Wohnzimmer“, „Wohnzimmer 2“, „Wohnzimmer Hinten“) oder im gezeichneten Grundriss im selben Raum liegen.
+**Anlegen** speichert ihn sofort, **Anpassen** öffnet ihn zum Ändern, **Nein danke** blendet ihn auf diesem Gerät aus.
+Passt ein Raum zu einem schon angelegten Verbund, heißt der Vorschlag **Dazunehmen**.
 
 **Verbund im Detail**
 - Wähle als **Chef-Gerät** am besten das Gerät mit Netzwerkkabel – es verteilt die Musik.

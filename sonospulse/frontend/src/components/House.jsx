@@ -220,7 +220,7 @@ function RoomBar({ uid, state, command, onError, onClose }) {
  * 2.5: the house – one floor at a time (your picture), rooms as dots, playing rooms with their
  * cover and a pulsing ring, groups connected by lines. Switch floors on the right or by swiping.
  */
-export default function HouseView({ state, command, onError, readOnly = false, maxH, house: given, onEdit }) {
+export default function HouseView({ state, command, onError, readOnly = false, maxH, house: given, onEdit, onEditing }) {
   const [own, update] = useHouse();
   const house = given ?? own;
   const floors = house?.floors ?? [];
@@ -228,6 +228,8 @@ export default function HouseView({ state, command, onError, readOnly = false, m
   const [dir, setDir] = useState(0);
   const [selected, setSelected] = useState(null);
   const [editing, setEditing] = useState(false);
+  // 2.15: the page hides the rooms list while drawing (the editor needs the whole width)
+  useEffect(() => { onEditing?.(editing); }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
   const setIndex = (i) => {
     const n = Math.max(0, Math.min(floors.length - 1, i));
     setDir(n > index ? 1 : -1);

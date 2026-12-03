@@ -1,16 +1,28 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Muted, Plus, Unlink, Volume } from './Icons.jsx';
 import RoomCard from './RoomCard.jsx';
 import RoomSheet from './RoomSheet.jsx';
 import ScenesBar from './ScenesBar.jsx';
 import VerbundCard from './VerbundCard.jsx';
 import VerbundEditor from './VerbundEditor.jsx';
+import VerbundSuggestions from './VerbundSuggestions.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
+import { apiGet } from '../lib/api.js';
 
-export default function RoomsPanel({ state, command, onError }) {
+// 2.15: `narrow` = side column next to the house on the PC (one card per row)
+export default function RoomsPanel({ state, command, onError, narrow = false }) {
   const [busy, setBusy] = useState(null);
   const [settingsFor, setSettingsFor] = useState(null); // speaker uid
-  const [editor, setEditor] = useState(null); // null | 'new' | verbund object
+  const [editor, setEditor] = useState(null); // null | 'new' | verbund object | {suggestion}
+  const [house, setHouse] = useState(null); // 2.15: floor plan for the Verbund suggestions
+  useEffect(() => {
+    // load at once, and again a moment later: right after drawing, the editor's last change is still being saved (400 ms)
+    let alive = true;
+    const load = () => apiGet('house').then((h) => alive && setHouse(h)).catch(() => {});
+    load();
+    const t = setTimeout(load, 700);
+    return () => { alive = false; clearTimeout(t); };
+  }, []);
   const groups = state?.groups ?? [];
   const speakers = state?.speakers ?? [];
   const scenes = state?.scenes ?? [];
@@ -26,6 +38,19 @@ export default function RoomsPanel({ state, command, onError }) {
       const ib = active?.members.includes(b.uid) ? 0 : 1;
       return ia - ib || a.name.localeCompare(b.name, 'de');
     });
+
+  // 2.15: grouped by floor (from the house plan) – rooms and Verbünde under their floor's name
+  const floors = (house?.floors ?? []).filter((f) => Object.keys(f.rooms ?? {}).length);
+  const floorOf = {};
+  floors.forEach((f, i) => Object.keys(f.rooms).forEach((u) => { floorOf[u] ??= i; }));
+  const sections = floors.map((f) => ({ id: f.id, name: f.name, verbuende: [], singles: [] }));
+  const rest = { id: 'rest', name: floors.length ? 'Weitere Räume' : '', verbuende: [], singles: [] };
+  for (const v of verbuende) {
+    const i = floorOf[v.coordinator] ?? v.members.map((u) => floorOf[u]).find((x) => x !== undefined);
+    (i !== undefined ? sections[i] : rest).verbuende.push(v);
+  }
+  for (const sp of singles) (floorOf[sp.uid] !== undefined ? sections[floorOf[sp.uid]] : rest).singles.push(sp);
+  const shown = [...sections, rest].filter((s) => s.verbuende.length || s.singles.length);
 
   const bulk = async (action) => {
     setBusy(action);
@@ -82,28 +107,44 @@ export default function RoomsPanel({ state, command, onError }) {
         </div>
       )}
 
+      <VerbundSuggestions speakers={speakers} scenes={scenes} house={house} command={command} onError={onError}
+        onEdit={(s) => setEditor({ suggestion: s })} />
+
       <ScenesBar scenes={scenes} speakers={speakers} hasActive={!!active} command={command} onError={onError} />
 
-      {verbuende.map((v) => (
-        <VerbundCard key={v.id} verbund={v} speakers={speakers} groups={groups} active={active}
-          command={command} onError={onError} onEdit={setEditor} onSettings={(sp) => setSettingsFor(sp.uid)} />
+      {shown.map((sec) => (
+        <section key={sec.id} className="flex flex-col gap-3" aria-label={sec.name || 'Räume'}>
+          {sec.name && (
+            <h3 className="mt-2 flex items-baseline justify-between px-1">
+              <span className="text-xs font-semibold uppercase tracking-widest text-white/60">{sec.name}</span>
+              <span className="text-xs tabular-nums text-white/65">
+                {sec.verbuende.length + sec.singles.length} {sec.verbuende.length + sec.singles.length === 1 ? 'Raum' : 'Räume'}
+              </span>
+            </h3>
+          )}
+          {sec.verbuende.map((v) => (
+            <VerbundCard key={v.id} verbund={v} speakers={speakers} groups={groups} active={active}
+              command={command} onError={onError} onEdit={setEditor} onSettings={(sp) => setSettingsFor(sp.uid)} />
+          ))}
+          {sec.singles.length > 0 && (
+            <div className={`grid grid-cols-1 gap-3 ${narrow ? '' : 'md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2'}`}>
+              {sec.singles.map((sp) => (
+                <RoomCard
+                  key={sp.uid}
+                  speaker={sp}
+                  group={byId[sp.group]}
+                  inActive={!!active?.members.includes(sp.uid)}
+                  soloActive={(active?.members.length ?? 0) <= 1}
+                  activeGroupId={active?.id}
+                  command={command}
+                  onError={onError}
+                  onSettings={(s) => setSettingsFor(s.uid)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
       ))}
-
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-        {singles.map((sp) => (
-          <RoomCard
-            key={sp.uid}
-            speaker={sp}
-            group={byId[sp.group]}
-            inActive={!!active?.members.includes(sp.uid)}
-            soloActive={(active?.members.length ?? 0) <= 1}
-            activeGroupId={active?.id}
-            command={command}
-            onError={onError}
-            onSettings={(s) => setSettingsFor(s.uid)}
-          />
-        ))}
-      </div>
 
       <button type="button" onClick={() => setEditor('new')}
         className="chip justify-center border border-dashed border-white/20 py-3 text-sm text-white/60 transition hover:bg-white/5">
@@ -112,7 +153,9 @@ export default function RoomsPanel({ state, command, onError }) {
 
       <RoomSheet open={!!settingsFor} speaker={speakers.find((s) => s.uid === settingsFor)}
         onClose={() => setSettingsFor(null)} command={command} onError={onError} />
-      <VerbundEditor open={!!editor} verbund={editor && editor !== 'new' ? editor : null}
+      <VerbundEditor open={!!editor}
+        verbund={editor?.suggestion ? editor.suggestion.verbund : editor && editor !== 'new' ? editor : null}
+        preset={editor?.suggestion ?? null}
         onClose={() => setEditor(null)} speakers={[...speakers].sort((a, b) => a.name.localeCompare(b.name, 'de'))}
         scenes={scenes} command={command} onError={onError} />
     </div>

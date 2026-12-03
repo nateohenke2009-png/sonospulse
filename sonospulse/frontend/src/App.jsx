@@ -212,6 +212,7 @@ export default function App() {
   const [tab, setTab] = useState('home');
   const [view, setView] = useState(() => localStorage.getItem('sonospulse.view') || 'home'); // 2.5: Start | Haus (tablet)
   const switchView = (v) => { setView(v); localStorage.setItem('sonospulse.view', v); window.scrollTo({ top: 0 }); };
+  const [houseEditing, setHouseEditing] = useState(false); // 2.15: drawing the plan -> no rooms list beside it
   const [playerOpen, setPlayerOpen] = useState(false); // 2.4: big player over everything
   const [infoOpen, setInfoOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useSetupWizard(); // 2.14: first-start assistant
@@ -320,11 +321,17 @@ export default function App() {
             <MusicBrowser state={state} np={np} command={command} onError={onError} topSlot={topSlot}
               wide={desktop} searchOpen={searching} onSearchClose={() => setSearchOpen(false)} />
           ) : desktop ? (
-            <HouseView state={state} command={command} onError={onError} />
+            // 2.15: PC – house on the left, the rooms list (Dabei, Verbünde, Vorschläge) beside it
+            <div className={houseEditing ? '' : 'grid grid-cols-[minmax(0,1fr)_21rem] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]'}>
+              <div className={houseEditing ? '' : 'sticky'} style={houseEditing ? undefined : { top: 'calc(var(--top-h, 8rem) + 0.75rem)' }}>
+                <HouseView state={state} command={command} onError={onError} onEditing={setHouseEditing} />
+              </div>
+              {!houseEditing && <RoomsPanel state={state} command={command} onError={onError} narrow />}
+            </div>
           ) : (
             <>
-              <HouseView state={state} command={command} onError={onError} maxH="55vh" />
-              <div className="mt-6"><RoomsPanel state={state} command={command} onError={onError} /></div>
+              <HouseView state={state} command={command} onError={onError} maxH="55vh" onEditing={setHouseEditing} />
+              {!houseEditing && <div className="mt-6"><RoomsPanel state={state} command={command} onError={onError} /></div>}
             </>
           )}
         </div>

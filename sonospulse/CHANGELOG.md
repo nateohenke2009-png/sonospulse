@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.15.0 – Räume am PC + Verbund-Vorschläge
+- **Räume-Liste jetzt auch am PC:** Unter **Haus** steht rechts neben dem Grundriss die Räume-Liste mit
+  Gruppen-Lautstärke, **Dazuschalten / Dabei**, Szenen und Verbünden – bisher gab es die nur am Handy.
+  Beim Zeichnen des Grundrisses verschwindet sie, damit der Zeichner Platz hat.
+- **Räume nach Stockwerken:** Die Räume-Liste (PC und Handy) ist nach den Stockwerken aus deinem Grundriss
+  gegliedert, Verbünde stehen beim Stockwerk ihres Chef-Geräts. Räume ohne Platz im Grundriss unter „Weitere Räume“.
+- **SonosPulse schlägt Verbünde vor:** Heißen Räume ähnlich (z. B. „Living Room“, „Living Room 2“, „Living Room Blue“)
+  oder liegen sie im gezeichneten Grundriss im selben Raum, erscheint ein Vorschlag: **Anlegen** (ein Tipp),
+  **Anpassen** (Name, Räume und Chef-Gerät vorher ändern) oder **Nein danke** (auf diesem Gerät ausgeblendet).
+  Passt ein Raum zu einem bestehenden Verbund, schlägt SonosPulse vor, ihn **dazuzunehmen**.
+  Chef-Gerät im Vorschlag: der gleichnamige Raum, sonst der mit Stereopaar/Sub.
+
 ## 2.14.0 – Einfach installieren
 - **Schneller installieren und aktualisieren:** SonosPulse kommt jetzt als fertiges Paket. Home Assistant lädt
   es nur noch herunter, statt es mehrere Minuten lang selbst zu bauen. Auch Updates gehen dadurch viel schneller.

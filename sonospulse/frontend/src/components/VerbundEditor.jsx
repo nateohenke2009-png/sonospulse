@@ -3,7 +3,8 @@ import { bondChips, Sheet, Toggle } from './Controls.jsx';
 import { Check } from './Icons.jsx';
 
 // Create / edit a Verbund (fixed room made of several Sonos rooms).
-export default function VerbundEditor({ open, onClose, verbund, speakers, scenes, command, onError }) {
+// 2.15: `preset` = a suggestion ({name, members, coordinator}) filled in, still editable before saving.
+export default function VerbundEditor({ open, onClose, verbund, preset, speakers, scenes, command, onError }) {
   const [name, setName] = useState('');
   const [members, setMembers] = useState([]);
   const [coordinator, setCoordinator] = useState('');
@@ -12,11 +13,11 @@ export default function VerbundEditor({ open, onClose, verbund, speakers, scenes
 
   useEffect(() => {
     if (!open) return;
-    setName(verbund?.name ?? 'Wohnzimmer');
-    setMembers(verbund?.members ?? []);
-    setCoordinator(verbund?.coordinator ?? '');
+    setName(preset?.name ?? verbund?.name ?? 'Wohnzimmer');
+    setMembers(preset?.members ?? verbund?.members ?? []);
+    setCoordinator(preset?.coordinator ?? verbund?.coordinator ?? '');
     setKeep(verbund?.keep_together ?? true);
-  }, [open, verbund]);
+  }, [open, verbund, preset]);
 
   // rooms already used by another Verbund cannot be picked twice
   const taken = new Set(
