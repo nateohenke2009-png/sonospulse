@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.17.1 – Verbund bearbeiten erreichbar
+- Spielt ein Verbund (z. B. „Wohnzimmer“) allein als dein Raum, fehlte der Weg zum Verbund-Editor – man kam nicht an den
+  neuen Schalter „Im Grundriss nur … zeigen“. Jetzt hat die Karte „Dein Raum“ unten den Knopf **Verbund bearbeiten**
+  (bei einem einzelnen Raum: **Einstellungen**).
+
 ## 2.17.0 – Räume-Liste neu + Verbund nur mit Namen im Grundriss
 - **„Deine Gruppe“ zeigt ihre Räume direkt:** Oben unter **Haus** stehen jetzt alle Räume deiner Gruppe in einer Karte –
   der Chef mit 👑, jeder Raum mit eigenem Lautstärke-Regler und **×** zum Rausnehmen (ein Verbund zählt als ein Raum).

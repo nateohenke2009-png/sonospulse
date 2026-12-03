@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Close, Crown, Link, Muted, Unlink, Volume } from './Icons.jsx';
+import { Close, Crown, Gear, Link, Muted, Unlink, Volume } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
 import { groupUnits } from '../lib/myroom.js';
@@ -90,6 +90,13 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
       )}
 
       <div className="mt-3 flex flex-wrap justify-end gap-2">
+        {/* 2.17.1: a room alone has no list above – its settings / Verbund editor were out of reach */}
+        {units.length === 1 && (
+          <button type="button" className={`${small} mr-auto`}
+            onClick={() => (verbundOf(units[0]) ? onEditVerbund(verbundOf(units[0])) : onSettings(units[0].uid))}>
+            <Gear size={14} /> {verbundOf(units[0]) ? 'Verbund bearbeiten' : 'Einstellungen'}
+          </button>
+        )}
         <button type="button" disabled={!!busy} onClick={() => run('all', 'group_all')} className={small}>
           <Link size={14} /> {busy === 'all' ? 'Gruppiere …' : 'Alle dazuschalten'}
         </button>
