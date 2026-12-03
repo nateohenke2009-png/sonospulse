@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.13.0 – Grundriss selbst zeichnen
+- **Haus zeichnen am PC:** Unter Haus → Bearbeiten gibt es jetzt Werkzeuge für **Wände** (auch schräg),
+  **Räume als Rechteck** und **Räume als Vieleck** (schräge Wände, L-Formen). Mit Raster zum Einrasten,
+  Strg+Z zum Zurücknehmen und Tasten-Kürzeln (V, W, R, P, G).
+- **Format pro Stockwerk wählbar:** 16:9, 4:3, 3:2, 1:1, Hochformat oder frei (Ecke ziehen) – nicht mehr fest 16:9.
+- **Räume als Flächen:** Eine gezeichnete Fläche gehört zu einem Sonos-Raum (links wählen oder den Raum
+  hineinziehen). Spielt dort Musik, **leuchtet der ganze Raum** in der Cover-Farbe, je lauter, desto kräftiger.
+  Fläche antippen = Raum wählen, gedrückt halten = zur Gruppe dazu/weg. Flächen ohne Sonos (z. B. Flur) bekommen einen Namen.
+- **Bild als Vorlage:** Ein hochgeladener Plan kann nur zum Nachzeichnen dienen und im Haus ausgeblendet werden.
+- **Stockwerk kopieren:** übernimmt Wände und Flächen auf ein neues Stockwerk.
+- Am Handy wird der Plan angezeigt, gezeichnet wird am PC. Bisherige Punkte und Bilder bleiben wie sie sind.
+
 ## 2.12.2 – Chef „nur hier“ schneller
 - **Schnellere Chef-Übergabe:** Verlässt der Chef mit „nur hier“ seine Gruppe, hat SonosPulse zuerst einen
   Befehl probiert, den S1-Lautsprecher nicht kennen – sie haben 4 Sekunden lang nicht geantwortet. Jetzt geht

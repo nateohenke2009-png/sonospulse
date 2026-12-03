@@ -59,8 +59,52 @@ def image_type(data: bytes) -> str | None:
     return None
 
 
+def _pt(p) -> list | None:
+    try:
+        x, y = float(p[0]), float(p[1])
+    except (TypeError, ValueError, IndexError):
+        return None
+    if x != x or y != y:  # NaN
+        return None
+    return [round(min(max(x, 0.0), 1.0), 4), round(min(max(y, 0.0), 1.0), 4)]
+
+
+def _plan(f: dict) -> dict:
+    """2.13: the drawn floor plan – format, room areas (polygons), walls, picture as a template."""
+    out: dict = {}
+    try:
+        ratio = float(f.get("ratio") or 0)
+    except (TypeError, ValueError):
+        ratio = 0.0
+    if 0.25 <= ratio <= 4:
+        out["ratio"] = round(ratio, 4)
+    if f.get("hide_image"):
+        out["hide_image"] = True
+    areas = []
+    for a in (f.get("areas") or [])[:60]:
+        if not isinstance(a, dict):
+            continue
+        pts = [p for p in (_pt(p) for p in (a.get("pts") or [])[:40]) if p]
+        if len(pts) < 3:
+            continue
+        areas.append({"id": str(a.get("id") or f"a{len(areas)}")[:20], "uid": str(a.get("uid") or "")[:60],
+                      "name": str(a.get("name") or "")[:30], "pts": pts})
+    if areas:
+        out["areas"] = areas
+    walls = []
+    for w in (f.get("walls") or [])[:300]:
+        a, b = _pt((w or [None])[:2]), _pt((w or [None] * 4)[2:4])
+        if a and b and a != b:
+            walls.append(a + b)
+    if walls:
+        out["walls"] = walls
+    return out
+
+
 class HouseStore:
     """{"floors": [{"id", "name", "image", "rooms": {room_uid: [x, y]}}]} – x/y in 0..1 of the image.
+    2.13 (optional per floor): "ratio" (width/height), "hide_image", "areas": [{id, uid, name, pts: [[x, y], …]}],
+    "walls": [[x1, y1, x2, y2], …] – all in 0..1 of the floor.
     Floor images live in /data/house/<floor>.<png|jpg|webp>."""
 
     def __init__(self, data_dir: str) -> None:
@@ -111,7 +155,7 @@ class HouseStore:
                     continue
                 rooms[str(uid)] = [min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0)]
             floors.append({"id": str(f["id"])[:20], "name": str(f.get("name") or f["id"])[:30],
-                           "image": str(f.get("image") or "")[:200], "rooms": rooms})
+                           "image": str(f.get("image") or "")[:200], "rooms": rooms, **_plan(f)})
         out = {"floors": floors}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")

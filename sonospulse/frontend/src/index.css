@@ -306,3 +306,14 @@ html.light .segmented {
 html.light .menu-solid {
   background: linear-gradient(180deg, rgb(255 255 255 / 0.98), rgb(250 249 252 / 0.97));
 }
+
+/* 2.13: a playing room area breathes gently in the cover colour */
+@keyframes house-glow {
+  50% { fill-opacity: 0.7; }
+}
+.house-glow {
+  animation: house-glow 3.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .house-glow { animation: none; }
+}

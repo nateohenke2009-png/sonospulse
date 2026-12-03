@@ -86,6 +86,23 @@ wechselst du das Stockwerk (oder wischst hoch/runter). Ein Punkt ● am Stockwer
 Stockwerk **Bild hochladen** → Räume aus der Liste links auf die richtige Stelle im Bild ziehen.
 Ohne Bild zeigt SonosPulse eine einfache Fläche – die Räume kannst du trotzdem platzieren.
 
+**Grundriss selbst zeichnen (ab 2.13, am PC):** Haus → **Bearbeiten**. Oben das **Format** wählen
+(16:9, 4:3, 3:2, 1:1, 3:4, „Wie Bild“ oder frei: Ecke unten rechts ziehen), dann zeichnen:
+
+| Werkzeug | Taste | So geht's |
+|---|---|---|
+| Auswählen | V | Fläche, Ecke oder Wand anklicken und ziehen. Punkt zwischen zwei Ecken = neue Ecke, Doppelklick auf Ecke = weg, Entf = löschen |
+| Wand | W | Klick = Anfang, Klick = Ende, es geht gleich weiter. Doppelklick/Esc = fertig. Shift = 45°/90° |
+| Raum ▭ | R | Rechteck aufziehen |
+| Raum ⬠ | P | Ecken anklicken (auch schräg), auf erste Ecke klicken oder Enter = fertig |
+
+Raster (G) lässt alles sauber einrasten, Alt gedrückt = frei. Strg+Z = zurück. Eine Fläche gehört zu
+einem Sonos-Raum, wenn du links den Raum wählst oder den Raum in die Fläche ziehst. Flächen ohne
+Sonos (z. B. Flur) bekommen einen Namen. **Kopieren** übernimmt Wände und Flächen auf ein neues Stockwerk.
+Ein hochgeladenes Bild kann als **Vorlage** dienen (nur beim Zeichnen sichtbar). Im Haus leuchtet ein
+spielender Raum in der Cover-Farbe, je lauter, desto kräftiger; Fläche antippen = Raum wählen.
+Am Handy wird der Plan nur angezeigt.
+
 **Bilder mit Gemini erzeugen** – pro Stockwerk ein Bild, alle im selben Gespräch:
 
 > Isometrische 3D-Ansicht von schräg oben eines einzelnen Stockwerks eines Wohnhauses, ohne Dach und

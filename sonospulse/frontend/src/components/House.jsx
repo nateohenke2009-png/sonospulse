@@ -5,9 +5,25 @@ import { Check, Close, Crown, Down, Pause, Play, Plus, Up } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
 import { unitOf } from '../lib/myroom.js';
+import { GRID, RATIOS, areaOf, centroid, hasPlan, inside, roomInfo, roomPos } from '../lib/plan.js';
+import { PlanEditLayer, PlanLayer } from './Plan.jsx';
 
 const FLOOR_KEY = 'sonospulse.floor';
 const imgUrl = (image) => (image ? `./api/house/img/${image}` : '');
+const PC_QUERY = '(min-width: 1024px) and (pointer: fine)';
+
+/** 2.13: drawing needs a mouse and room – on the phone the plan is only shown. */
+function usePc() {
+  const [pc, setPc] = useState(() => window.matchMedia?.(PC_QUERY).matches ?? false);
+  useEffect(() => {
+    const mq = window.matchMedia?.(PC_QUERY);
+    if (!mq) return undefined;
+    const f = () => setPc(mq.matches);
+    mq.addEventListener('change', f);
+    return () => mq.removeEventListener('change', f);
+  }, []);
+  return pc;
+}
 
 /** House layout from the backend + save (debounced). */
 export function useHouse() {
@@ -27,13 +43,6 @@ export function useHouse() {
   return [house, update];
 }
 
-function roomInfo(state, uid) {
-  const sp = state?.speakers?.find((s) => s.uid === uid);
-  const g = state?.groups?.find((x) => x.id === sp?.group || x.members?.includes(uid));
-  const now = groupNow(g, state);
-  return { sp, g, now, playing: now.playing };
-}
-
 /** Stylised floor plate when no picture is uploaded yet. */
 function Plate({ name }) {
   return (
@@ -46,7 +55,8 @@ function Plate({ name }) {
   );
 }
 
-/** Lines between rooms of the same group on this floor (coordinator -> members). */
+/** Lines between rooms of the same group on this floor (coordinator -> members).
+ *  2.13: rooms that both have a drawn area share their outline instead – no line. */
 function GroupLines({ floor, state }) {
   const lines = [];
   for (const g of state?.groups ?? []) {
@@ -54,8 +64,8 @@ function GroupLines({ floor, state }) {
     if (placed.length < 2) continue;
     const hub = floor.rooms[g.id] ? g.id : placed[0];
     for (const uid of placed) {
-      if (uid === hub) continue;
-      lines.push({ key: `${hub}-${uid}`, a: floor.rooms[hub], b: floor.rooms[uid], playing: groupNow(g, state).playing });
+      if (uid === hub || (areaOf(floor, hub) && areaOf(floor, uid))) continue;
+      lines.push({ key: `${hub}-${uid}`, a: roomPos(floor, hub), b: roomPos(floor, uid), playing: groupNow(g, state).playing });
     }
   }
   if (!lines.length) return null;
@@ -71,7 +81,7 @@ function GroupLines({ floor, state }) {
   );
 }
 
-function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly }) {
+function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly, hasArea = false }) {
   const { sp, g, now, playing } = roomInfo(state, uid);
   const press = useLongPress(() => onToggleGroup?.(uid));
   if (!sp) return null;
@@ -93,7 +103,7 @@ function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly }
               : <span className="block h-full w-full bg-accent" />}
           </span>
         </span>
-      ) : (
+      ) : hasArea ? null : (
         <span className={`h-4 w-4 rounded-full ring-2 ${selected ? 'bg-white ring-white' : active ? 'bg-accent ring-white/80' : 'bg-white/70 ring-black/40'}`} />
       )}
       <span className={`max-w-[11rem] rounded-xl px-2 py-1 text-center leading-tight backdrop-blur ${playing ? 'bg-black/70' : 'bg-black/50'} ${mine ? 'ring-2 ring-accent' : ''}`}>
@@ -125,17 +135,30 @@ function FloorSwitcher({ floors, index, setIndex, playingFloors }) {
   );
 }
 
-/** The picture of one floor (or a plate), sized to the image so room positions stay put. */
-function FloorCanvas({ floor, children, canvasRef, maxH = 'calc(100vh - 300px)' }) {
-  const [ratio, setRatio] = useState(16 / 9);
+/** The picture of one floor (or a plate), sized to the image so room positions stay put.
+ *  2.13: the format can be chosen per floor (`ratio`), the picture can serve as a template only (`hide_image`). */
+function FloorCanvas({ floor, children, canvasRef, maxH = 'calc(100vh - 300px)', edit = false, grid = false }) {
+  const [imgRatio, setImgRatio] = useState(16 / 9);
   const src = imgUrl(floor.image);
+  const ratio = floor.ratio || (src ? imgRatio : 16 / 9);
+  const plan = hasPlan(floor);
+  const showImg = src && (edit || !floor.hide_image);
   return (
-    <div ref={canvasRef} className="relative mx-auto w-full select-none"
-      style={{ aspectRatio: ratio, maxWidth: `calc(${maxH} * ${ratio})` }}>
-      {src ? (
+    <div ref={canvasRef} className={`relative mx-auto w-full select-none ${edit ? 'rounded-lg ring-1 ring-white/15' : ''}`}
+      style={{
+        aspectRatio: ratio,
+        maxWidth: `calc(${maxH} * ${ratio})`,
+        ...(edit && grid ? {
+          backgroundImage: 'linear-gradient(rgb(var(--fg) / .07) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--fg) / .07) 1px, transparent 1px)',
+          backgroundSize: `${100 / GRID}% ${(100 * ratio) / GRID}%`,
+        } : {}),
+      }}>
+      {src && (
         <img key={src} src={src} alt="" draggable={false} className="animate-in absolute inset-0 h-full w-full object-contain"
-          onLoad={(e) => e.currentTarget.naturalWidth && setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
-      ) : <Plate name={floor.name} />}
+          style={{ opacity: !showImg ? 0 : edit && (plan || floor.hide_image) ? 0.45 : 1 }}
+          onLoad={(e) => e.currentTarget.naturalWidth && setImgRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
+      )}
+      {!showImg && !plan && !edit && <Plate name={floor.name} />}
       {children}
     </div>
   );
@@ -231,6 +254,10 @@ export default function HouseView({ state, command, onError, readOnly = false, m
     if (!active || active.id === uid) return;
     command('set_member', { coordinator: active.id, uid, member: !active.members.includes(uid) }).catch(onError);
   };
+  const select = (u) => {
+    setSelected((s) => (s === u ? null : u));
+    command('activate_group', { uid: u }).catch(onError); // 2.12: tapping marks the room for this device
+  };
 
   if (!house) return <div className="skeleton aspect-video w-full rounded-3xl" />;
   if (editing && !readOnly) {
@@ -242,7 +269,7 @@ export default function HouseView({ state, command, onError, readOnly = false, m
       <div className="surface rounded-3xl p-8 text-center">
         <div className="text-xl font-bold">Dein Haus einrichten</div>
         <p className="mx-auto mt-2 max-w-md text-sm text-white/60">
-          Lege die Stockwerke an, lade für jedes ein Bild hoch (z. B. mit Gemini erzeugt) und zieh deine Räume an die richtige Stelle.
+          Lege die Stockwerke an, zeichne am PC Wände und Räume (oder lade ein Bild hoch) und zieh deine Räume an die richtige Stelle.
           Danach siehst du hier auf einen Blick, wo was läuft.
         </p>
         <button type="button" onClick={() => setEditing(true)} className="mt-5 rounded-xl bg-accent px-5 py-3 font-semibold text-black">Haus einrichten</button>
@@ -267,13 +294,11 @@ export default function HouseView({ state, command, onError, readOnly = false, m
         <div className="min-w-0 flex-1 overflow-hidden" {...(readOnly ? {} : handlers)} style={{ touchAction: 'pan-x' }}>
           <div key={floor.id} style={{ animation: dir ? `${dir > 0 ? 'floor-up' : 'floor-down'} .4s cubic-bezier(.22,.61,.36,1) both` : undefined }}>
             <FloorCanvas floor={floor} maxH={maxH}>
+              <PlanLayer floor={floor} state={state} selected={selected} readOnly={readOnly} onSelect={select} onToggleGroup={toggleGroup} />
               <GroupLines floor={floor} state={state} />
-              {Object.entries(floor.rooms).map(([uid, pos]) => (
-                <Marker key={uid} uid={uid} pos={pos} state={state} selected={selected === uid} readOnly={readOnly}
-                  onSelect={(u) => {
-                    setSelected((s) => (s === u ? null : u));
-                    command('activate_group', { uid: u }).catch(onError); // 2.12: tapping marks the room for this device
-                  }} onToggleGroup={toggleGroup} />
+              {Object.keys(floor.rooms).map((uid) => (
+                <Marker key={uid} uid={uid} pos={roomPos(floor, uid)} hasArea={Boolean(areaOf(floor, uid))} state={state}
+                  selected={selected === uid} readOnly={readOnly} onSelect={select} onToggleGroup={toggleGroup} />
               ))}
             </FloorCanvas>
           </div>
@@ -295,21 +320,84 @@ function newId() {
   return `f${Date.now().toString(36).slice(-6)}`;
 }
 
-/** Edit mode: floors (add, rename, order, delete), picture upload, drag rooms onto the picture. */
+const TOOLS = [
+  ['select', 'Auswählen', 'V', 'Fläche, Ecke oder Wand anklicken und ziehen · Punkt zwischen zwei Ecken = neue Ecke · Entf löscht'],
+  ['wall', 'Wand', 'W', 'Klick = Anfang, Klick = Ende, es geht gleich weiter · Doppelklick/Esc = fertig · Shift = 45°/90°'],
+  ['rect', 'Raum ▭', 'R', 'Rechteck aufziehen · danach links den Sonos-Raum wählen'],
+  ['poly', 'Raum ⬠', 'P', 'Ecken anklicken (auch schräg) · auf die erste Ecke klicken oder Enter = fertig'],
+];
+
+function Chip({ on, onClick, children, title }) {
+  return (
+    <button type="button" title={title} onClick={onClick}
+      className={`chip px-3 py-1.5 text-sm ring-1 ${on ? 'bg-white font-semibold text-black ring-white' : 'bg-white/10 text-white/75 ring-white/10 hover:bg-white/15'}`}>
+      {children}
+    </button>
+  );
+}
+
+/** Edit mode: floors (add, copy, rename, order, delete), format, picture, drawn plan (PC), drag rooms onto the floor. */
 function HouseEditor({ house, update, state, onError, onDone }) {
   const floors = house.floors;
+  const pc = usePc();
   const [cur, setCur] = useState(0);
   const [drag, setDrag] = useState(null); // {uid, x, y}
   const [uploading, setUploading] = useState(false);
+  const [tool, setTool] = useState('select');
+  const [grid, setGrid] = useState(true);
+  const [sel, setSel] = useState(null); // {type:'area', id} | {type:'wall', i}
+  const undo = useRef([]);
   const canvas = useRef(null);
   const floor = floors[Math.min(cur, floors.length - 1)];
   const placed = new Set(floors.flatMap((f) => Object.keys(f.rooms)));
   const unplaced = (state?.speakers ?? []).filter((s) => !placed.has(s.uid));
 
   const setFloors = (fn) => update((h) => ({ ...h, floors: fn(h.floors) }));
+  const remember = () => {
+    undo.current.push(floors);
+    if (undo.current.length > 80) undo.current.shift();
+  };
   const patchFloor = (id, patch) => setFloors((fs) => fs.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+  /** change the current floor's plan; push = remember for Strg+Z */
+  const edit = (fn, push = true) => {
+    if (!floor) return;
+    if (push) remember();
+    const id = floor.id;
+    setFloors((fs) => fs.map((f) => (f.id === id ? { ...f, ...fn(f) } : f)));
+  };
+  const undoLast = () => {
+    const prev = undo.current.pop();
+    if (prev) { setFloors(() => prev); setSel(null); }
+  };
+  useEffect(() => setSel(null), [floor?.id]);
+
+  // shortcuts (PC): V W R P tools, G grid, Strg+Z undo
+  useEffect(() => {
+    if (!pc) return undefined;
+    const onKey = (e) => {
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName)) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoLast(); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = TOOLS.find((x) => x[2].toLowerCase() === e.key.toLowerCase());
+      if (t) setTool(t[0]);
+      if (e.key.toLowerCase() === 'g') setGrid((g) => !g);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const addFloor = () => {
     setFloors((fs) => [...fs, { id: newId(), name: fs.length ? 'Neues Stockwerk' : 'Ground floor', image: '', rooms: {} }]);
+    setCur(floors.length);
+  };
+  const copyFloor = (f) => {
+    // walls + areas + format; rooms can only live on one floor, so the copy starts without them
+    setFloors((fs) => [...fs, {
+      id: newId(), name: `${f.name} (Kopie)`.slice(0, 30), image: '', rooms: {},
+      ...(f.ratio ? { ratio: f.ratio } : {}),
+      ...(f.walls ? { walls: f.walls } : {}),
+      ...(f.areas ? { areas: f.areas.map((a, i) => ({ ...a, uid: '', id: `${a.id.slice(0, 14)}c${i}` })) } : {}),
+    }]);
     setCur(floors.length);
   };
   const move = (i, d) => setFloors((fs) => {
@@ -321,6 +409,7 @@ function HouseEditor({ house, update, state, onError, onDone }) {
   });
   const remove = (f) => {
     if (!window.confirm(`Stockwerk „${f.name}“ entfernen? Die Räume darauf kommen zurück in die Liste.`)) return;
+    remember();
     setFloors((fs) => fs.filter((x) => x.id !== f.id));
     setCur(0);
   };
@@ -339,7 +428,22 @@ function HouseEditor({ house, update, state, onError, onDone }) {
     }
   };
 
-  // drag rooms (from the list or already placed) with finger or mouse
+  /** Put a Sonos room into an area (one area per room, in the whole house). uid '' = unlink. */
+  const linkArea = (areaId, uid) => {
+    remember();
+    setFloors((fs) => fs.map((f) => {
+      const rooms = { ...f.rooms };
+      let areas = f.areas?.map((a) => (uid && a.uid === uid && a.id !== areaId ? { ...a, uid: '' } : a));
+      if (uid) delete rooms[uid];
+      if (f.id === floor.id && areas) {
+        areas = areas.map((a) => (a.id === areaId ? { ...a, uid } : a));
+        if (uid) rooms[uid] = centroid(areas.find((a) => a.id === areaId).pts);
+      }
+      return { ...f, rooms, ...(areas ? { areas } : {}) };
+    }));
+  };
+
+  // drag rooms (from the list or already placed) with finger or mouse; dropped into an empty area = linked to it
   useEffect(() => {
     if (!drag) return undefined;
     const moveFn = (e) => setDrag((d) => d && { ...d, x: e.clientX, y: e.clientY });
@@ -348,12 +452,17 @@ function HouseEditor({ house, update, state, onError, onDone }) {
       const uid = drag.uid;
       setDrag(null);
       if (!floor) return;
-      const inside = r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      const isIn = r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      const drop = isIn ? [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] : null;
+      remember();
       setFloors((fs) => fs.map((f) => {
         const rooms = { ...f.rooms };
         delete rooms[uid];
-        if (inside && f.id === floor.id) rooms[uid] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
-        return { ...f, rooms };
+        const here = drop && f.id === floor.id;
+        const target = here ? f.areas?.find((a) => (!a.uid || a.uid === uid) && inside(drop, a.pts)) : null;
+        const areas = f.areas?.map((a) => (a.id === target?.id ? { ...a, uid } : a.uid === uid ? { ...a, uid: '' } : a));
+        if (here) rooms[uid] = target ? centroid(target.pts) : drop;
+        return { ...f, rooms, ...(areas ? { areas } : {}) };
       }));
     };
     window.addEventListener('pointermove', moveFn);
@@ -363,9 +472,32 @@ function HouseEditor({ house, update, state, onError, onDone }) {
 
   const startDrag = (uid) => (e) => {
     e.preventDefault();
+    e.stopPropagation();
     setDrag({ uid, x: e.clientX, y: e.clientY });
   };
   const nameOf = (uid) => state?.speakers?.find((s) => s.uid === uid)?.name ?? uid;
+  const selArea = sel?.type === 'area' ? floor?.areas?.find((a) => a.id === sel.id) : null;
+  const selWall = sel?.type === 'wall' ? floor?.walls?.[sel.i] : null;
+  const ratios = floor?.image ? RATIOS : RATIOS.slice(1);
+  const curRatio = floor?.ratio ?? (floor?.image ? null : 16 / 9);
+  const freeRatio = curRatio && !ratios.some(([, v]) => v && Math.abs(v - curRatio) < 0.01);
+  const drawing = pc && tool !== 'select';
+
+  // free format: drag the corner of the floor
+  const startResize = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    remember();
+    const r = canvas.current.getBoundingClientRect();
+    const moveFn = (ev) => {
+      const w = Math.max(80, ev.clientX - r.left);
+      const h = Math.max(80, ev.clientY - r.top);
+      edit(() => ({ ratio: Math.round(Math.min(4, Math.max(0.25, w / h)) * 100) / 100 }), false);
+    };
+    const up = () => { window.removeEventListener('pointermove', moveFn); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', moveFn);
+    window.addEventListener('pointerup', up);
+  };
 
   return (
     <div>
@@ -385,13 +517,53 @@ function HouseEditor({ house, update, state, onError, onDone }) {
               <button type="button" aria-label="Entfernen" onClick={() => remove(f)} className="btn-icon h-8 w-8 text-white/50 hover:text-red-300"><Close size={14} /></button>
             </div>
           ))}
-          <button type="button" onClick={addFloor} className="chip w-full justify-center border border-dashed border-white/25 py-2 text-sm text-white/70">
-            <Plus size={14} /> Stockwerk
-          </button>
+          <div className="flex gap-1.5">
+            <button type="button" onClick={addFloor} className="chip flex-1 justify-center border border-dashed border-white/25 py-2 text-sm text-white/70">
+              <Plus size={14} /> Stockwerk
+            </button>
+            {floor && hasPlan(floor) && (
+              <button type="button" onClick={() => copyFloor(floor)} title="Wände und Räume dieses Stockwerks kopieren"
+                className="chip flex-1 justify-center border border-dashed border-white/25 py-2 text-sm text-white/70">Kopieren</button>
+            )}
+          </div>
+
+          {selArea && (
+            <div className="animate-in space-y-2 rounded-2xl bg-white/[0.06] p-3 ring-1 ring-accent/40">
+              <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Raum-Fläche</div>
+              <label className="block text-xs text-white/55">Sonos-Raum
+                <select value={selArea.uid} onChange={(e) => linkArea(selArea.id, e.target.value)}
+                  className="mt-1 block w-full rounded-lg bg-white/10 px-2 py-2 text-sm text-white outline-none ring-1 ring-white/10">
+                  <option value="" className="bg-ink">– keiner (z. B. Flur) –</option>
+                  {(state?.speakers ?? []).map((s) => (
+                    <option key={s.uid} value={s.uid} className="bg-ink">
+                      {s.name}{placed.has(s.uid) && s.uid !== selArea.uid ? ' (woanders gesetzt)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!selArea.uid && (
+                <label className="block text-xs text-white/55">Name
+                  <input value={selArea.name} maxLength={30} placeholder="z. B. Flur"
+                    onChange={(e) => edit((f) => ({ areas: f.areas.map((a) => (a.id === selArea.id ? { ...a, name: e.target.value } : a)) }), false)}
+                    className="mt-1 block w-full select-text rounded-lg bg-white/10 px-2 py-2 text-sm outline-none ring-1 ring-white/10" />
+                </label>
+              )}
+              <button type="button" onClick={() => { edit((f) => ({ areas: f.areas.filter((a) => a.id !== selArea.id) })); setSel(null); }}
+                className="chip bg-white/10 px-3 py-1.5 text-sm text-red-300 ring-1 ring-white/10">Fläche löschen</button>
+            </div>
+          )}
+          {selWall && (
+            <div className="animate-in flex items-center justify-between rounded-2xl bg-white/[0.06] p-3 ring-1 ring-accent/40">
+              <span className="text-sm font-semibold">Wand</span>
+              <button type="button" onClick={() => { edit((f) => ({ walls: f.walls.filter((_, i) => i !== sel.i) })); setSel(null); }}
+                className="chip bg-white/10 px-3 py-1.5 text-sm text-red-300 ring-1 ring-white/10">Löschen</button>
+            </div>
+          )}
+
           {floor && (
             <>
               <div className="pt-3 text-xs font-semibold uppercase tracking-widest text-white/45">Noch nicht platziert</div>
-              <p className="text-xs text-white/40">Auf das Bild von „{floor.name}“ ziehen.</p>
+              <p className="text-xs text-white/40">Auf „{floor.name}“ ziehen – in eine gezeichnete Fläche fallen lassen = Raum gehört zu dieser Fläche.</p>
               <div className="flex flex-wrap gap-1.5">
                 {unplaced.map((s) => (
                   <button key={s.uid} type="button" onPointerDown={startDrag(s.uid)} style={{ touchAction: 'none' }}
@@ -404,26 +576,70 @@ function HouseEditor({ house, update, state, onError, onDone }) {
         </div>
         {floor ? (
           <div>
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <label className="chip cursor-pointer bg-accent px-4 py-2 text-sm font-semibold text-black">
-                {uploading ? 'Lade hoch …' : floor.image ? 'Bild ersetzen' : 'Bild hochladen'}
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs text-white/45">Format</span>
+              {ratios.map(([label, v]) => (
+                <Chip key={label} on={!freeRatio && (v ? curRatio && Math.abs(v - curRatio) < 0.01 : !floor.ratio)}
+                  onClick={() => { remember(); patchFloor(floor.id, { ratio: v || undefined }); }}>
+                  {label === 'Auto' ? 'Wie Bild' : label}
+                </Chip>
+              ))}
+              {freeRatio && <Chip on>Frei {curRatio.toFixed(2)}</Chip>}
+              <span className="mx-1 h-5 w-px bg-white/15" />
+              <label className="chip cursor-pointer bg-white/10 px-3 py-1.5 text-sm text-white/75 ring-1 ring-white/10 hover:bg-white/15">
+                {uploading ? 'Lade hoch …' : floor.image ? 'Bild ersetzen' : 'Bild als Vorlage'}
                 <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
                   onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
               </label>
-              <span className="text-xs text-white/45">PNG, JPG oder WebP · Raum zurück in die Liste: vom Bild wegziehen</span>
+              {floor.image && (
+                <Chip on={!floor.hide_image} title="Aus = Bild nur hier beim Zeichnen als Vorlage"
+                  onClick={() => patchFloor(floor.id, { hide_image: !floor.hide_image || undefined })}>
+                  {floor.hide_image ? 'Bild nur Vorlage' : 'Bild im Haus zeigen'}
+                </Chip>
+              )}
             </div>
-            <div className="surface rounded-3xl p-2">
-              <FloorCanvas floor={floor} canvasRef={canvas} maxH="calc(100vh - 320px)">
-                <GroupLines floor={floor} state={state} />
-                {Object.entries(floor.rooms).map(([uid, pos]) => (
-                  <button key={uid} type="button" onPointerDown={startDrag(uid)} style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%`, touchAction: 'none' }}
-                    className={`absolute z-10 flex -translate-x-1/2 -translate-y-1/2 cursor-grab flex-col items-center gap-1 ${drag?.uid === uid ? 'opacity-30' : ''}`}>
-                    <span className="h-4 w-4 rounded-full bg-accent ring-2 ring-white" />
-                    <span className="rounded-lg bg-black/70 px-2 py-0.5 text-xs font-semibold">{nameOf(uid)}</span>
-                  </button>
+
+            {pc ? (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                {TOOLS.map(([id, label, key, help]) => (
+                  <Chip key={id} on={tool === id} title={`${help} (Taste ${key})`} onClick={() => setTool(id)}>{label}</Chip>
                 ))}
+                <span className="mx-1 h-5 w-px bg-white/15" />
+                <Chip on={grid} title="Einrasten am Raster (Taste G) · Alt gedrückt = frei" onClick={() => setGrid((g) => !g)}>Raster</Chip>
+                <Chip title="Rückgängig (Strg+Z)" onClick={undoLast}>↶ Zurück</Chip>
+              </div>
+            ) : (
+              <p className="mb-2 text-xs text-white/45">Wände und Räume zeichnen geht am PC. Hier kannst du Format, Bild und Räume setzen.</p>
+            )}
+
+            <div className="surface rounded-3xl p-3">
+              <FloorCanvas floor={floor} canvasRef={canvas} maxH="calc(100vh - 360px)" edit grid={grid && pc}>
+                {pc ? (
+                  <PlanEditLayer floor={floor} tool={tool} grid={grid} canvasRef={canvas} sel={sel} setSel={setSel} edit={edit} />
+                ) : (
+                  <PlanLayer floor={floor} state={state} readOnly />
+                )}
+                <GroupLines floor={floor} state={state} />
+                {Object.keys(floor.rooms).map((uid) => {
+                  const pos = roomPos(floor, uid);
+                  return (
+                    <button key={uid} type="button" onPointerDown={startDrag(uid)}
+                      style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%`, touchAction: 'none', pointerEvents: drawing ? 'none' : undefined }}
+                      className={`absolute z-10 flex -translate-x-1/2 -translate-y-1/2 cursor-grab flex-col items-center gap-1 ${drag?.uid === uid ? 'opacity-30' : ''}`}>
+                      {!areaOf(floor, uid) && <span className="h-4 w-4 rounded-full bg-accent ring-2 ring-white" />}
+                      <span className="rounded-lg bg-black/70 px-2 py-0.5 text-xs font-semibold">{nameOf(uid)}</span>
+                    </button>
+                  );
+                })}
+                {pc && (
+                  <span role="presentation" title="Format frei ziehen" onPointerDown={startResize}
+                    className="absolute -bottom-2 -right-2 z-30 h-4 w-4 cursor-nwse-resize rounded-[4px] bg-white/80 ring-2 ring-black/30" />
+                )}
               </FloorCanvas>
             </div>
+            {pc && (
+              <p className="mt-2 px-1 text-xs text-white/45">{TOOLS.find((t) => t[0] === tool)[3]} · Strg+Z = zurück · Raum zurück in die Liste: vom Plan wegziehen</p>
+            )}
           </div>
         ) : (
           <div className="surface flex items-center justify-center rounded-3xl p-10 text-sm text-white/50">Lege zuerst ein Stockwerk an.</div>

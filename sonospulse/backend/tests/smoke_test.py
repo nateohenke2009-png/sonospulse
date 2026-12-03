@@ -941,6 +941,18 @@ def test_history_house():
                                      "rooms": {"RINCON_1": [0.4, 1.7], "bad": ["x", 1]}}]})
         assert out["floors"][0]["rooms"] == {"RINCON_1": [0.4, 1.0]}, out
         assert HouseStore(d).get() == out
+        assert "areas" not in out["floors"][0] and "ratio" not in out["floors"][0], "old floors stay as they were"
+        # 2.13: drawn plan – format, room areas, walls; junk is dropped
+        out = house.put({"floors": [{"id": "eg", "name": "EG", "rooms": {}, "ratio": 1.5, "hide_image": 1,
+                                     "areas": [{"id": "a1", "uid": "RINCON_1", "name": "Bad",
+                                                "pts": [[0, 0], [0.5, 0], [0.5, 2], ["x", 0]]},
+                                               {"id": "a2", "pts": [[0, 0], [1, 1]]}, "junk"],
+                                     "walls": [[0, 0, 1, 0], [0.3, 0.3, 0.3, 0.3], [0, 0], "x"]}]})
+        f = out["floors"][0]
+        assert f["ratio"] == 1.5 and f["hide_image"] is True, f
+        assert f["areas"] == [{"id": "a1", "uid": "RINCON_1", "name": "Bad", "pts": [[0, 0], [0.5, 0], [0.5, 1]]}], f
+        assert f["walls"] == [[0, 0, 1, 0]], f
+        assert "ratio" not in house.put({"floors": [{"id": "eg", "ratio": 99}]})["floors"][0]
         # 2.5: floor images – type checked by content, one file per floor, safe names only
         png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
         img = house.save_image("EG!", png)
