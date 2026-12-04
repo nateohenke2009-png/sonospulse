@@ -102,3 +102,16 @@ export const Music = ({ size = 22, ...p }) => (
 export const Crown = ({ size = 14, ...p }) => (
   <svg {...base(size, p)}><path d="M3.2 7.6a.8.8 0 0 1 1.3-.62l3.9 3.1 2.9-5.1a.8.8 0 0 1 1.4 0l2.9 5.1 3.9-3.1a.8.8 0 0 1 1.3.62l-1.5 9.2a1 1 0 0 1-1 .84H5.7a1 1 0 0 1-1-.84L3.2 7.6Z" /><rect x="5.5" y="18.8" width="13" height="2" rx="1" /></svg>
 );
+// 2.19: search
+export const More = ({ size = 20, ...p }) => (
+  <svg {...base(size, p)}><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+);
+export const Radio = ({ size = 20, ...p }) => (
+  <svg {...stroke(size, p)}><circle cx="12" cy="12" r="2" /><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5" /></svg>
+);
+export const Clock = ({ size = 18, ...p }) => (
+  <svg {...stroke(size, p)}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+);
+export const FillUp = ({ size = 18, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M17 17 7 7M7 15V7h8" /></svg>
+);

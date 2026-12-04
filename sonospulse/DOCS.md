@@ -160,11 +160,23 @@ dann oft schon nach Stunden ab. Die Schritte stehen im YouTube-Reiter unter „�
 ## Suchen, Warteschlange und Songtexte (ab 2.2)
 
 **Suche:** PC: Suchfeld oben in der Kopfleiste. Handy: oben auf 🔍 tippen („Abbrechen“ schließt die Suche). Gesucht wird gleichzeitig in Spotify, YouTube Music und
-den Sonos-Favoriten. Bei jedem Treffer:
+den Sonos-Favoriten. Seit 2.19:
 
-- **▶ (Tippen)** – sofort spielen
-- **⤵** – kommt als Nächstes
-- **＋** – hinten an die Warteschlange
+- **Top-Treffer** groß oben, darunter **Songs, Künstler, Alben, Playlists** und **Sonos-Favoriten** – sortiert nach Art,
+  nicht nach Dienst. Das kleine Logo (grün = Spotify, rot = YouTube Music) zeigt, woher ein Treffer kommt.
+- Gibt es einen Song bei **Spotify und YouTube**, steht er nur **einmal** da (zwei Logos). Gespielt wird dann über Spotify.
+- **Filter** unter dem Suchfeld: Alle · Songs · Künstler · Alben · Playlists · Favoriten.
+- **Beim Tippen** erscheinen Vorschläge (von YouTube Music), **leeres Feld** = deine letzten Suchen (pro Gerät, löschbar).
+- Ergebnisse kommen, **sobald der erste Dienst antwortet** – der andere wird nachgeladen.
+- **Künstler antippen** öffnet die Künstler-Seite: großes Bild, beliebte Songs, Alben, Singles, **Mix starten**
+  (YouTube: Künstler-Radio; Spotify: beliebte Songs gemischt), **Alle abspielen**.
+
+Bei jedem Treffer:
+
+- **Tippen** – sofort spielen (Song) bzw. öffnen (Album, Playlist, Künstler)
+- **Nach rechts wischen** (Handy) oder **⤵** – kommt als Nächstes
+- **＋** – hinten an die Warteschlange (PC/Tablet)
+- **⋯** oder **gedrückt halten** – Menü (auch „In anderem Raum spielen“)
 
 Apple Music lässt sich nicht durchsuchen: Apple-Music-Playlists in der Sonos-S1-App als Favorit speichern.
 

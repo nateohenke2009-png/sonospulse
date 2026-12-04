@@ -575,6 +575,8 @@ async def api_music_status():
 
 @app.get("/api/music/spotify/search")
 async def api_spotify_search(q: str):
+    if not ctx.features.enabled("spotify"):
+        return []
     return await ctx.music.spotify_search(q)
 
 
@@ -590,7 +592,31 @@ async def api_spotify_play(body: dict = Body(...)):
 
 @app.get("/api/music/youtube/search")
 async def api_youtube_search(q: str):
+    if not ctx.features.enabled("youtube"):
+        return []
     return await ctx.music.youtube_search(q)
+
+
+@app.get("/api/music/suggest")
+async def api_music_suggest(q: str):
+    """2.19: suggestions while typing – never an error, at worst no suggestions."""
+    if not q.strip() or not ctx.features.enabled("youtube"):
+        return []
+    try:
+        return await ctx.music.youtube_suggest(q.strip()[:80])
+    except Exception as exc:  # noqa: BLE001
+        log.info("search suggestions failed: %s", exc)
+        return []
+
+
+@app.post("/api/music/artist")
+async def api_music_artist(body: dict = Body(...)):
+    return await ctx.music.artist_page(body["item"])
+
+
+@app.post("/api/music/artist/mix")
+async def api_music_artist_mix(body: dict = Body(...)):
+    return {"tracks": await ctx.music.artist_mix(body["item"])}
 
 
 @app.post("/api/music/youtube/play")

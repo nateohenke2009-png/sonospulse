@@ -15,6 +15,7 @@ YouTube Music
 from __future__ import annotations
 
 import asyncio
+import random
 import hashlib
 import json
 import re
@@ -45,10 +46,18 @@ def _img(images: list[dict] | None) -> str:
     return images[-1]["url"]
 
 
+_GOOGLE_SIZE = re.compile(r"=w\d+-h\d+")
+
+
 def _thumb(thumbs: list[dict] | None) -> str:
     if not thumbs:
         return ""
-    return sorted(thumbs, key=lambda t: t.get("width") or 0)[-1].get("url", "")
+    best = sorted(thumbs, key=lambda t: t.get("width") or 0)[-1]
+    url = best.get("url", "")
+    if (best.get("width") or 0) < 300 and _GOOGLE_SIZE.search(url):
+        # 2.19: search results bring tiny artist / album pictures (120 px) – Google scales them for free
+        url = _GOOGLE_SIZE.sub("=w544-h544", url, count=1)
+    return url
 
 
 class MusicService:
@@ -235,9 +244,24 @@ class MusicService:
         artists = ", ".join(a.get("name", "") for a in (r.get("artists") or []) if a.get("name"))
         if rt in ("song", "video") and r.get("videoId"):
             album = r.get("album") if isinstance(r.get("album"), dict) else {}
-            return {"service": "youtube", "kind": "song", "id": r["videoId"], "title": r.get("title", ""),
+            item = {"service": "youtube", "kind": "song", "id": r["videoId"], "title": r.get("title", ""),
                     "subtitle": artists or album.get("name", "") or "Song",
                     "cover": _thumb(r.get("thumbnails"))}
+            if r.get("duration_seconds"):
+                item["duration"] = float(r["duration_seconds"])
+            if rt == "video":
+                # 2.19: uploads by anyone rank below real songs in the search
+                item["video"] = "ugc" if r.get("videoType") == "MUSIC_VIDEO_TYPE_UGC" else "music"
+            return item
+        if rt == "artist":
+            # 2.19: artists were dropped before. Two shapes: "Top result" (artists[0]) and the artist list
+            first = (r.get("artists") or [{}])[0]
+            aid = r.get("browseId") or first.get("id")
+            name = r.get("artist") or first.get("name") or r.get("title")
+            if aid and name:
+                return {"service": "youtube", "kind": "artist", "id": aid, "title": name,
+                        "subtitle": "Künstler", "cover": _thumb(r.get("thumbnails"))}
+            return None
         if rt == "album" and r.get("browseId"):
             return {"service": "youtube", "kind": "album", "id": r["browseId"], "title": r.get("title", ""),
                     "subtitle": artists or "Album", "cover": _thumb(r.get("thumbnails"))}
@@ -256,11 +280,25 @@ class MusicService:
         out, seen = [], set()
         for r in list(songs) + list(others):
             item = self._yt_item(r)
-            if not item or (item["kind"], item["id"]) in seen:
+            if not item:
                 continue
-            seen.add((item["kind"], item["id"]))
+            key = (item["kind"], item["id"])
+            if r.get("category") == "Top result":
+                item["top"] = True  # 2.19: YouTube's own pick – only a hint for the top hit
+                for o in out:
+                    if (o["kind"], o["id"]) == key:
+                        o["top"] = True
+            if key in seen:
+                continue
+            seen.add(key)
             out.append(item)
-        return out[:30]
+        return out[:40]
+
+    async def youtube_suggest(self, q: str) -> list[str]:
+        """2.19: suggestions while typing (YouTube Music's autocomplete, no login needed)."""
+        ytm = await self._ytmusic()
+        found = await asyncio.to_thread(ytm.get_search_suggestions, q)
+        return [x for x in found if isinstance(x, str)][:6]
 
 
 # ====================================================================== 2.2
@@ -690,6 +728,8 @@ async def expand(self: MusicService, item: dict, with_radio: bool = False) -> li
             if not with_radio:
                 return [first]
             return [first] + await _song_radio(self, await self._ytm_for(item), first)
+        if kind == "artist":  # 2.19: YouTube artists appear in the search now
+            return (await artist_page(self, item))["songs"]
         ytm = await self._ytm_for(item)  # private playlists ("Musik, die ich mag") need the profile login
         if kind == "album":
             album = await asyncio.to_thread(ytm.get_album, ref)
@@ -908,7 +948,64 @@ async def youtube_home(self: MusicService, pid: str) -> dict:
     return {"shelves": shelves, "account": account, "warning": None if account else NOT_LOGGED_IN}
 
 
+async def artist_page(self: MusicService, item: dict) -> dict:
+    """2.19: artist page – picture, popular songs (queue items), albums and singles (tiles)."""
+    svc, ref = item.get("service"), item.get("id", "")
+    if svc == "spotify":
+        sid = ref.split(":")[-1]
+        info, top, albums = await asyncio.gather(
+            self._spotify_get(f"/artists/{sid}"),
+            self._spotify_get(f"/artists/{sid}/top-tracks", {"market": "from_token"}),
+            self._spotify_get(f"/artists/{sid}/albums", {"include_groups": "album,single", "limit": 30, "market": "from_token"}),
+        )
+        tiles = [x for x in (self._sp_item(a, "album") for a in albums.get("items", [])) if x]
+        kinds = {a.get("uri"): a.get("album_type") for a in albums.get("items", [])}
+        return {"name": info.get("name") or item.get("title", ""), "cover": _img(info.get("images")) or item.get("cover", ""),
+                "songs": [x for x in (sp_track_item(t) for t in top.get("tracks", [])) if x],
+                "albums": [t for t in tiles if kinds.get(t["id"]) != "single"],
+                "singles": [t for t in tiles if kinds.get(t["id"]) == "single"]}
+    if svc == "youtube":
+        ytm = await self._ytmusic()
+        art = await asyncio.to_thread(ytm.get_artist, ref)
+
+        def tiles(section: str) -> list[dict]:
+            out = []
+            for a in (art.get(section) or {}).get("results") or []:
+                if a.get("browseId"):
+                    out.append({"service": "youtube", "kind": "album", "id": a["browseId"], "title": a.get("title", ""),
+                                "subtitle": str(a.get("year") or ("Single" if section == "singles" else "Album")),
+                                "cover": _thumb(a.get("thumbnails"))})
+            return out
+
+        return {"name": art.get("name") or item.get("title", ""), "cover": _thumb(art.get("thumbnails")) or item.get("cover", ""),
+                "songs": [x for x in (yt_track_item(t) for t in (art.get("songs") or {}).get("results") or []) if x],
+                "albums": tiles("albums"), "singles": tiles("singles"), "radio": art.get("radioId") or ""}
+    raise ValueError(f"{svc} hat keine Künstler-Seite")
+
+
+async def artist_mix(self: MusicService, item: dict) -> list[dict]:
+    """2.19: "Mix starten" – YouTube's artist radio; for Spotify the popular songs, shuffled."""
+    if item.get("service") == "youtube":
+        page = await artist_page(self, item)
+        if page.get("radio"):
+            ytm = await self._ytmusic()
+            try:
+                watch = await asyncio.to_thread(ytm.get_watch_playlist, None, page["radio"], 50)
+                tracks = [x for x in (yt_track_item(t) for t in watch.get("tracks") or []) if x]
+                if tracks:
+                    return tracks[:50]
+            except Exception as exc:  # noqa: BLE001
+                log.info("no artist radio for %s: %s", item.get("id"), exc)
+        songs = page["songs"]
+    else:
+        songs = (await artist_page(self, item))["songs"]
+    random.shuffle(songs)
+    return songs
+
+
 MusicService.search_all = search_all
+MusicService.artist_page = artist_page
+MusicService.artist_mix = artist_mix
 MusicService.expand = expand
 MusicService.start_queue_item = start_queue_item
 MusicService.youtube_home = youtube_home

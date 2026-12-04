@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.19.0 – Neue Suche
+- **Top-Treffer:** Der beste Treffer steht groß oben mit Play-Knopf – bei „Danger Dan“ der Künstler, bei einem Songtitel
+  der Song. Uploads von irgendwem („Cover“, Mitschnitte) landen nicht mehr ganz oben.
+- **Nach Art statt nach Dienst:** Songs, Künstler, Alben, Playlists und Sonos-Favoriten statt drei Blöcken „Spotify / YouTube /
+  Favoriten“. Woher ein Treffer kommt, zeigt ein kleines Logo. **Derselbe Song bei Spotify und YouTube steht nur einmal da.**
+- **Filter** unter dem Suchfeld (Alle · Songs · Künstler · Alben · Playlists), Künstler und Alben als Kacheln zum Wischen.
+- **Vorschläge beim Tippen** und **letzte Suchen**, wenn das Feld leer ist.
+- **Schneller:** Ergebnisse erscheinen, sobald der erste Dienst antwortet. Beim Weitertippen bleiben die alten Treffer
+  sichtbar, statt dass die Seite leer blinkt. Laden zeigt Platzhalter statt Text.
+- **Künstler-Seite:** großes Bild, beliebte Songs, Alben, Singles, **Mix starten** und **Alle abspielen**.
+  „Zurück“ springt an die Stelle, an der man war.
+- **Handy:** Zeile **nach rechts wischen = als Nächstes**. Jede Zeile hat **⋯** für das Menü.
+- YouTube-Bilder in der Suche in schärferer Auflösung.
+- **Behoben:** Der Cast-Empfänger des Verbunds „Küche“ startete nicht („noch nicht bereit“), weil er zufällig den Port 8123
+  von Home Assistant bekommen hatte. SonosPulse lässt belegte Ports jetzt aus und vergibt bei Bedarf einen neuen.
+
 ## 2.18.0 – Beliebig viele Benutzer + Funktions-Schalter
 - **Beliebig viele Benutzer:** Oben steht weiter „Guten Abend, Nate“. Rechts daneben gibt es jetzt den Knopf
   **+ Benutzer**. Ein **Name reicht**, ein YouTube-Music-Profil kann man dazu verknüpfen (dann erscheinen die eigenen Mixes).

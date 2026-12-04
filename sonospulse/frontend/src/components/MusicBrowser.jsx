@@ -1,37 +1,25 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { apiGet, apiPost, apiSend, artUrl } from '../lib/api.js';
+import { apiGet, apiPost, apiSend } from '../lib/api.js';
 import { Sheet } from './Controls.jsx';
 import Home, { Eq, ItemMenu, isPlayingItem } from './Home.jsx';
 import { useLongPress } from '../lib/gestures.js';
 import { ownerProfileId } from '../lib/owner.js';
 import { featureOn } from '../lib/features.js';
+import { rememberSearch } from '../lib/search.js';
+import { BrowserCtx, Cover, KIND, ListSkeleton, SERVICE, useDebounced } from './MusicParts.jsx';
+import { ArtistPage, RecentSearches, SearchFilters, SearchResults, SearchSuggestions, useSearch } from './Search.jsx';
 import SpotifySetup from './SpotifySetup.jsx';
 import { GoogleLogin, useYtGoogle } from './YtGoogleLogin.jsx';
-import { Chevron, Close, Disc, Play, PlayNext, Plus, Search, Shuffle, Star } from './Icons.jsx';
+import { Chevron, Close, Play, PlayNext, Plus, Search, Shuffle, Star } from './Icons.jsx';
 
 const TABS = [
   ['home', 'Für dich'], // 2.11: was "Start" – the bottom switch is called "Musik" now, no double "Start"
   ['spotify', 'Spotify'],
   ['youtube', 'YouTube Music'],
 ];
-// 2.4: what plays now + the long-press menu, for every tile without threading props everywhere
-const BrowserCtx = createContext({ np: null, onMenu: () => {} });
-const KIND = { track: 'Song', song: 'Song', album: 'Album', playlist: 'Playlist', artist: 'Künstler', favorite: 'Favorit' };
-const SERVICE = { spotify: 'Spotify', youtube: 'YouTube Music', sonos: 'Sonos' };
 const CONTAINERS = new Set(['album', 'playlist', 'artist']);
 const isContainer = (it) => it.service !== 'sonos' && CONTAINERS.has(it.kind);
-
-function Cover({ src, size = 'h-14 w-14' }) {
-  const [broken, setBroken] = useState(false);
-  return (
-    <div className={`relative shrink-0 overflow-hidden rounded-xl bg-white/5 ring-1 ring-white/10 ${size}`}>
-      {src && !broken ? (
-        <img src={artUrl(src)} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setBroken(true)} draggable={false} />
-      ) : <div className="flex h-full w-full items-center justify-center text-white/25"><Disc size={22} /></div>}
-    </div>
-  );
-}
 
 /** One result row: tap = play now (songs) or open (playlists, albums, artists);
  *  buttons for "play", "play next" and "add to queue". */
@@ -165,28 +153,6 @@ function Detail({ item, onBack, onError, onPlayed, onNotice }) {
       </ol>
     </div>
   );
-}
-
-function ListSkeleton({ n = 6 }) {
-  return (
-    <div className="space-y-1">
-      {Array.from({ length: n }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 p-2">
-          <div className="skeleton h-14 w-14 rounded-xl" />
-          <div className="flex-1"><div className="skeleton h-3.5 w-1/2 rounded" /><div className="skeleton mt-2 h-3 w-1/3 rounded opacity-60" /></div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function useDebounced(value, ms) {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
 }
 
 // ----------------------------------------------------------------- YouTube Music profiles
@@ -386,13 +352,18 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState(null);
   const [library, setLibrary] = useState(null);
-  const [results, setResults] = useState(null);
-  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
-  const [opened, setOpened] = useState(null); // 2.3: playlist / album / artist detail view
-  const q = useDebounced(query.trim(), 450);
-  const seq = useRef(0);
+  // 2.3: playlist / album / artist opened. 2.19: a stack – album from an artist page, "Zurück" goes to the artist
+  const [stack, setStack] = useState([]);
+  const opened = stack[stack.length - 1] ?? null;
+  const scrolls = useRef([]);
+  const [filter, setFilter] = useState('all'); // 2.19: Alle · Songs · Künstler …
+  const [focused, setFocused] = useState(false);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const input = useRef(null);
+  const q = useDebounced(query.trim(), 260);
+  const search = useSearch(q, state, status);
   const activeName = state?.groups?.find((g) => g.id === state?.active_group)?.name;
 
   useEffect(() => { apiGet('music/status').then(setStatus).catch(() => setStatus({})); }, []);
@@ -403,21 +374,19 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
     }
   }, [tab, status, library]);
 
-  useEffect(() => {
-    setResults(null);
-    if (q) setOpened(null);
-    if (!q) return;
-    const my = ++seq.current;
-    setLoading(true);
-    apiGet(`music/search?q=${encodeURIComponent(q)}`)
-      .then((r) => { if (my === seq.current) setResults(r); })
-      .catch((e) => { if (my === seq.current) setResults({ error: e.message }); })
-      .finally(() => { if (my === seq.current) setLoading(false); });
-  }, [q]);
+  // a new search closes what was opened
+  useEffect(() => { if (q) setStack([]); }, [q]);
+
+  const openItem = (item) => {
+    scrolls.current = [...scrolls.current.slice(0, stack.length), window.scrollY];
+    setStack((s) => [...s, item]);
+  };
+  const back = () => setStack((s) => s.slice(0, -1));
 
   const onAction = async (action, item) => {
+    if (q && !opened) rememberSearch(q); // 2.19: a search that was used is worth remembering
     if (action === 'open') {
-      setOpened(item);
+      openItem(item);
       return;
     }
     if (item.folder) {
@@ -458,26 +427,47 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
   };
   const unavailable = svc && !svc.available;
 
-  // 2.10.4: the page scrolls as a whole now – a new list starts at the top
-  useEffect(() => { window.scrollTo({ top: 0 }); }, [tab, q, opened]);
+  // 2.10.4: the page scrolls as a whole now – a new list starts at the top.
+  // 2.19: "Zurück" returns to where you were (search results, artist page).
+  const depth = useRef(0);
+  useEffect(() => { window.scrollTo({ top: 0 }); }, [tab, q, filter]);
+  useEffect(() => {
+    const was = depth.current;
+    depth.current = stack.length;
+    const y = stack.length < was ? scrolls.current[stack.length] ?? 0 : 0;
+    requestAnimationFrame(() => window.scrollTo({ top: y }));
+  }, [stack]);
 
   // 2.10.4: search + tabs live in the floating glass bar at the top (topSlot), the list scrolls behind it.
   // 2.11: PC – search field and source pills share one row. Phone – only the pills; the 🔍 in the top row
   // opens the search field in place of that row ("Abbrechen" closes it again).
-  const closeSearch = () => { setQuery(''); onSearchClose?.(); };
+  const closeSearch = () => { setQuery(''); setFilter('all'); onSearchClose?.(); };
+  const pickSearch = (text) => { setQuery(text); rememberSearch(text); setSuggestOpen(false); input.current?.blur(); };
+  const fillSearch = (text) => { setQuery(`${text} `); setSuggestOpen(true); input.current?.focus(); };
   const showInput = wide || searchOpen || Boolean(query);
   const showPills = !q && !opened && tabs.length > 1;
+  const showRecent = showInput && focused && !query.trim() && !opened;
+  const showSuggest = showInput && focused && suggestOpen && Boolean(query.trim()) && featureOn(state, 'youtube');
+  const showFilters = Boolean(q) && !opened && !showSuggest;
   const bar = (showInput || showPills) ? (
-    <div className={`flex gap-2 pb-2.5 ${wide ? 'items-center' : 'flex-col'}`}>
+    <div className="pb-2.5">
+    <div className={`flex gap-2 ${wide ? 'items-center' : 'flex-col'}`}>
       {showInput && (
         <div className={`flex items-center gap-1 ${wide ? 'min-w-0 flex-1' : ''}`}>
           <div className="relative min-w-0 flex-1">
             <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Song, Album, Künstler suchen"
-              autoFocus={!wide} enterKeyHint="search" onKeyDown={(e) => { if (e.key === 'Escape' && !wide) closeSearch(); }}
+            <input ref={input} value={query} placeholder="Songs, Künstler, Alben suchen" aria-label="Suchen"
+              onChange={(e) => { setQuery(e.target.value); setSuggestOpen(true); }}
+              onFocus={() => setFocused(true)} onBlur={() => setTimeout(() => setFocused(false), 150)}
+              autoFocus={!wide} enterKeyHint="search" type="text" inputMode="search" autoComplete="off" spellCheck={false}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { rememberSearch(query); setSuggestOpen(false); e.currentTarget.blur(); }
+                if (e.key === 'Escape') { if (suggestOpen && query) setSuggestOpen(false); else if (!wide) closeSearch(); }
+              }}
               className="w-full select-text rounded-2xl bg-white/[0.07] py-2.5 pl-11 pr-10 outline-none ring-1 ring-white/10 transition placeholder:text-white/35 focus:bg-white/10 focus:ring-2 focus:ring-accent/70" />
             {query && (
-              <button type="button" aria-label="Suche leeren" onClick={() => setQuery('')}
+              <button type="button" aria-label="Suche leeren" onMouseDown={(e) => e.preventDefault()}
+                onClick={() => { setQuery(''); input.current?.focus(); }}
                 className="btn-icon absolute right-1.5 top-1/2 h-9 w-9 -translate-y-1/2 text-white/50"><Close size={16} /></button>
             )}
           </div>
@@ -497,38 +487,31 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
           ))}
         </div>
       )}
+      {showFilters && <SearchFilters merged={search.stale ? null : search.merged} filter={filter} onFilter={setFilter} wide={wide} />}
+    </div>
+    {showRecent && <RecentSearches onPick={pickSearch} />}
+    {showSuggest && <SearchSuggestions query={query} onPick={pickSearch} onFill={fillSearch} />}
     </div>
   ) : null;
 
   return (
-    <BrowserCtx.Provider value={{ np, onMenu: setMenu }}>
+    <BrowserCtx.Provider value={{ np, onMenu: setMenu, wide }}>
     <div>
       {topSlot ? createPortal(bar, topSlot) : bar}
 
       {activeName && (tab !== 'home' || q || opened) && <div className="mb-2 px-1 text-xs text-white/45">Spielt in: <b className="text-white/70">{activeName}</b> (oben wechseln)</div>}
-      {notice && <div className="animate-in mb-2 rounded-xl bg-emerald-500/15 px-3 py-2 text-sm text-emerald-200">{notice}</div>}
+      {notice && (
+        <div role="status" className="animate-in pointer-events-none fixed left-1/2 z-50 max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-emerald-700/95 px-5 py-2.5 text-sm font-medium text-pure-white shadow-xl"
+          style={{ bottom: 'calc(var(--bottom-h, 9rem) + 0.75rem)' }}>{notice}</div>
+      )}
 
       <div className="overflow-x-hidden pb-2">
         {opened ? (
-          <Detail item={opened} onBack={() => setOpened(null)} onError={onError} onPlayed={onPlayed} onNotice={setNotice} />
+          opened.kind === 'artist' && opened.service !== 'sonos'
+            ? <ArtistPage item={opened} onBack={back} onAction={onAction} busy={busy} onError={onError} onPlayed={onPlayed} onNotice={setNotice} />
+            : <Detail item={opened} onBack={back} onError={onError} onPlayed={onPlayed} onNotice={setNotice} />
         ) : q ? (
-          <>
-            {loading && <div className="py-6 text-center text-white/50">Suche in allen Quellen …</div>}
-            {results?.error && <div className="py-6 text-center text-red-300">{results.error}</div>}
-            {results && !results.error && (
-              <>
-                <Section title={SERVICE.spotify} items={results.spotify} onAction={onAction} busy={busy}
-                  error={!results.spotify?.length && results.spotify_error ? status?.spotify?.reason || results.spotify_error : null} />
-                <Section title={SERVICE.youtube} items={results.youtube} onAction={onAction} busy={busy}
-                  error={!results.youtube?.length ? results.youtube_error : null} />
-                <Section title="Sonos-Favoriten" items={results.favorites} onAction={onAction} busy={busy} />
-                {!results.spotify?.length && !results.youtube?.length && !results.favorites?.length && (
-                  <div className="py-6 text-center text-white/50">Nichts gefunden.</div>
-                )}
-                <p className="px-2 pt-2 text-xs text-white/35">Apple Music lässt sich nicht durchsuchen – Apple-Music-Playlists als Sonos-Favorit speichern.</p>
-              </>
-            )}
-          </>
+          <SearchResults q={q} search={search} filter={filter} onFilter={setFilter} onAction={onAction} busy={busy} />
         ) : (
           <>
             {tab === 'home' && (

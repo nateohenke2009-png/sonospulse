@@ -1400,6 +1400,43 @@ def test_household():
     print("household (2.18) ok")
 
 
+def test_zone_ports():
+    """2.19: a zone never gets Home Assistant's port 8123 (DIAL 8110 + 13) or a port taken on the host."""
+    from app.zones import DIAL_PORT_BASE, RESERVED_PORTS, pick_port_index
+
+    used = set(range(13))
+    assert pick_port_index(used, RESERVED_PORTS, free=lambda p: True) == 14, "13 = 8123 is skipped"
+    assert DIAL_PORT_BASE + 14 not in RESERVED_PORTS
+    busy = {DIAL_PORT_BASE + 14}
+    assert pick_port_index(used, RESERVED_PORTS, free=lambda p: p not in busy) == 15, "taken on the host"
+    assert pick_port_index(set(), RESERVED_PORTS, free=lambda p: True) == 0
+    print("zone ports (2.19) ok")
+
+
+def test_yt_search_items():
+    """2.19: YouTube artists (both shapes), song length and upload marker in search results."""
+    from app.music import MusicService
+
+    top = MusicService._yt_item({"category": "Top result", "resultType": "artist",
+                                 "artists": [{"name": "Danger Dan", "id": "UCx"}], "thumbnails": [{"url": "a", "width": 60}]})
+    assert top == {"service": "youtube", "kind": "artist", "id": "UCx", "title": "Danger Dan", "subtitle": "Künstler", "cover": "a"}
+    lst = MusicService._yt_item({"resultType": "artist", "artist": "Antilopen Gang", "browseId": "UCy", "thumbnails": []})
+    assert lst["id"] == "UCy" and lst["title"] == "Antilopen Gang"
+    assert MusicService._yt_item({"resultType": "artist"}) is None
+    song = MusicService._yt_item({"resultType": "song", "videoId": "v1", "title": "Keine Angst",
+                                  "artists": [{"name": "Danger Dan"}], "duration_seconds": 228})
+    assert song["duration"] == 228.0 and "video" not in song
+    ugc = MusicService._yt_item({"resultType": "video", "videoId": "v2", "title": "x", "videoType": "MUSIC_VIDEO_TYPE_UGC"})
+    assert ugc["video"] == "ugc"
+    from app.music import _thumb
+    big = _thumb([{"url": "https://lh3.googleusercontent.com/abc=w60-h60-l90-rj", "width": 60},
+                  {"url": "https://lh3.googleusercontent.com/abc=w120-h120-l90-rj", "width": 120}])
+    assert big == "https://lh3.googleusercontent.com/abc=w544-h544-l90-rj", big
+    assert _thumb([{"url": "https://i.ytimg.com/vi/x/hqdefault.jpg", "width": 120}]) == "https://i.ytimg.com/vi/x/hqdefault.jpg"
+    assert _thumb([{"url": "https://lh3.googleusercontent.com/abc=w544-h544", "width": 544}]).endswith("=w544-h544")
+    print("yt search items (2.19) ok")
+
+
 if __name__ == "__main__":
     asyncio.run(_unjoin_s1())
     print("unjoin S1 (2.12.2) ok")
@@ -1413,6 +1450,8 @@ if __name__ == "__main__":
     test_scene_store()
     test_verbund_plan_name_only()
     test_household()
+    test_zone_ports()
+    test_yt_search_items()
     asyncio.run(_volume_scaling())
     asyncio.run(_sleep_timer())
     test_install_integration()

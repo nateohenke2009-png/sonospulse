@@ -40,6 +40,32 @@ DIAL_PORT_BASE = 8110
 RETURN_AFTER_IDLE_S = 600.0  # paused this long -> the zone ends and borrowed rooms go back
 SYNC_INTERVAL_S = 15.0
 BRIDGES = ("spotify", "youtube")
+# 2.19: ports a zone must never take – Home Assistant itself (8123 = DIAL_PORT_BASE + 13: the 14th zone,
+# e.g. a Verbund "Küche", could not start its cast receiver: "Failed to start DIAL server")
+RESERVED_PORTS = {8123, 8099}
+
+
+def _port_free(port: int) -> bool:
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        try:
+            s.bind(("0.0.0.0", port))
+        except OSError:
+            return False
+    return True
+
+
+def pick_port_index(used: set[int], reserved: set[int], free=_port_free) -> int:
+    """First zone index whose Spotify API port and DIAL port are neither reserved nor taken on the host."""
+    for i in range(1000):
+        ports = (API_PORT_BASE + i, DIAL_PORT_BASE + i)
+        if i in used or any(p in reserved for p in ports):
+            continue
+        if all(free(p) for p in ports):
+            return i
+    raise RuntimeError("kein freier Port für einen weiteren Raum")
+
+
 _UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
 
 
@@ -223,11 +249,20 @@ class ZoneManager:
         tmp.write_text(json.dumps(self.cfg, indent=2), encoding="utf-8")
         os.replace(tmp, self.cfg_path)
 
+    def _reserved_ports(self) -> set[int]:
+        st = self.settings
+        own = {getattr(st, name, None) for name in ("http_port", "stream_port", "yt_control_port", "librespot_api_port", "dial_port")}
+        return RESERVED_PORTS | {p for p in own if isinstance(p, int)}
+
     def _port_index(self, zone_id: str) -> int:
         ports: dict[str, int] = self.cfg["ports"]
-        if zone_id not in ports:
-            used = set(ports.values())
-            ports[zone_id] = next(i for i in range(1000) if i not in used)
+        reserved = self._reserved_ports()
+        idx = ports.get(zone_id)
+        if idx is None or API_PORT_BASE + idx in reserved or DIAL_PORT_BASE + idx in reserved:
+            if idx is not None:
+                log.warning("zone %s: port index %d collides with a reserved port – moving it", zone_id, idx)
+            used = {v for k, v in ports.items() if k != zone_id}
+            ports[zone_id] = pick_port_index(used, reserved)
             self._save()
         return ports[zone_id]
 
