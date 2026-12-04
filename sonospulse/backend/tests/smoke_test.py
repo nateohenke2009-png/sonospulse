@@ -518,10 +518,18 @@ async def _cookie_keepalive():
             before = {pid: p.auth_file(pid).read_text(encoding="utf-8") for pid in ("nate", "dad")}
             p._clients["nate"] = {"acc": "Nate"}
             p._clients["dad"] = {"acc": None}
+            changes = []
+            p.on_change = lambda: changes.append(1)  # 2.20: live to Home Assistant
+            assert [x["ok"] for x in p.login_states()] == [True, True]
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
                 await p.check_logins(http)
                 assert p.keepalive["nate"]["ok"] is True and "unverändert" in p.keepalive["nate"]["detail"]
                 assert p.keepalive["dad"]["ok"] is False
+                st = {x["id"]: x for x in p.login_states()}
+                assert st["nate"]["ok"] is True and st["dad"]["ok"] is False and st["dad"]["since"], st
+                assert changes == [1], "a lost login is pushed once"
+                await p.check_logins(http)
+                assert changes == [1], "nothing changed -> no push"
                 assert p.list()[1].get("login_lost_at"), "YouTube reachable + no account = logged out"
                 # only a plain GET without cookie – never accounts.*/RotateCookies
                 assert seen and all(m == "GET" and h == "music.youtube.com" and c is None for m, h, c in seen), seen
@@ -1413,6 +1421,29 @@ def test_zone_ports():
     print("zone ports (2.19) ok")
 
 
+def test_play_mode():
+    """2.20: Sonos' own shuffle / repeat – keeps the other half, only for the Sonos queue."""
+    from app.sonos import GroupState, SonosManager
+
+    class Zone:
+        play_mode = "NORMAL"
+
+    z = Zone()
+    mgr = SonosManager(Settings(), on_change=lambda: None)
+    mgr.zones["K"] = z
+    mgr.groups["K"] = GroupState(id="K", members=["K"], play_mode="REPEAT_ALL")
+    assert asyncio.run(mgr.set_play_mode("K", shuffle=True)) == "SHUFFLE" and z.play_mode == "SHUFFLE"
+    assert asyncio.run(mgr.set_play_mode("K", repeat="one")) == "SHUFFLE_REPEAT_ONE"
+    assert asyncio.run(mgr.set_play_mode("K", shuffle=False, repeat="off")) == "NORMAL"
+    assert mgr.groups["K"].play_mode == "NORMAL"
+    try:
+        asyncio.run(mgr.set_play_mode("K", repeat="always"))
+        raise AssertionError("unknown repeat mode must fail")
+    except ValueError:
+        pass
+    print("play mode (2.20) ok")
+
+
 def test_yt_search_items():
     """2.19: YouTube artists (both shapes), song length and upload marker in search results."""
     from app.music import MusicService
@@ -1450,6 +1481,7 @@ if __name__ == "__main__":
     test_scene_store()
     test_verbund_plan_name_only()
     test_household()
+    test_play_mode()
     test_zone_ports()
     test_yt_search_items()
     asyncio.run(_volume_scaling())

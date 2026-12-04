@@ -97,6 +97,7 @@ async def lifespan(_app: FastAPI):
         data["version"] = updates.current_version()  # 2.12.1: an old page in the app reloads itself after an update
         data["users"] = ctx.users.list()  # 2.18: any number of people, live on every device
         data["features"] = ctx.features.state()  # 2.18: switched-off extras disappear everywhere
+        data["accounts"] = {"youtube": ctx.music.profiles.login_states()}  # 2.20: for Home Assistant sensors
         return data
 
     ctx.hub = Hub(build_state)
@@ -115,6 +116,7 @@ async def lifespan(_app: FastAPI):
     ctx.lyrics = Lyrics()
     ctx.history = History(settings.data_dir)
     ctx.users = Users(settings.data_dir, ctx.music.profiles.list)
+    ctx.music.profiles.on_change = lambda: ctx.hub.notify()  # 2.20: login lost/back -> live to Home Assistant
     ctx.features = Features(settings.data_dir)
     ctx.house = HouseStore(settings.data_dir)
     ctx.queue = PlayQueue(
@@ -408,6 +410,30 @@ async def api_queue(action: str, body: dict | None = Body(default=None)):
     else:
         raise ValueError(f"unknown queue action {action}")
     return _ok(q.snapshot())
+
+
+@app.post("/api/playmode")
+async def api_playmode(body: dict = Body(...)):
+    """2.20: shuffle / repeat for a room (Home Assistant). The SonosPulse queue when it plays there,
+    otherwise Sonos' own queue (playlists, albums from favorites). Radio has neither."""
+    uid = body.get("uid")
+    shuffle, repeat = body.get("shuffle"), body.get("repeat")
+    if repeat is not None and repeat not in ("off", "all", "one"):
+        raise ValueError("Wiederholen: off, all oder one")
+    sp = ctx.sonos.speakers.get(uid or "")
+    if sp is None:
+        raise KeyError(f"unknown speaker {uid}")
+    q = ctx.players.view_queue(uid)
+    if q is not None and q.active:
+        if shuffle is not None:
+            q.set_shuffle(bool(shuffle))
+        if repeat is not None:
+            q.set_repeat(repeat)
+        return _ok({"queue": True, "shuffle": q.shuffle, "repeat": q.repeat})
+    g = ctx.sonos.groups.get(sp.group)
+    if not g or not g.play_mode:
+        raise ValueError("Zufall und Wiederholen gehen nur bei Playlists, Alben und Songs – nicht bei Radio")
+    return _ok({"queue": False, "play_mode": await ctx.sonos.set_play_mode(sp.group, shuffle, repeat)})
 
 
 @app.get("/api/music/youtube/profiles")

@@ -172,6 +172,7 @@ class GroupState:
     transport: str = "STOPPED"
     track: dict = field(default_factory=dict)
     uri: str = ""
+    play_mode: str = ""  # 2.20: Sonos' own shuffle/repeat – only known while the Sonos queue plays
 
 
 @dataclass
@@ -403,10 +404,17 @@ class SonosManager:
                 log.debug("transport poll %s failed: %s", gs.id, exc)
                 old = self.groups.get(gs.id)
                 if old:
-                    gs.transport, gs.track, gs.uri = old.transport, old.track, old.uri
+                    gs.transport, gs.track, gs.uri, gs.play_mode = old.transport, old.track, old.uri, old.play_mode
                 return
             gs.transport = tr.get("current_transport_state", "STOPPED")
             gs.uri = ti.get("uri") or mi.get("uri") or ""
+            if (mi.get("uri") or "").startswith("x-rincon-queue:"):
+                # 2.20: shuffle/repeat only exist for the Sonos queue (playlists, albums) – not for radio
+                try:
+                    gs.play_mode = await self.call(lambda: z.play_mode)
+                except Exception:  # noqa: BLE001
+                    old = self.groups.get(gs.id)
+                    gs.play_mode = old.play_mode if old else ""
             art = ti.get("album_art") or ""
             if art.startswith("/"):
                 art = f"http://{z.ip_address}:1400{art}"
@@ -710,6 +718,22 @@ class SonosManager:
         self.on_change()
         return target
 
+    async def set_play_mode(self, coord_uid: str, shuffle: bool | None = None, repeat: str | None = None) -> str:
+        """2.20: Sonos' own shuffle / repeat (off | all | one) for a group playing its Sonos queue."""
+        z = self.zone(coord_uid)
+        cur_shuffle, cur_repeat = soco.core.PLAY_MODES.get(self.groups.get(coord_uid, GroupState(coord_uid)).play_mode
+                                                           or "NORMAL", (False, False))
+        new_shuffle = cur_shuffle if shuffle is None else bool(shuffle)
+        if repeat is not None and repeat not in ("off", "all", "one"):
+            raise ValueError("Wiederholen: off, all oder one")
+        new_repeat = cur_repeat if repeat is None else {"off": False, "all": True, "one": "ONE"}[repeat]
+        mode = next(m for m, v in soco.core.PLAY_MODES.items() if v == (new_shuffle, new_repeat))
+        await self.call(setattr, z, "play_mode", mode)
+        if coord_uid in self.groups:
+            self.groups[coord_uid].play_mode = mode
+        self.on_change()
+        return mode
+
     def group_volume(self, coord_uid: str) -> int:
         g = self.groups.get(coord_uid)
         if not g:
@@ -901,6 +925,7 @@ class SonosManager:
                 "transport": g.transport,
                 "uri": g.uri,
                 "track": g.track,
+                "play_mode": g.play_mode,
             })
         groups.sort(key=lambda x: x["name"].lower())
         return {"speakers": speakers, "groups": groups, "favorites": self.favorites}

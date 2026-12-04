@@ -24,7 +24,7 @@ STATE = {
         {"id": "K2", "name": "Kitchen + 1", "members": ["K2", "BAD"], "volume": 40, "muted": False,
          "transport": "PLAYING", "uri": "", "track": {"title": "Radio Song", "artist": "Band", "cover": ""}},
         {"id": "NATE", "name": "Bedroom Nate", "members": ["NATE"], "volume": 15, "muted": False,
-         "transport": "STOPPED", "uri": "", "track": {}},
+         "transport": "STOPPED", "uri": "", "track": {}, "play_mode": "REPEAT_ONE"},
     ],
     "favorites": [{"id": "FV:2/1", "title": "Hey You", "cover": "", "kind": "radio"}],
     "scenes": [
@@ -39,7 +39,16 @@ STATE = {
     "now_playing": {"source": "sonos", "title": "Radio Song", "artist": "Band", "playing": True,
                     "position": 10, "position_ts": 1_700_000_000_000, "duration": None},
     "bridges": {}, "server": {"streaming_on": None}, "server_time": 1_700_000_000_000,
+    # 2.20
+    "views": {"K2": {"player": "main", "queue": {"active": True, "shuffle": True, "repeat": "all"}}},
+    "features": {"spotify": True, "youtube": True, "lyrics": True, "sleep": True},
+    "accounts": {"youtube": [{"id": "nate", "name": "Nate", "account": "Nate H", "ok": True, "since": 1_700_000_000},
+                             {"id": "dad", "name": "Dad", "account": "", "ok": False, "since": 1_700_000_500}]},
 }
+SOUND = {"K2": {"bass": 2, "treble": -1, "loudness": True},
+         "NATE": {"bass": 0, "treble": 0, "loudness": False, "night_mode": True, "dialog_mode": False}}
+FEATURES = [{"id": "spotify", "name": "Spotify"}, {"id": "youtube", "name": "YouTube Music"},
+            {"id": "lyrics", "name": "Songtexte"}, {"id": "sleep", "name": "Schlaf-Timer"}]
 
 
 @pytest.fixture
@@ -62,6 +71,15 @@ async def fake_addon(socket_enabled):
             pass
         return resp
 
+    async def settings(req):
+        uid = req.match_info["uid"]
+        if uid not in SOUND:
+            return web.json_response({"error": "unreachable"}, status=502)
+        return web.json_response(SOUND[uid])
+
+    async def features(_req):
+        return web.json_response(FEATURES)
+
     async def post(req):
         body = await req.json() if req.can_read_body else None
         calls.append((req.path, body))
@@ -71,6 +89,8 @@ async def fake_addon(socket_enabled):
     app.router.add_get("/api/state", state)
     app.router.add_get("/api/health", health)
     app.router.add_get("/ws", ws)
+    app.router.add_get("/api/speakers/{uid}/settings", settings)
+    app.router.add_get("/api/features", features)
     app.router.add_post("/api/{tail:.*}", post)
     runner = web.AppRunner(app)
     await runner.setup()
@@ -136,6 +156,65 @@ async def test_entities_and_services(hass: HomeAssistant, fake_addon) -> None:
     assert await call("media_player", "volume_set", {"entity_id": "media_player.sonospulse_wohnzimmer",
                                                      "volume_level": 0.2}) == [
         ("/api/scenes/v1/volume", {"volume": 20})]
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_ha_part_one(hass: HomeAssistant, fake_addon) -> None:
+    """2.20: favorites as buttons, sound per room, shuffle/repeat, sleep timer number, feature switches,
+    YouTube login sensors."""
+    port, calls = fake_addon
+    entry = await _setup(hass, port)
+
+    async def call(domain, service, data):
+        calls.clear()
+        await hass.services.async_call(domain, service, data, blocking=True)
+        return calls
+
+    ids = sorted(hass.states.async_entity_ids())
+    fav = hass.states.get("button.sonospulse_favorit_hey_you")
+    assert fav is not None, ids
+    assert await call("button", "press", {"entity_id": "button.sonospulse_favorit_hey_you"}) == [
+        ("/api/favorites/play", {"title": "Hey You", "uid": None})]
+
+    # sound: only what the room has (BAD did not answer -> no entities)
+    assert hass.states.get("number.sonospulse_kitchen_bass").state == "2.0"
+    assert hass.states.get("switch.sonospulse_kitchen_loudness").state == "on"
+    assert hass.states.get("switch.sonospulse_bedroom_nate_nachtmodus").state == "on"
+    assert hass.states.get("switch.sonospulse_kitchen_nachtmodus") is None
+    assert hass.states.get("number.sonospulse_bad_bass") is None
+    assert await call("number", "set_value", {"entity_id": "number.sonospulse_kitchen_bass", "value": 5}) == [
+        ("/api/speakers/K2/settings", {"key": "bass", "value": 5})]
+    assert await call("switch", "turn_off", {"entity_id": "switch.sonospulse_bedroom_nate_nachtmodus"}) == [
+        ("/api/speakers/NATE/settings", {"key": "night_mode", "value": False})]
+
+    # shuffle / repeat: SonosPulse queue in K2 (BAD plays along), Sonos' own mode in NATE
+    bad = hass.states.get("media_player.sonospulse_bad")
+    assert bad.attributes["shuffle"] is True and bad.attributes["repeat"] == "all"
+    nate = hass.states.get("media_player.sonospulse_bedroom_nate")
+    assert nate.attributes["shuffle"] is False and nate.attributes["repeat"] == "one"
+    assert await call("media_player", "shuffle_set", {"entity_id": "media_player.sonospulse_bad", "shuffle": False}) == [
+        ("/api/playmode", {"uid": "BAD", "shuffle": False})]
+    assert await call("media_player", "repeat_set", {"entity_id": "media_player.sonospulse_bedroom_nate",
+                                                     "repeat": "off"}) == [
+        ("/api/playmode", {"uid": "NATE", "repeat": "off"})]
+
+    # sleep timer as a number: K2 has one (BAD plays along), NATE has none
+    assert float(hass.states.get("number.sonospulse_bad_schlaf_timer").state) > 0
+    assert float(hass.states.get("number.sonospulse_bedroom_nate_schlaf_timer").state) == 0
+    assert await call("number", "set_value", {"entity_id": "number.sonospulse_bedroom_nate_schlaf_timer", "value": 30}) == [
+        ("/api/sleep", {"minutes": 30.0, "fade_minutes": 3, "uid": "NATE"})]
+    assert await call("number", "set_value", {"entity_id": "number.sonospulse_bad_schlaf_timer", "value": 0}) == [
+        ("/api/sleep/cancel", {"uid": "BAD"})]
+
+    # feature switches + YouTube logins
+    assert hass.states.get("switch.sonospulse_funktion_songtexte").state == "on"
+    assert await call("switch", "turn_off", {"entity_id": "switch.sonospulse_funktion_songtexte"}) == [
+        ("/api/features/lyrics", {"on": False})]
+    assert hass.states.get("binary_sensor.sonospulse_youtube_music_nate_angemeldet").state == "on"
+    dad = hass.states.get("binary_sensor.sonospulse_youtube_music_dad_angemeldet")
+    assert dad.state == "off" and dad.attributes["since"]
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

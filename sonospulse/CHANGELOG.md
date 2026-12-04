@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.20.0 – Home Assistant: viel mehr steuerbar
+Nach dem Update meldet Home Assistant „Integration bereit“ → **Home Assistant einmal neu starten**, dann ist alles da.
+- **Jeder Sonos-Favorit ist ein Knopf** (z. B. „Favorit Hey You“) – spielt dort, wo SonosPulse gerade spielt.
+  Für einen festen Raum weiter die Aktion `sonospulse.play_favorite`.
+- **Zufall und Wiederholen** an jedem Raum-Player – bei Musik aus SonosPulse (Spotify/YouTube-Warteschlange) und
+  bei Sonos-Playlists/Alben aus den Favoriten. Bei Radio gibt es beides nicht (dann kommt eine klare Meldung).
+- **Klang pro Raum:** Bass, Höhen, Loudness – bei Soundbars auch Nachtmodus und Sprachverbesserung, mit Subwoofer
+  auch Subwoofer an/aus und -Pegel. Steht unter „Konfiguration“ beim SonosPulse-Gerät.
+- **Schlaf-Timer als Zahl pro Raum:** zeigt die Restminuten, eine Zahl eintragen startet ihn (3 Minuten leiser werden),
+  **0** schaltet ihn aus.
+- **„YouTube Music … angemeldet“** pro Profil (Ein/Aus). Damit geht z. B. eine Automation „Handy-Nachricht, wenn die
+  YouTube-Anmeldung abläuft“.
+- **Funktions-Schalter** aus ⓘ → Funktionen (Spotify, YouTube Music, Songtexte, Schlaf-Timer) auch als Schalter in HA.
+- Integration jetzt Version 2.2.0.
+
 ## 2.19.0 – Neue Suche
 - **Top-Treffer:** Der beste Treffer steht groß oben mit Play-Knopf – bei „Danger Dan“ der Künstler, bei einem Songtitel
   der Song. Uploads von irgendwem („Cover“, Mitschnitte) landen nicht mehr ganz oben.

@@ -307,6 +307,11 @@ Danach gibt es:
 | Ein Medien-Gerät pro Raum | z. B. `media_player.sonospulse_schlafzimmer` |
 | Ein Medien-Gerät pro Verbund | z. B. `media_player.sonospulse_wohnzimmer` |
 | Ein Knopf pro Szene | z. B. `button.sonospulse_szene_party` |
+| Ein Knopf pro Sonos-Favorit (ab 2.20) – spielt im aktiven Raum | z. B. `button.sonospulse_favorit_hey_you` |
+| Klang pro Raum (ab 2.20): Bass, Höhen, Loudness, ggf. Nachtmodus, Sprachverbesserung, Subwoofer | z. B. `number.sonospulse_schlafzimmer_bass`, `switch.sonospulse_schlafzimmer_loudness` |
+| Schlaf-Timer pro Raum als Zahl (ab 2.20) – Restminuten, 0 = aus | z. B. `number.sonospulse_schlafzimmer_schlaf_timer` |
+| YouTube-Anmeldung pro Profil (ab 2.20) | z. B. `binary_sensor.sonospulse_youtube_music_nate_angemeldet` |
+| Funktions-Schalter (ab 2.20) | z. B. `switch.sonospulse_funktion_songtexte` |
 | Aktion **Sleep-Timer starten** | `sonospulse.sleep_timer` |
 | Aktion **Sleep-Timer abbrechen** | `sonospulse.cancel_sleep_timer` |
 | Aktion **Sonos-Favorit abspielen** | `sonospulse.play_favorite` |
@@ -314,7 +319,27 @@ Danach gibt es:
 
 Die Medien-Geräte können Play/Pause, Weiter, Lautstärke, Stumm und Gruppieren
 (`media_player.join`). Die **Quelle** ist die Liste deiner Sonos-Favoriten – „Quelle wählen“
-startet also einen Favoriten.
+startet also einen Favoriten. Ab 2.20 auch **Zufall** und **Wiederholen** (bei Musik aus SonosPulse und bei
+Sonos-Playlists/Alben, nicht bei Radio).
+
+Nach einem Update mit neuer Integration meldet Home Assistant „Integration bereit“ – dann **Home Assistant einmal
+neu starten**.
+
+### Vorlage: Nachricht, wenn die YouTube-Anmeldung abläuft
+
+```yaml
+alias: YouTube-Anmeldung abgelaufen
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.sonospulse_youtube_music_nate_angemeldet
+    to: "off"
+    for: "00:30:00"
+actions:
+  - action: notify.notify
+    data:
+      message: SonosPulse – YouTube Music „Nate“ ist abgemeldet. Bitte in der App neu anmelden.
+mode: single
+```
 
 ### Vorlage: Einschlafen mit Musik
 

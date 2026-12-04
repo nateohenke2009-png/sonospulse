@@ -470,6 +470,20 @@ class YtProfiles:
         self._clients: dict[str, Any] = {}
         self.keepalive: dict[str, dict] = {}  # pid -> {"ok", "at", "detail"}
         self.google = None  # 2.9: YtGoogle (own Google app) – set by MusicService
+        self.on_change = None  # 2.20: called when a login was lost / is back (live state for Home Assistant)
+
+    def login_states(self) -> list[dict]:
+        """2.20: per profile – logged in? (the last check counts, else what the profile file remembers)."""
+        out = []
+        for p in self.list():
+            ka = self.keepalive.get(p["id"]) or {}
+            ok = ka.get("ok")
+            if ok is None:
+                ok = not p.get("login_lost_at")
+            out.append({"id": p["id"], "name": p.get("name", p["id"]), "account": p.get("account") or "",
+                        "ok": bool(ok), "since": p.get("login_lost_at") if not ok else p.get("login_ok_at"),
+                        "checked": int(ka["at"]) if ka.get("at") else None})
+        return out
 
     def note_login(self, pid: str, ok: bool) -> None:
         """2.8: when a profile was last seen logged in and since when YouTube refuses it – shows how
@@ -494,6 +508,14 @@ class YtProfiles:
 
     async def check_logins(self, http: httpx.AsyncClient, rounds: int = 0) -> None:
         """One round: is every profile still logged in? Reads only – the stored cookie is never changed."""
+        before = [(x["id"], x["ok"]) for x in self.login_states()]
+        try:
+            await self._check_logins(http, rounds)
+        finally:
+            if self.on_change and [(x["id"], x["ok"]) for x in self.login_states()] != before:
+                self.on_change()
+
+    async def _check_logins(self, http: httpx.AsyncClient, rounds: int) -> None:
         for p in self.list():
             if p.get("login_lost_at") and rounds % 2:
                 continue  # 2.8: a logged-out profile is only looked at about once an hour

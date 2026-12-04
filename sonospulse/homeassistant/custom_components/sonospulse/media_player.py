@@ -11,6 +11,7 @@ from homeassistant.components.media_player import (
     MediaPlayerEntityFeature,
     MediaPlayerState,
     MediaType,
+    RepeatMode,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -43,7 +44,14 @@ BASE_FEATURES = (
     | MediaPlayerEntityFeature.VOLUME_MUTE
     | MediaPlayerEntityFeature.SELECT_SOURCE
     | MediaPlayerEntityFeature.PLAY_MEDIA
+    | MediaPlayerEntityFeature.SHUFFLE_SET  # 2.20
+    | MediaPlayerEntityFeature.REPEAT_SET
 )
+# Sonos' own play modes -> (shuffle, repeat)
+PLAY_MODES = {
+    "NORMAL": (False, RepeatMode.OFF), "SHUFFLE_NOREPEAT": (True, RepeatMode.OFF), "SHUFFLE": (True, RepeatMode.ALL),
+    "REPEAT_ALL": (False, RepeatMode.ALL), "SHUFFLE_REPEAT_ONE": (True, RepeatMode.ONE), "REPEAT_ONE": (False, RepeatMode.ONE),
+}
 BRIDGES = ("spotify", "youtube")
 
 
@@ -153,6 +161,32 @@ class _Base(MediaPlayerEntity):
             "loading": g.get("transport") == "TRANSITIONING", "transport": g.get("transport"),
             "source_label": tr.get("station") or "Sonos",
         }
+
+    @property
+    def _play_mode(self) -> tuple[bool, RepeatMode] | None:
+        """2.20: shuffle/repeat – of the SonosPulse queue when it plays here, else of the Sonos queue."""
+        coord = self._coordinator
+        q = ((self._state.get("views") or {}).get(coord) or {}).get("queue")
+        if q and q.get("active"):
+            return bool(q.get("shuffle")), RepeatMode(q.get("repeat") or "off")
+        g = self._group(coord) or {}
+        return PLAY_MODES.get(g.get("play_mode") or "")
+
+    @property
+    def shuffle(self) -> bool | None:
+        m = self._play_mode
+        return m[0] if m else None
+
+    @property
+    def repeat(self) -> RepeatMode | None:
+        m = self._play_mode
+        return m[1] if m else None
+
+    async def async_set_shuffle(self, shuffle: bool) -> None:
+        await self.client.set_play_mode(self._target_uid, shuffle=shuffle)
+
+    async def async_set_repeat(self, repeat: RepeatMode) -> None:
+        await self.client.set_play_mode(self._target_uid, repeat=RepeatMode(repeat).value)
 
     @property
     def _sleep(self) -> dict[str, Any] | None:

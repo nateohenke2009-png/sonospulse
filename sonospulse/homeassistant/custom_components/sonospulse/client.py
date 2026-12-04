@@ -25,6 +25,8 @@ class SonosPulseClient:
         self.base = f"http://{host}:{port}"
         self.state: dict[str, Any] = {}
         self.available = False
+        self.sound: dict[str, dict[str, Any]] = {}  # 2.20: uid -> {"bass": 0, "loudness": True, ...}
+        self.feature_names: dict[str, str] = {}  # 2.20: feature id -> "Songtexte"
         self._listeners: list[Callable[[], None]] = []
 
     # ------------------------------------------------------------------ listeners
@@ -77,6 +79,35 @@ class SonosPulseClient:
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 30)
 
+    async def get(self, path: str) -> Any:
+        async with self._session.get(f"{self.base}/api/{path}", timeout=TIMEOUT) as resp:
+            resp.raise_for_status()
+            return await resp.json(content_type=None)
+
+    async def refresh_sound(self) -> None:
+        """2.20: bass, treble, loudness … of every room (not part of the live state – read now and then)."""
+        uids = [sp["uid"] for sp in self.state.get("speakers", []) if sp.get("reachable", True)]
+
+        async def one(uid: str) -> None:
+            try:
+                data = await self.get(f"speakers/{quote(uid)}/settings")
+            except Exception as err:  # noqa: BLE001 – a room that does not answer keeps its last values
+                _LOGGER.debug("sound settings of %s: %s", uid, err)
+                return
+            if isinstance(data, dict):
+                self.sound[uid] = data
+
+        await asyncio.gather(*(one(u) for u in uids))
+        self._notify()
+
+    async def refresh_features(self) -> None:
+        try:
+            cat = await self.get("features")
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("feature catalog: %s", err)
+            return
+        self.feature_names = {f["id"]: f["name"] for f in cat if isinstance(f, dict) and "id" in f}
+
     # ------------------------------------------------------------------ helpers
     def art_url(self, url: str | None) -> str | None:
         if not url:
@@ -120,3 +151,20 @@ class SonosPulseClient:
 
     async def scene_volume(self, scene_id: str, volume: int) -> None:
         await self.post(f"scenes/{quote(scene_id, safe='')}/volume", {"volume": volume})
+
+    # ------------------------------------------------------------------ 2.20
+    async def set_sound(self, uid: str, key: str, value: Any) -> None:
+        result = await self.post(f"speakers/{quote(uid)}/settings", {"key": key, "value": value})
+        self.sound.setdefault(uid, {})[key] = value if result is None else result
+        self._notify()
+
+    async def set_play_mode(self, uid: str, shuffle: bool | None = None, repeat: str | None = None) -> None:
+        body: dict[str, Any] = {"uid": uid}
+        if shuffle is not None:
+            body["shuffle"] = shuffle
+        if repeat is not None:
+            body["repeat"] = repeat
+        await self.post("playmode", body)
+
+    async def set_feature(self, fid: str, on: bool) -> None:
+        await self.post(f"features/{quote(fid)}", {"on": on})
