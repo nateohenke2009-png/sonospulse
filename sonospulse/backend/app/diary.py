@@ -194,6 +194,7 @@ def default_month(now: float | None = None) -> str:
 def group_listening(state: dict) -> list[dict]:
     """What really plays per group – the same rules as frontend lib/groups.js groupNow()."""
     names = {s["uid"]: s["name"] for s in state.get("speakers", [])}
+    speakers = {s["uid"]: s for s in state.get("speakers", [])}
     on = (state.get("server") or {}).get("streaming_on")
     out = []
     for g in state.get("groups", []):
@@ -215,5 +216,8 @@ def group_listening(state: dict) -> list[dict]:
             out.append({"coord": g["id"], "title": np.get("title"), "artist": np.get("artist") or "",
                         "album": np.get("album") or "", "cover": np.get("cover") or "",
                         "service": np.get("service") or np.get("source") or "",
-                        "rooms": [names.get(u, u) for u in g.get("members", [])]})
+                        "rooms": [names.get(u, u) for u in g.get("members", [])],
+                        # 2.21.2: every room muted or at 0 – plays, but nobody hears it (not for the recap)
+                        "silent": all(speakers.get(u, {}).get("muted") or not speakers.get(u, {}).get("volume")
+                                      for u in g.get("members", []))})
     return out

@@ -52,7 +52,10 @@ export function RecapBanner({ state, onOpen }) {
   const on = featureOn(state, 'recap') && new Date().getDate() <= 7;
   const [seen, setSeen] = useState(() => localStorage.getItem(SEEN_KEY));
   const [data] = useRecap(on, null, getOwner() || null);
-  if (!on || !data?.plays || seen === data.month) return null;
+  // 2.21.2: only a finished month is "da" – on a new install the server falls back to the running month
+  const d = new Date();
+  const running = data?.month === `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  if (!on || !data?.plays || seen === data.month || running) return null;
   const mark = () => {
     localStorage.setItem(SEEN_KEY, data.month);
     setSeen(data.month);

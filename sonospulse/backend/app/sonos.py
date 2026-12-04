@@ -584,12 +584,18 @@ class SonosManager:
                 await self.call(z.stop)  # radio streams cannot pause on S1
         elif action == "stop":
             await self.call(z.stop)
-        elif action == "next":
-            await self.call(z.next)
-        elif action == "previous":
-            await self.call(z.previous)
-        elif action == "seek" and position is not None:
-            await self.call(z.seek, seconds_to_hms(position))
+        elif action in ("next", "previous", "seek") and (action != "seek" or position is not None):
+            try:
+                if action == "seek":
+                    await self.call(z.seek, seconds_to_hms(position))
+                else:
+                    await self.call(z.next if action == "next" else z.previous)
+            except SoCoUPnPException as exc:
+                # 2.21.2: radio / a single stream has no songs to skip ("UPnP Error 711 Illegal seek target")
+                log.info("transport %s on %s refused: %s", action, coord_uid, exc)
+                what = {"next": "Weiter", "previous": "Zurück", "seek": "Spulen"}[action]
+                raise ValueError(f"{what} geht hier nicht – bei Radio oder einem einzelnen Stream "
+                                 "gibt es keine Liste zum Springen") from exc
         else:
             raise ValueError(f"unsupported action {action}")
         self.request_poll()

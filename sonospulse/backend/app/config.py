@@ -107,3 +107,27 @@ def setup_logging(level: str) -> None:
     logging.getLogger("soco").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("urllib3").setLevel(logging.WARNING)
+
+
+# 2.21.2: go-librespot keeps the Spotify login of the last person who connected (persist_credentials) in a JSON
+# file next to config.yml. When Spotify no longer accepts it (password changed, access removed …) the daemon exits
+# with INVALID_CREDENTIALS at every start – the "Sonos" device vanished from Spotify for good. Then the stored
+# login is dropped: the device shows up again and anyone can connect to it from the Spotify app as before.
+BAD_SPOTIFY_LOGIN = ("INVALID_CREDENTIALS", "BadCredentials")
+
+
+def forget_librespot_credentials(cfg_dir) -> bool:
+    import json as _json
+    from pathlib import Path as _Path
+
+    dropped = False
+    for f in _Path(cfg_dir).glob("*.json"):
+        try:
+            data = _json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("credentials"):
+            data.pop("credentials")
+            f.write_text(_json.dumps(data), encoding="utf-8")
+            dropped = True
+    return dropped

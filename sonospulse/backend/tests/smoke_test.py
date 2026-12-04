@@ -454,6 +454,60 @@ async def _queue():
         assert q.items == [] and PlayQueue(d, start, pause, lambda: None).items == []
 
 
+def test_forget_spotify_login():
+    """2.21.2: a login Spotify rejects (INVALID_CREDENTIALS) is dropped – the device id stays."""
+    import json as _json
+
+    from app.config import forget_librespot_credentials
+
+    with tempfile.TemporaryDirectory() as d:
+        st = Path(d) / "state.json"
+        st.write_text(_json.dumps({"device_id": "abc", "credentials": {"username": "x", "data": "y"}}))
+        (Path(d) / "config.yml").write_text("{}")
+        assert forget_librespot_credentials(d)
+        assert _json.loads(st.read_text()) == {"device_id": "abc"}
+        assert not forget_librespot_credentials(d)
+    print("forget spotify login (2.21.2) ok")
+
+
+def test_best_hit():
+    """2.21.2: "search and play" never plays something unrelated – gibberish finds nothing."""
+    import os
+
+    os.environ.setdefault("SONOSPULSE_DATA_DIR", tempfile.mkdtemp())
+    from app.main import best_hit
+
+    items = [{"kind": "song", "title": "IHR STAAT", "subtitle": "X"}, {"kind": "song", "title": "Numb", "subtitle": "Linkin Park"},
+             {"kind": "artist", "title": "Linkin Park"}]
+    assert best_hit("xqzzqxqzzq lkjhg", items) is None
+    assert best_hit("Numb Linkin Park", items, "song")["title"] == "Numb"
+    assert best_hit("linkin park", items)["kind"] == "artist"
+    print("best hit (2.21.2) ok")
+
+
+def test_live_test_cleanup():
+    """2.21.2: the muted live test's songs leave history + December recap once; everything else stays."""
+    import json as _json
+
+    from app.cleanup import remove_live_test
+
+    with tempfile.TemporaryDirectory() as d:
+        base = Path(d)
+        (base / "history.json").write_text(_json.dumps([
+            {"service": "youtube", "id": "t1", "title": "Test", "at": 150},
+            {"service": "sonos", "id": "FV:2/5", "title": "Hey You", "at": 160},
+            {"service": "youtube", "id": "old", "title": "Before", "at": 50},
+        ]))
+        (base / "diary").mkdir()
+        (base / "diary" / "2026-12.jsonl").write_text(
+            _json.dumps({"t": 120, "title": "Test"}) + "\n" + _json.dumps({"t": 300, "title": "Later"}) + "\n")
+        assert remove_live_test(d, (100, 200)) == 2
+        assert [i["id"] for i in _json.loads((base / "history.json").read_text())] == ["FV:2/5", "old"]
+        assert "Later" in (base / "diary" / "2026-12.jsonl").read_text() and "Test" not in (base / "diary" / "2026-12.jsonl").read_text()
+        assert remove_live_test(d, (0, 10**12)) == 0  # only once
+    print("live test cleanup (2.21.2) ok")
+
+
 async def _party_queue_order():
     """2.21.1: party wishes play right after the current song, in the order they came – not after an album."""
     from app.playqueue import PlayQueue
@@ -1210,8 +1264,18 @@ async def _players():
         assert played[-1] == "WOHN" and not wohn.active and router.main_on() == "BAD"
 
         # zone ends -> its queue stops, Küche goes back to Bad
+        cmds = []
+
+        async def record(action, *a, **k):
+            cmds.append(action)
+
+        kueche.youtube.command = record
+        kueche.youtube.state.playing = True
         await zones.end(kueche, "test")
         assert not kueche.queue.active and "KUECHE" in house.groups["BAD"].members
+        # 2.21.2: its player is paused too – otherwise its next event starts the zone again
+        assert cmds == ["pause"], cmds
+        kueche.youtube.state.playing = False
 
         # default device free -> it simply comes to the room (as before 2.12)
         router.source, router._streaming_on = None, None
@@ -1541,7 +1605,8 @@ def test_diary_recap():
     assert default_month(datetime(2026, 1, 2).timestamp()) == "2025-12"
     assert default_month(datetime(2026, 12, 20).timestamp()) == "2026-12"
     state = {
-        "speakers": [{"uid": "A", "name": "Bad"}, {"uid": "B", "name": "Flur"}],
+        "speakers": [{"uid": "A", "name": "Bad", "volume": 20, "muted": False},
+                     {"uid": "B", "name": "Flur", "volume": 20, "muted": True}],
         "groups": [
             {"id": "A", "members": ["A"], "transport": "PLAYING", "track": {"title": "Native", "artist": "N"}},
             {"id": "B", "members": ["B"], "transport": "PLAYING", "track": {"title": "SonosPulse"}},
@@ -1552,6 +1617,7 @@ def test_diary_recap():
     got = {g["coord"]: g for g in group_listening(state)}
     assert got["A"]["title"] == "Native" and got["A"]["rooms"] == ["Bad"]
     assert got["B"]["title"] == "Ours" and got["B"]["service"] == "spotify"
+    assert not got["A"]["silent"] and got["B"]["silent"]  # 2.21.2: muted = nobody listens, not in the recap
     print("diary / recap (2.21) ok")
 
 
@@ -1628,6 +1694,9 @@ if __name__ == "__main__":
     test_diary_recap()
     test_party()
     asyncio.run(_party_queue_order())
+    test_forget_spotify_login()
+    test_best_hit()
+    test_live_test_cleanup()
     asyncio.run(_volume_scaling())
     asyncio.run(_sleep_timer())
     test_install_integration()

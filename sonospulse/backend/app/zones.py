@@ -30,7 +30,7 @@ from typing import Any
 import httpx
 
 from .bridges import MuxerClient, SpotifyBridge, YouTubeBridge
-from .config import Settings
+from .config import BAD_SPOTIFY_LOGIN, Settings, forget_librespot_credentials
 
 log = logging.getLogger("sonospulse.zones")
 
@@ -174,7 +174,10 @@ class LibrespotProcess:
                 line = await self.proc.stdout.readline()
                 if not line:
                     break
-                print(f"[spotify:{self.zone_id}] {line.decode(errors='replace').rstrip()}", flush=True)
+                text = line.decode(errors='replace').rstrip()
+                print(f"[spotify:{self.zone_id}] {text}", flush=True)
+                if any(k in text for k in BAD_SPOTIFY_LOGIN) and forget_librespot_credentials(self.dir):
+                    log.warning("[spotify:%s] Spotify rejected the stored login – forgotten", self.zone_id)
             code = await self.proc.wait()
             if self.stopping:
                 return
@@ -540,6 +543,12 @@ class ZoneManager:
             if not zone.active:
                 return
             log.info("zone %s ends (%s)", zone.id, reason)
+            # 2.21.2: stop the zone's player too – it kept playing, its next event started the zone again
+            # ("Zone beenden" -> a few seconds later the rooms played again, the Verbund grouped itself anew)
+            for b in (zone.spotify, zone.youtube):
+                if b is not None and (b.state.playing or getattr(b.state, "loading", False)):
+                    with contextlib.suppress(Exception):
+                        await b.command("pause")
             coord_sp = self.sonos.speakers.get(zone.coordinator or "")
             if coord_sp and coord_sp.group in self.sonos.groups:
                 with contextlib.suppress(Exception):

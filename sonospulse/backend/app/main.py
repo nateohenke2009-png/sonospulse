@@ -29,6 +29,7 @@ from .hub import Hub
 from .router import PlaybackRouter
 from .sonos import SonosManager
 from .diagnostics import self_test, tail_log
+from .cleanup import remove_live_test
 from .diary import Diary, default_month, group_listening
 from .party import Party
 from .history import History, HouseStore
@@ -125,6 +126,7 @@ async def lifespan(_app: FastAPI):
     ctx.art = ArtProxy(lambda: {sp.ip for sp in ctx.sonos.speakers.values()})
     ctx.music = MusicService(settings, ctx.router)
     ctx.lyrics = Lyrics()
+    remove_live_test(settings.data_dir)  # 2.21.2: once – test songs of the muted live test out of history / recap
     ctx.history = History(settings.data_dir)
     ctx.diary = Diary(settings.data_dir)  # 2.21: monthly recap
     ctx.party = Party()  # 2.21: guests wish songs
@@ -156,7 +158,8 @@ async def lifespan(_app: FastAPI):
             await asyncio.sleep(10)
             try:
                 if ctx.features.enabled("recap"):
-                    ctx.diary.observe(build_state()["listening"])
+                    # 2.21.2: muted / volume 0 is not listening (live tests, a forgotten stream)
+                    ctx.diary.observe([p for p in build_state()["listening"] if not p.get("silent")])
                 elif ctx.diary.current:
                     ctx.diary.current.clear()
             except Exception:  # noqa: BLE001
@@ -853,6 +856,8 @@ def best_hit(q: str, items: list[dict], kind: str = "") -> dict | None:
         full = _norm(f"{it.get('title', '')} {it.get('subtitle', '')}")
         score = 100 if nt == nq else 78 if nt.startswith(nq) else 60 if nq in nt else 0
         score += 45 * sum(1 for w in nq.split() if w in full.split()) / max(1, len(nq.split()))
+        if score <= 0:
+            continue  # 2.21.2: no word of the search in it – never play "something" (gibberish -> nothing found)
         if it.get("kind") == "artist" and nt == nq:
             score += 30
         if it.get("top"):
@@ -980,6 +985,15 @@ async def api_party_settings(body: dict = Body(...)):
     if uid is not None and uid not in ctx.sonos.speakers:
         raise KeyError("Raum nicht gefunden")
     ctx.party.configure(body.get("approve"), body.get("max_wishes"), uid)
+    if body.get("approve") is False:
+        # 2.21.2: approval switched off -> the wishes that were waiting for a ✓ go into the list now
+        for w in [w for w in ctx.party.wishes if w["status"] == "pending"]:
+            ctx.party.decide(w["id"], True)
+            try:
+                await _party_enqueue(w)
+            except Exception as exc:  # noqa: BLE001 – one broken song must not block the others
+                log.info("party: wish %s not queued: %s", w["item"].get("title"), exc)
+                w["status"] = "rejected"
     ctx.hub.notify()
     return _ok(_party_host())
 

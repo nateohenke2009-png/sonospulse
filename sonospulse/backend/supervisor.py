@@ -22,7 +22,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from app.config import FIFO_SPOTIFY, FIFO_YOUTUBE, Settings, load_settings, setup_logging  # noqa: E402
+from app.config import (  # noqa: E402
+    BAD_SPOTIFY_LOGIN, FIFO_SPOTIFY, FIFO_YOUTUBE, Settings, forget_librespot_credentials, load_settings, setup_logging,
+)
 
 log = logging.getLogger("sonospulse.supervisor")
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -46,8 +48,10 @@ def log_to_file(text: str) -> None:
 
 
 class Service:
-    def __init__(self, name: str, argv: list[str], env: dict | None = None, cwd: str | None = None) -> None:
+    def __init__(self, name: str, argv: list[str], env: dict | None = None, cwd: str | None = None,
+                 watch=None) -> None:
         self.name = name
+        self.watch = watch  # 2.21.2: sees every output line (Spotify: drop a login Spotify rejects)
         self.argv = argv
         self.env = {**os.environ, **(env or {})}
         self.cwd = cwd
@@ -92,6 +96,9 @@ class Service:
             if not line:
                 return
             text = f"[{self.name}] {line.decode(errors='replace').rstrip()}"
+            if self.watch:
+                with contextlib.suppress(Exception):
+                    self.watch(text)
             print(text, flush=True)
             log_to_file(text)
 
@@ -273,7 +280,12 @@ async def main() -> None:
     cfg_dir = write_librespot_config(s)
     # go-librespot uses spf13/pflag: long flags need TWO dashes. "-config_dir" would be parsed as
     # "-c onfig_dir" (config override) and the daemon exits with "invalid config override format".
-    spotify = Service("spotify", ["go-librespot", "--config_dir", str(cfg_dir)])
+
+    def spotify_watch(text: str) -> None:
+        if any(k in text for k in BAD_SPOTIFY_LOGIN) and forget_librespot_credentials(cfg_dir):
+            log.warning("[spotify] Spotify rejected the stored login – forgotten, the device waits for a new connection")
+
+    spotify = Service("spotify", ["go-librespot", "--config_dir", str(cfg_dir)], watch=spotify_watch)
     cookies = prepare_cookies(s)
     yt_env = {
         "YT_DEVICE_NAME": s.device_name,

@@ -6,7 +6,7 @@ import { featureOn } from '../lib/features.js';
 import { groupNow, sortGroups } from '../lib/groups.js';
 import { groupUnits, isVerbundPart } from '../lib/myroom.js';
 import { Sheet } from './Controls.jsx';
-import { Chevron, Disc, Folder, Pause, Play, PlayNext, Plus, Speaker } from './Icons.jsx';
+import { Chevron, Disc, Folder, Muted, Pause, Play, PlayNext, Plus, Speaker } from './Icons.jsx';
 import UserSheet from './UserSheet.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import RecapSheet, { RecapBanner } from './Recap.jsx';
@@ -146,6 +146,13 @@ function RoomCard({ group, state, active, command, onError }) {
           <div className="min-w-0 flex-1">
             <VolumeSlider value={verbund ? verbund.volume : group.volume} label={`Lautstärke ${group.name}`} onChange={setVolume} />
           </div>
+          {group.muted && ( // 2.21.2: a muted room looked like it played normally
+            <button type="button" aria-label={`${group.name}: Ton an`} title="Stumm – tippen für Ton"
+              onClick={() => command('group_mute', { coordinator: group.id, mute: false }).catch(onError)}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ring-1 ring-red-400/30 transition active:scale-95 ${cover ? 'bg-red-500/35 text-pure-white' : 'bg-red-500/20 text-red-300'}`}>
+              <Muted size={16} />
+            </button>
+          )}
         </div>
       </div>
     </div>

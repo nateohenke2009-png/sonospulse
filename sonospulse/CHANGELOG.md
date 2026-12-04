@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.21.2 – Großer Live-Test: Fehler behoben
+Alles einmal am echten System durchgetestet (alle Lautsprecher stumm, danach genau wiederhergestellt).
+- **Spotify-Gerät „Sonos“ war weg:** Spotify hatte die gespeicherte Anmeldung nicht mehr angenommen, der Dienst stürzte
+  alle 30 Sekunden ab. Jetzt wird eine abgelehnte Anmeldung vergessen – **einmal in der Spotify-App „Sonos“ als Gerät
+  wählen**, dann ist es wieder verbunden. Gilt auch für die Raum-Geräte.
+- **„Zone beenden“ stoppt jetzt wirklich:** Vorher lief die Musik ein paar Sekunden später weiter, ein Verbund
+  gruppierte sich sogar neu.
+- **Monatsrückblick:** Musik, die stumm oder auf Lautstärke 0 läuft, zählt nicht mehr. Der Hinweis „Dein … ist da“
+  erscheint nur für einen fertigen Monat. Die Testsongs des Live-Tests werden einmalig aus „Weiterhören“ und dem
+  Dezember entfernt.
+- **Suchen & Abspielen (Home Assistant):** Findet die Suche nichts Passendes, kommt „Nichts gefunden“ statt
+  irgendeines Songs.
+- **Party:** Schaltest du „Wünsche erst freigeben“ aus, kommen die wartenden Wünsche sofort in die Liste.
+- **Weiter/Zurück bei Radio:** verständliche Meldung statt „UPnP Error 711“.
+- **Startseite:** Stumme Räume zeigen ein rotes Stumm-Symbol – antippen schaltet den Ton wieder an.
+
 ## 2.21.1 – Geglättet: Party und Räume
 Nach dem Update meldet Home Assistant „Integration bereit“ → **Home Assistant einmal neu starten**.
 - **Behoben: Musik nahm fremde Räume mit.** Eine gestoppte Gruppe behielt die alte Adresse eines Raum-Players
