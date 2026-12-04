@@ -160,7 +160,8 @@ class PartySwitch(SwitchEntity):
         if not p.get("active"):
             return {}
         sp = next((s for s in self.client.state.get("speakers", []) if s["uid"] == p.get("uid")), None)
-        return {"room": sp["name"] if sp else None, "waiting_wishes": p.get("pending", 0),
+        room = p.get("room") or (sp["name"] if sp else None)  # 2.21.1: Verbund / group name from the add-on
+        return {"room": room, "waiting_wishes": p.get("pending", 0),
                 "approve_wishes": p.get("approve"), "guest_link": self._link}
 
     async def async_added_to_hass(self) -> None:

@@ -454,6 +454,31 @@ async def _queue():
         assert q.items == [] and PlayQueue(d, start, pause, lambda: None).items == []
 
 
+async def _party_queue_order():
+    """2.21.1: party wishes play right after the current song, in the order they came – not after an album."""
+    from app.playqueue import PlayQueue
+
+    with tempfile.TemporaryDirectory() as d:
+        started = []
+
+        async def start(item):
+            started.append(item["ref"])
+
+        async def pause(source):
+            pass
+
+        q = PlayQueue(d, start, pause, notify=lambda: None)
+        yt = lambda ref: {"source": "youtube", "ref": ref, "title": ref}  # noqa: E731
+        await q.insert_after([yt("W0")], set())  # nothing plays -> the wish starts the music
+        assert started == ["W0"] and q.active
+        await q.add([yt("A1"), yt("A2"), yt("A3")])  # an album after it
+        await q.insert_after([yt("W1")], set())
+        w1 = next(it["qid"] for it in q.items if it["ref"] == "W1")
+        await q.insert_after([yt("W2")], {w1})
+        assert [it["ref"] for it in q.items] == ["W0", "W1", "W2", "A1", "A2", "A3"], q.items
+    print("party queue order (2.21.1) ok")
+
+
 async def _queue_preempt():
     """2.3.1: choosing another song while one is still loading must not wait for it."""
     from app.playqueue import PlayQueue
@@ -1286,6 +1311,17 @@ async def _chef_solo():
         assert played == ["KUECHE"] and house.groups["KUECHE"].members == ["KUECHE"]
         assert set(house.groups["GARTEN"].members) == {"GARTEN", "BAD"} and router.main_on() == "GARTEN"
 
+        # 2.21.1: a stopped group keeps an old zone address – it must not count as that zone's group
+        # (live: music for "Dining Room + 9" went to Bedroom Nate's zone and took rooms along)
+        house.groups["WOHN"].members.remove("FLUR")
+        house.groups["FLUR"] = GroupState(id="FLUR", members=["FLUR"], transport="STOPPED", uri=f"x-rincon-mp3radio://10.0.0.1:8077{wohn.path}")
+        house.speakers["FLUR"].group = "FLUR"
+        assert zones.zone_for_group("WOHN") is wohn and zones.zone_for_group("FLUR") is None
+        house.groups["FLUR"].transport = "PLAYING"  # really plays along after its Chef left
+        assert zones.zone_for_group("FLUR") is wohn
+        house.groups["FLUR"].transport = "PAUSED_PLAYBACK"
+        assert zones.zone_for_group("FLUR") is wohn
+
 
 async def _unjoin_s1():
     """2.12.2: S1 has no DelegateGroupCoordinationTo – a plain unjoin, Sonos picks the new Chef itself."""
@@ -1591,6 +1627,7 @@ if __name__ == "__main__":
     test_yt_search_items()
     test_diary_recap()
     test_party()
+    asyncio.run(_party_queue_order())
     asyncio.run(_volume_scaling())
     asyncio.run(_sleep_timer())
     test_install_integration()

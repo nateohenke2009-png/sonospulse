@@ -581,10 +581,13 @@ class ZoneManager:
             sp = self.sonos.speakers.get(zone.coordinator or "")
             if zone.active and sp and sp.group == coord:
                 return zone
+        # rooms that kept playing a running zone after its Chef left the group. 2.21.1: not for a stopped group –
+        # Sonos keeps the zone's address there for ever, and "Dining Room + 9" was taken for Bedroom Nate's zone:
+        # music started in Dining Room went to the wrong player and took other rooms along.
         g = self.sonos.groups.get(coord)
-        if g and "/zone/" in (g.uri or ""):
+        if g and "/zone/" in (g.uri or "") and g.transport not in ("STOPPED", ""):
             for zone in self.zones.values():
-                if zone.path in g.uri:
+                if zone.active and zone.path in g.uri:
                     return zone
         return None
 

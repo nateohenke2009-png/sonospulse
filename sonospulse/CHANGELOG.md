@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.21.1 – Geglättet: Party und Räume
+Nach dem Update meldet Home Assistant „Integration bereit“ → **Home Assistant einmal neu starten**.
+- **Behoben: Musik nahm fremde Räume mit.** Eine gestoppte Gruppe behielt die alte Adresse eines Raum-Players
+  (Sonos löscht sie nie). SonosPulse hielt diese Gruppe dann für „Teil“ des Players – Musik, die du in einem Raum
+  gestartet oder dazugeschaltet hast, ging an die falschen Räume. Jetzt zählt nur eine Gruppe, die wirklich spielt.
+- **Party tritt der laufenden Musik bei:** Statt einer Liste einzelner Lautsprecher siehst du, wo die Party läuft –
+  die Gruppe, die gerade auf deinem Gerät spielt (mit Verbund-Namen wie „Wohnzimmer + Küche“). „Andere Gruppe wählen“
+  zeigt die Gruppen, keine einzelnen Lautsprecher mehr.
+- **Wünsche kommen schneller dran:** Ein Gäste-Wunsch läuft direkt nach dem aktuellen Song (mehrere der Reihe nach) –
+  nicht mehr erst nach einem ganzen Album.
+- Gäste-Seite, Startseite und der Home-Assistant-Schalter zeigen den Raum mit Verbund-Namen. Integration jetzt 2.3.1.
+
 ## 2.21.0 – Alles auf einmal: Party, Monatsrückblick, schönere Optik, mehr Home Assistant, Handy-App
 Nach dem Update meldet Home Assistant „Integration bereit“ → **Home Assistant einmal neu starten**.
 - **Cover wischen = Lautstärke:** Im großen Player auf dem Cover hoch/runter wischen ändert die Lautstärke (große Zahl,

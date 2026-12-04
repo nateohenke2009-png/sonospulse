@@ -121,6 +121,30 @@ class PlayQueue:
         if launch:
             await self._launch(*launch)
 
+    async def insert_after(self, items: list[dict], after: set[str]) -> None:
+        """2.21.1 (party): new songs right after the playing one – but behind the songs in `after` that are
+        still to come (earlier wishes keep their turn). Nothing of ours plays -> like add()."""
+        new = self._new(items)
+        if not new:
+            raise ValueError("nichts hinzuzufügen")
+        launch = None
+        async with self._lock:
+            if self.active and self.current:
+                pos = self.index + 1
+                for i in range(pos, len(self.items)):
+                    if self.items[i]["qid"] in after:
+                        pos = i + 1
+                self.items[pos:pos] = new
+                self._changed()
+            else:
+                self.items.extend(new)
+                if self.active:
+                    self._changed()
+                else:
+                    launch = self._select(len(self.items) - len(new))
+        if launch:
+            await self._launch(*launch)
+
     async def add(self, items: list[dict]) -> None:
         new = self._new(items)
         if not new:

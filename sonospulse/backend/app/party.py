@@ -2,8 +2,8 @@
 2.21: party / guest mode.
 
 The host starts a party for one room and shows a QR code. Guests open http://<lan-ip>:8077/?party=<token>
-and can only search and wish songs – no volume, rooms or settings. Wishes go to the END of that room's
-queue (optionally only after the host approved them). "Party beenden" forgets the token: old links die.
+and can only search and wish songs – no volume, rooms or settings. Wishes play right after the current song,
+in the order they came (optionally only after the host approved them). "Party beenden" forgets the token: old links die.
 Kept in memory only – a restart ends the party.
 """
 from __future__ import annotations

@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { apiGet, apiPost, artUrl } from '../lib/api.js';
 import { copyText } from '../lib/clipboard.js';
 import { featureOn } from '../lib/features.js';
+import { groupNow, sortGroups } from '../lib/groups.js';
+import { isVerbundPart } from '../lib/myroom.js';
 import { Sheet, Toggle } from './Controls.jsx';
 import { Check, Close, Disc, Minus, Plus } from './Icons.jsx';
 import { Qr } from './PhoneApp.jsx';
 
 // 2.21: party / guest mode – the host's side. Guests get a QR code to a small page (Guest.jsx) where they
-// can only search and wish songs. Wishes go to the end of the party room's queue.
+// can only search and wish songs. Wishes play right after the current song, in the order they came (2.21.1).
 
 const STATUS = {
   pending: ['wartet', 'bg-amber-500/15 text-amber-100'],
@@ -35,7 +37,7 @@ export function useParty(open, state) {
 export function PartyBanner({ state, onOpen }) {
   const p = state?.party;
   if (!p?.active || !featureOn(state, 'party')) return null;
-  const room = state?.speakers?.find((s) => s.uid === p.uid)?.name ?? '';
+  const room = p.room || state?.speakers?.find((s) => s.uid === p.uid)?.name || '';
   return (
     <button type="button" onClick={onOpen}
       className="surface animate-in mb-6 flex w-full items-center gap-3 rounded-2xl p-3 text-left ring-1 ring-accent/40 transition active:scale-[0.99]">
@@ -70,14 +72,21 @@ function Stepper({ value, onChange }) {
 
 export default function PartySheet({ open, onClose, state, onError }) {
   const [party, setParty] = useParty(open, state);
-  const rooms = (state?.speakers ?? []).filter((s) => s.reachable !== false);
-  const pick = state?.my_room || state?.active_speaker || rooms[0]?.uid || '';
+  // 2.21.1: the party joins what is running – the group this device plays in (a Verbund is one room,
+  // rooms playing along come with it). Another group only if you pick one.
+  const groups = sortGroups((state?.groups ?? []).filter((g) => !isVerbundPart(g, state)), state);
+  const mine = groups.find((g) => g.id === state?.active_group) ?? groups.find((g) => groupNow(g, state).playing) ?? groups[0];
+  const pick = mine?.id ?? '';
   const [uid, setUid] = useState(pick);
+  const [other, setOther] = useState(false);
+  const chosen = groups.find((g) => g.id === uid) ?? mine;
+  const chosenNow = chosen ? groupNow(chosen, state) : null;
+  const ours = Boolean(chosen && state?.views?.[chosen.id]?.player); // SonosPulse music – wishes join it
   const [approve, setApprove] = useState(false);
   const [max, setMax] = useState(3);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  useEffect(() => { if (open && !party?.active) setUid((u) => (rooms.some((r) => r.uid === u) ? u : pick)); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open && !party?.active) { setUid(pick); setOther(false); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const call = async (path, body) => {
     setBusy(true);
@@ -100,22 +109,38 @@ export default function PartySheet({ open, onClose, state, onError }) {
         <div className="animate-in">
           <p className="text-sm text-white/65">
             Gäste scannen einen QR-Code und wünschen sich Songs. Sie sehen nur die Suche und was läuft –
-            keine Lautstärke, keine Räume, keine Einstellungen. Wünsche kommen ans Ende der Warteschlange.
+            keine Lautstärke, keine Räume, keine Einstellungen. Ein Wunsch läuft nach dem aktuellen Song – der Reihe nach.
           </p>
-          <h4 className="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-widest text-white/55">Raum</h4>
-          <div className="flex flex-wrap gap-2">
-            {rooms.map((r) => (
-              <button key={r.uid} type="button" onClick={() => setUid(r.uid)}
-                className={`chip px-3.5 py-1.5 text-sm transition ${uid === r.uid ? 'bg-accent text-black' : 'bg-white/10 text-white/80 ring-1 ring-white/10'}`}>
-                {r.name}
+          <div className="surface mt-4 rounded-2xl p-3.5">
+            <div className="text-[11px] font-semibold uppercase tracking-widest text-white/55">Die Party läuft in</div>
+            <div className="mt-0.5 text-xl font-bold tracking-tight">{chosen?.name ?? '—'}</div>
+            <div className="truncate text-sm text-white/65">
+              {chosenNow?.title ? `${chosenNow.playing ? 'Läuft gerade' : 'Pausiert'}: ${chosenNow.title}` : 'Noch keine Musik – der erste Wunsch startet sie'}
+            </div>
+            {chosenNow?.title && !ours && (
+              <div className="mt-1 text-xs text-white/55">Das kommt nicht über SonosPulse (z. B. Radio) – der erste Wunsch löst es ab.</div>
+            )}
+            {groups.length > 1 && (
+              <button type="button" onClick={() => setOther(!other)} className="mt-2 text-sm font-semibold text-white/80 underline-offset-2 hover:underline">
+                {other ? 'Fertig' : 'Andere Gruppe wählen'}
               </button>
-            ))}
+            )}
+            {other && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {groups.map((g) => (
+                  <button key={g.id} type="button" onClick={() => { setUid(g.id); setOther(false); }}
+                    className={`chip px-3.5 py-1.5 text-sm transition ${chosen?.id === g.id ? 'bg-accent text-black' : 'bg-white/10 text-white/80 ring-1 ring-white/10'}`}>
+                    {groupNow(g, state).playing && <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-current" />}{g.name}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="mt-4 divide-y divide-white/5">
             <Toggle label="Wünsche erst freigeben" hint="Du tippst ✓ oder ✕, bevor ein Song in die Liste kommt" checked={approve} onChange={setApprove} />
             <Stepper value={max} onChange={setMax} />
           </div>
-          <button type="button" disabled={busy || !uid} onClick={() => call('party/start', { uid, approve, max_wishes: max })}
+          <button type="button" disabled={busy || !chosen} onClick={() => call('party/start', { uid: chosen.id, approve, max_wishes: max })}
             className="mt-5 w-full rounded-2xl bg-accent py-3 font-bold text-black transition active:scale-[0.98] disabled:opacity-50">
             🎉 Party starten
           </button>

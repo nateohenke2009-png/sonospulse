@@ -398,7 +398,11 @@ actions:
 
 ## Party, Monatsrückblick und Suche aus Home Assistant (ab 2.21)
 
-- **Party:** ⚙ Einstellungen → Party-Modus. Gäste scannen den QR-Code (gleiches WLAN) und wünschen sich Songs.
+- **Party:** ⚙ Einstellungen → Party-Modus. Die Party läuft in der Gruppe, die gerade auf diesem Gerät spielt
+  (ein Verbund zählt als ein Raum, mitspielende Räume gehören dazu) – „Andere Gruppe wählen“ nimmt eine andere.
+  Gäste scannen den QR-Code (gleiches WLAN) und wünschen sich Songs. Ein Wunsch läuft direkt nach dem aktuellen Song,
+  mehrere Wünsche der Reihe nach. Läuft gerade etwas, das nicht über SonosPulse kommt (z. B. Radio), löst der erste
+  Wunsch es ab.
 - **Monatsrückblick:** ⚙ Einstellungen → Monatsrückblick (erste Woche im Monat auch auf der Startseite).
 - **Suchen und abspielen aus HA:**
 

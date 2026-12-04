@@ -101,7 +101,7 @@ export default function Guest({ token }) {
         body: JSON.stringify({ token, guest, name, item }),
       });
       setInfo((i) => ({ ...i, ...r.result }));
-      say(info?.approve ? 'Gewünscht! Der Gastgeber schaut gleich drüber.' : 'Gewünscht! Dein Song ist in der Liste. 🎶');
+      say(info?.approve ? 'Gewünscht! Der Gastgeber schaut gleich drüber.' : 'Gewünscht! Dein Song kommt bald dran. 🎶');
       try { navigator.vibrate?.(15); } catch { /* not supported */ }
     } catch (e) {
       say(e.message, true);

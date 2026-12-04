@@ -107,6 +107,8 @@ async def lifespan(_app: FastAPI):
         data["listening"] = group_listening(data)  # 2.21: what really plays per group (HA event, diary)
         p = ctx.party.snapshot(host=True)  # 2.21: no token in the broadcast – the QR comes from GET /api/party
         data["party"] = {k: p[k] for k in ("active", "uid", "approve", "max_wishes", "pending") if k in p}
+        if p.get("active"):
+            data["party"]["room"] = room_label(p["uid"])
         return data
 
     ctx.hub = Hub(build_state)
@@ -933,13 +935,15 @@ def _party_refresh() -> None:
 
 
 async def _party_enqueue(w: dict) -> None:
-    """A wish goes to the END of the party room's queue (starts the music if nothing of ours plays there)."""
+    """2.21.1: a wish plays right after the current song – behind the wishes that wait already (first come,
+    first served), not behind a whole album. Nothing of ours plays there -> the wish starts the music."""
     q = _party_queue() or await ctx.players.prepare(ctx.party.uid, False)
     items = await ctx.music.expand(w["item"], with_radio=False)
     if not items:
         raise RuntimeError("Song nicht gefunden")
     before = {it["qid"] for it in q.items}
-    await q.add(items[:1])
+    waiting = {qid for x in ctx.party.wishes if x["status"] == "queued" for qid in x.get("qids", [])}
+    await q.insert_after(items[:1], waiting)
     ctx.party.mark_queued(w["id"], [it["qid"] for it in q.items if it["qid"] not in before])
 
 
@@ -948,8 +952,7 @@ def _party_host() -> dict:
     data = ctx.party.snapshot(host=True)
     if data["active"]:
         data["link"] = f"http://{ctx.router.lan_ip}:{settings.http_port}/?party={data['token']}"
-        sp = ctx.sonos.speakers.get(ctx.party.uid)
-        data["room"] = sp.name if sp else ""
+        data["room"] = room_label(ctx.party.uid)
     return data
 
 
@@ -1008,14 +1011,33 @@ async def api_party_guest(token: str, guest: str = ""):
     np = view.get("now_playing") or {}
     q = _party_queue()
     upcoming = q.items[q.index + 1:q.index + 6] if q is not None and q.active else []
-    sp = ctx.sonos.speakers.get(ctx.party.uid)
     return {
         **ctx.party.snapshot(guest=guest),
-        "room": sp.name if sp else "",
+        "room": room_label(ctx.party.uid),
         "now": {k: np.get(k) for k in ("title", "artist", "cover", "playing")},
         "next": [{k: it.get(k) for k in ("title", "subtitle", "cover")} for it in upcoming],
         "services": [s for s in ("spotify", "youtube") if ctx.features.enabled(s)],
     }
+
+
+def room_label(uid: str | None) -> str:
+    """2.21.1: a room as people know it – the Verbund name instead of one speaker, plus the rooms playing along
+    („Wohnzimmer + Küche“, „Dining Room + 3“). Same rules as frontend lib/myroom.js groupLabel()."""
+    sp = ctx.sonos.speakers.get(uid or "")
+    if not sp:
+        return ""
+    g = ctx.sonos.groups.get(sp.group)
+    members = list(g.members) if g else [sp.uid]
+    verbuende = [v for v in ctx.router.scenes.list() if v.get("verbund") and v.get("coordinator") in members]
+    names: list[str] = []
+    for u in [sp.uid] + [m for m in members if m != sp.uid]:
+        v = next((v for v in verbuende if u in v.get("members", [])), None)
+        name = v["name"] if v else (ctx.sonos.speakers[u].name if u in ctx.sonos.speakers else u)
+        if name not in names:
+            names.append(name)
+    if len(names) <= 2:
+        return " + ".join(names)
+    return f"{names[0]} + {len(names) - 1}"
 
 
 def _party_coord() -> str | None:
