@@ -4,7 +4,7 @@ import BigPlayer from './components/BigPlayer.jsx';
 import HouseView from './components/House.jsx';
 import MiniPlayer from './components/MiniPlayer.jsx';
 import MusicBrowser from './components/MusicBrowser.jsx';
-import { Chevron, Crown, Expand, HomeIcon, Info, Music, Search, Speaker } from './components/Icons.jsx';
+import { Chevron, Crown, Expand, Gear, HomeIcon, Music, Search, Speaker } from './components/Icons.jsx';
 import InfoSheet from './components/InfoSheet.jsx';
 import SetupWizard, { useSetupWizard } from './components/SetupWizard.jsx';
 import Screensaver, { useTabletMode } from './components/Screensaver.jsx';
@@ -263,7 +263,7 @@ export default function App() {
     else el.requestFullscreen?.().catch(() => {});
   };
 
-  // 2.11: one slim row – room on the left, search + system on the right; the live dot sits on the ⓘ button.
+  // 2.11: one slim row – room on the left, search + system on the right; the live dot sits on the ⚙ button (2.20.1, was ⓘ).
   // Phone: no logo / fullscreen (saves a whole row); while searching the row turns into the search field.
   const [searchOpen, setSearchOpen] = useState(false);
   // 2.10.4: the whole page scrolls (also behind the glass bars); the music search + tabs sit in the top bar
@@ -295,9 +295,10 @@ export default function App() {
           <button type="button" aria-label="Suchen" onClick={() => setSearchOpen(true)} className="btn-icon h-11 w-11"><Search size={21} /></button>
         )}
         <button type="button" aria-label="Vollbild" onClick={fullscreen} className="btn-icon hidden h-11 w-11 sm:inline-flex"><Expand /></button>
-        <button type="button" aria-label={connected ? 'System (live verbunden)' : 'System (verbinde …)'} title={connected ? 'Live verbunden' : 'Verbinde …'}
+        <button type="button" aria-label={connected ? 'Einstellungen (live verbunden)' : 'Einstellungen (verbinde …)'}
+          title={connected ? 'Einstellungen · live verbunden' : 'Einstellungen · verbinde …'}
           onClick={() => setInfoOpen(true)} className="btn-icon relative h-11 w-11">
-          <Info />
+          <Gear size={21} />
           <span className={`absolute right-2 top-2 h-2.5 w-2.5 rounded-full ring-2 ring-ink/80 ${connected ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400/70' : 'animate-pulse bg-amber-400'}`} />
         </button>
       </div>

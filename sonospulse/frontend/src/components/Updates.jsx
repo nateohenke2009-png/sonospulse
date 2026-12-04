@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiGet } from '../lib/api.js';
 
 /**
- * 2.6.3: "Nach Updates suchen" in the ⓘ menu.
+ * 2.6.3: "Nach Updates suchen" in ⚙ Einstellungen.
  *  - SonosPulse (the Home Assistant add-on): newer version on GitHub? -> where to update.
  *  - Android app: starts the app's own update check (newer apps), else explains the back-button menu.
  */

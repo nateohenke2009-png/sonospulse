@@ -23,7 +23,7 @@ Gruppen und Klang steuert SonosPulse direkt über das Heimnetz – so wie die or
    gefundenen Räume, wie Spotify und YouTube sofort funktionieren, QR-Codes fürs Handy und macht einen Selbsttest.
 3. Fertig. Mehr musst du nicht einstellen – alle Optionen unten sind nur für Sonderfälle.
 
-**Auf dem Tablet oder Handy:** ⓘ → **App aufs Handy** → QR-Code mit der Kamera scannen → „Zum Startbildschirm
+**Auf dem Tablet oder Handy:** ⚙ **Einstellungen → App aufs Handy** → QR-Code mit der Kamera scannen → „Zum Startbildschirm
 hinzufügen“. Für ein festes Wohnzimmer-Tablet am besten die automatische Bildschirmsperre ausschalten.
 
 **Läuft auf:** normalen PCs/Mini-PCs (amd64) und ab 2.14 auch auf Raspberry Pi 4/5, Home Assistant Green
@@ -36,7 +36,7 @@ Spotify Premium ist nötig. Die Verbindung wird gespeichert.
 
 **YouTube / YouTube Music:** Cast-Symbol → **„Wohnzimmer Sonos“**.
 Taucht es nicht auf: YouTube-App → Einstellungen → *Fernseher ansehen* → *Mit TV-Code verknüpfen*.
-Den Code zeigt SonosPulse im ⓘ-Menü oben rechts.
+Den Code zeigt SonosPulse unter ⚙ **Einstellungen → Musikdienste** (Zahnrad oben rechts).
 
 **Favoriten & Radio:** Oben rechts **Musik** → **Favoriten** – ein Tipp startet einen gespeicherten Sonos-Favoriten.
 
@@ -45,7 +45,7 @@ Den Code zeigt SonosPulse im ⓘ-Menü oben rechts.
 Ohne eigene Verbindung fragt SonosPulse Spotify mit einer Kennung, die viele freie Spotify-Programme
 teilen – dann kann Spotify bremsen („Limit erreicht“). Mit einer eigenen, kostenlosen Spotify-App nicht.
 
-1. ⓘ-Menü → **Spotify → Einrichten** (am besten am PC).
+1. ⚙ Einstellungen → **Musikdienste → Spotify → Einrichten** (am besten am PC).
 2. Auf **developer.spotify.com/dashboard** anmelden → **Create app** → bei *Redirect URIs* die Adresse
    aus dem Assistenten eintragen (`http://127.0.0.1:8077/api/spotify/callback`) → *Web API* ankreuzen → Save.
 3. Unter *Settings* die **Client ID** kopieren → in SonosPulse einfügen → **Weiter**.
@@ -58,7 +58,7 @@ nicht mehr heraus; eigene Playlists, Lieblingssongs, Alben und Suche gehen.
 
 ## Hell oder dunkel (ab 2.6)
 
-ⓘ-Menü → **Darstellung**: Automatisch, Hell oder Dunkel – für jedes Gerät einzeln. „Automatisch“
+⚙ Einstellungen → **Dieses Gerät → Darstellung**: Automatisch, Hell oder Dunkel – für jedes Gerät einzeln. „Automatisch“
 folgt dem Handy/Computer. In der Android-App braucht „Automatisch“ das App-Update 2.6 (die App
 meldet sich selbst mit „Update verfügbar“). Der Bilderrahmen bleibt immer dunkel.
 
@@ -76,14 +76,14 @@ nächster Song, nach rechts = voriger. Im großen Player nach unten wischen = sc
 ein YouTube-Music-Profil kann verknüpft werden. Auf den Namen tippen = wählen, wem dieses Gerät gehört
 (oder **Niemand**, z. B. für ein Tablet), Namen ändern oder jemanden entfernen.
 
-**Funktionen (ab 2.18):** ⓘ-Menü → **Funktionen** schaltet Spotify, YouTube Music, Songtexte und den Schlaf-Timer
+**Funktionen (ab 2.18):** ⚙ Einstellungen → **Funktionen** schaltet Spotify, YouTube Music, Songtexte und den Schlaf-Timer
 für den ganzen Haushalt ein oder aus. Was aus ist, verschwindet aus der App. Räume, Player, Gruppen, Szenen und
 das Haus sind immer da.
 
 **Lange drücken** auf eine Kachel (am PC Rechtsklick): Abspielen, Öffnen, Als Nächstes,
 Zur Warteschlange oder **In anderem Raum spielen**.
 
-**Menüs** (ⓘ, Warteschlange, Raum-Einstellungen …) gleiten von unten herein. Zum Schließen den
+**Menüs** (⚙ Einstellungen, Warteschlange, Raum-Einstellungen …) gleiten von unten herein. Zum Schließen den
 Griff oben nach unten ziehen, daneben tippen, ✕ drücken oder am PC die Esc-Taste (Esc schließt nur
 das oberste Menü, nicht zugleich den großen Player dahinter).
 
@@ -125,7 +125,7 @@ Perspektive**: Schlafzimmer, Bad, …“. Tipps: dunkler Hintergrund passt zum S
 Räume grob in der echten Lage beschreiben („Küche links hinten, Wohnzimmer vorne“); genau muss es
 nicht sein – die Punkte setzt du selbst.
 
-**Bilderrahmen:** ⓘ-Menü → Tablet-Modus → „Bilderrahmen zeigt das Haus“.
+**Bilderrahmen:** ⚙ Einstellungen → Dieses Gerät → Tablet-Modus → „Bilderrahmen zeigt das Haus“.
 
 ## YouTube-Music-Anmeldung
 
@@ -154,7 +154,7 @@ So hält er am längsten:
 seit 2026 an den Computer („Device Bound Session Credentials“). Ein aus Chrome kopierter Cookie läuft
 dann oft schon nach Stunden ab. Die Schritte stehen im YouTube-Reiter unter „＋ Profil“ bzw. „neu anmelden“.
 
-**Seit wann abgemeldet?** ⓘ-Menü → Diagnose zeigt bei jedem Profil „nicht angemeldet seit …
+**Seit wann abgemeldet?** ⚙ Einstellungen → System & Diagnose zeigt bei jedem Profil „nicht angemeldet seit …
 (zuletzt angemeldet …)“. So siehst du, wie lange eine Anmeldung hält.
 
 ## Suchen, Warteschlange und Songtexte (ab 2.2)
@@ -255,7 +255,7 @@ Beispiel:
 **Wichtig:** Jede Person braucht ihr eigenes Spotify-Premium-Konto (z. B. Spotify Family). Mit
 demselben Konto erlaubt Spotify nur eine Wiedergabe gleichzeitig.
 
-Welche Geräte angeboten werden, stellst du im Dashboard unter **ⓘ → Geräte für Spotify & YouTube**
+Welche Geräte angeboten werden, stellst du im Dashboard unter **⚙ Einstellungen → Geräte für Spotify & YouTube**
 ein. Dort kannst du eine laufende Zone auch beenden und die Räume zurückgeben. Räume eines Verbunds
 erscheinen nicht einzeln, sondern als der Verbund. Mit der Option `multiroom: false` gibt es nur das
 Hauptgerät wie in 1.x.
@@ -275,7 +275,7 @@ Hauptgerät wie in 1.x.
 
 ## Als App auf dem Handy
 
-- **Am einfachsten:** ⓘ → **App aufs Handy** → QR-Code mit der Handy-Kamera scannen (ab 2.14).
+- **Am einfachsten:** ⚙ **Einstellungen → App aufs Handy** → QR-Code mit der Handy-Kamera scannen (ab 2.14).
 - **Android-App:** Im selben Menü unter „Android-App“. Beim ersten Start sucht die App SonosPulse selbst im WLAN.
 - **Android (Browser):** `http://<IP>:8077` in Chrome öffnen → ⋮ → **Zum Startbildschirm hinzufügen**.
   Eine „echte“ Installation erlaubt Chrome nur über https; die Verknüpfung verhält sich aber gleich.
@@ -420,7 +420,7 @@ actions:
 | YouTube: „Bestätige, dass du kein Bot bist“ | `cookies.txt` exportieren, nach `/share/sonospulse/` legen, `youtube_cookies_path` setzen. |
 | Lautstärke reagiert minimal verzögert | Normal – SonosPulse bremst Befehle bewusst auf ~8 pro Sekunde, das mögen die S1-Lautsprecher. |
 
-**Diagnose:** ⓘ-Menü → **Selbsttest starten** prüft Lautsprecher, Stream, Spotify, YouTube, Profile
+**Diagnose:** ⚙ Einstellungen → **System & Diagnose → Selbsttest starten** prüft Lautsprecher, Stream, Spotify, YouTube, Profile
 und Versionen. **Bericht kopieren** legt Ergebnis und Protokoll in die Zwischenablage – zum Einfügen,
 wenn du Hilfe brauchst.
 

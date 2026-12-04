@@ -125,7 +125,7 @@ class MusicService:
     def _sp_wait_text(self) -> str:
         left = max(0.0, self._sp_blocked_until - time.monotonic())
         when = f"ca. {max(1, round(left / 3600))} Std." if left >= 5400 else f"ca. {max(1, round(left / 60))} Min."
-        hint = "" if self.sp_app.connected else " Dauerhaft lösen: ⓘ-Menü → Spotify → „Eigene Verbindung einrichten“."
+        hint = "" if self.sp_app.connected else " Dauerhaft lösen: ⚙ Einstellungen → Musikdienste → Spotify → „Einrichten“."
         return ("Spotify bremst die Anfragen gerade (Limit erreicht). Abspielen über die Spotify-App geht weiter – "
                 f"Bibliothek und Suche hier wieder in {when}.{hint}")
 
@@ -673,7 +673,7 @@ class YtProfiles:
             if self.is_google(pid):
                 creds = self.google.credentials() if self.google else None
                 if not creds:
-                    raise ValueError("Für dieses Profil fehlt die Google-App (Client-ID) – im ⓘ-Menü einrichten")
+                    raise ValueError("Für dieses Profil fehlt die Google-App (Client-ID) – unter ⚙ Einstellungen → Musikdienste einrichten")
                 self._clients[pid] = await self._oauth_client(self.auth_file(pid), creds)
                 return self._clients[pid]
             from ytmusicapi import YTMusic

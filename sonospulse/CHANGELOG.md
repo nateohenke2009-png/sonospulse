@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.20.1 – Einstellungen aufgeräumt
+- Oben rechts ist jetzt ein **Zahnrad ⚙** statt ⓘ – das Menü heißt **Einstellungen**. Der grüne Live-Punkt bleibt am Zahnrad.
+- Alles steckt in **aufklappbaren Bereichen**: Dieses Gerät · Funktionen · Musikdienste · Geräte für Spotify & YouTube ·
+  App aufs Handy · System & Diagnose. Rechts daneben steht kurz der Stand (z. B. „4 von 4 an“, „Alles läuft“),
+  ohne aufzuklappen. Beim nächsten Öffnen ist wieder alles zugeklappt.
+- „Updates“ bleibt immer oben sichtbar.
+- Hinweise in der App (z. B. „Spotify bremst … Dauerhaft lösen“) zeigen den neuen Weg über ⚙ Einstellungen.
+
 ## 2.20.0 – Home Assistant: viel mehr steuerbar
 Nach dem Update meldet Home Assistant „Integration bereit“ → **Home Assistant einmal neu starten**, dann ist alles da.
 - **Jeder Sonos-Favorit ist ein Knopf** (z. B. „Favorit Hey You“) – spielt dort, wo SonosPulse gerade spielt.

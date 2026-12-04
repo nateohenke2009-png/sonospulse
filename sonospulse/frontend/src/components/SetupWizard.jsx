@@ -5,7 +5,7 @@ import Diagnostics from './Diagnostics.jsx';
 import PhoneApp from './PhoneApp.jsx';
 
 // 2.14: first-start assistant. Shown once per installation (the server remembers it), can be skipped,
-// and can be opened again from the ⓘ menu ("Einrichtung erneut zeigen").
+// and can be opened again from ⚙ Einstellungen ("Einrichtung erneut zeigen").
 
 export const SETUP_EVENT = 'sonospulse-setup';
 
@@ -101,7 +101,7 @@ export default function SetupWizard({ open, onClose, state, onError }) {
           </Box>
           <p className="text-xs text-white/45">
             Später, wenn du willst: <b>Musik → YouTube Music → ＋ Profil</b> zeigt deine eigenen Mixes und Playlists
-            direkt in SonosPulse. Eine eigene Spotify-Verbindung (ⓘ → Spotify) brauchst du nur, wenn „Limit erreicht“ erscheint.
+            direkt in SonosPulse. Eine eigene Spotify-Verbindung (⚙ Einstellungen → Musikdienste) brauchst du nur, wenn „Limit erreicht“ erscheint.
           </p>
         </Step>
       )}
@@ -117,7 +117,7 @@ export default function SetupWizard({ open, onClose, state, onError }) {
         <Step title="Kurzer Test">
           <p>Der Selbsttest prüft Lautsprecher, Stream, Spotify und YouTube. Alles grün? Dann viel Spaß!</p>
           <Diagnostics state={state} onError={onError} />
-          <p className="text-xs text-white/45">Diesen Assistenten findest du später wieder unter ⓘ → <b>Einrichtung erneut zeigen</b>.</p>
+          <p className="text-xs text-white/45">Diesen Assistenten findest du später wieder unter ⚙ <b>Einstellungen → App aufs Handy → Einrichtung erneut zeigen</b>.</p>
         </Step>
       )}
 

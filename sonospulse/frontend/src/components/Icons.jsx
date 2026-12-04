@@ -115,3 +115,19 @@ export const Clock = ({ size = 18, ...p }) => (
 export const FillUp = ({ size = 18, ...p }) => (
   <svg {...stroke(size, p)}><path d="M17 17 7 7M7 15V7h8" /></svg>
 );
+// 2.20.1: settings sections
+export const Sliders = ({ size = 18, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+);
+export const Phone = ({ size = 18, ...p }) => (
+  <svg {...stroke(size, p)}><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18h2" /></svg>
+);
+export const Activity = ({ size = 18, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M3 12h4l3-8 4 16 3-8h4" /></svg>
+);
+export const Cast = ({ size = 18, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" /><path d="M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4" /><path d="M3 20h.01" /></svg>
+);
+export const QrCode = ({ size = 18, ...p }) => (
+  <svg {...stroke(size, p)}><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3M21 14v.01M14 21h7v-4M17 17h.01" /></svg>
+);

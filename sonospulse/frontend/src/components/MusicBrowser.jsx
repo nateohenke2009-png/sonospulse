@@ -344,7 +344,7 @@ function YouTubeHome({ onAction, busy, onError, users }) {
  */
 export default function MusicBrowser({ state, np, command, onError, onPlayed, topSlot, wide = true, searchOpen = false, onSearchClose }) {
   const [pickedTab, setTab] = useState('home');
-  // 2.18: a source switched off under ⓘ → Funktionen loses its tab (and its search results)
+  // 2.18: a source switched off under ⚙ → Funktionen loses its tab (and its search results)
   const tabs = TABS.filter(([id]) => id === 'home' || featureOn(state, id));
   const tab = tabs.some(([id]) => id === pickedTab) ? pickedTab : 'home';
   const [menu, setMenu] = useState(null); // 2.4: long-press menu

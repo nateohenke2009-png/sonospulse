@@ -171,7 +171,7 @@ class SpotifyApp:
             self.data.pop("refresh_token", None)
             self.data.pop("access_token", None)
             self._save()
-            raise RuntimeError("Die eigene Spotify-Verbindung ist abgelaufen – im ⓘ-Menü unter „Spotify“ neu verbinden")
+            raise RuntimeError("Die eigene Spotify-Verbindung ist abgelaufen – unter ⚙ Einstellungen → Musikdienste → Spotify neu verbinden")
         r.raise_for_status()
         self._store_tokens(r.json())
         self._save()
