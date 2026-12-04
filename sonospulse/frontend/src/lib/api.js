@@ -27,10 +27,25 @@ export async function apiGet(path) {
 
 // 2.12: the room this device controls – queue calls go to the player of that room
 let deviceRoom = null;
-export function setDeviceRoom(uid) { deviceRoom = uid || null; }
+export function setDeviceRoom(uid) {
+  const next = uid || null;
+  // 2.21: the Android app follows this room on the lock screen, in the notification and in its widgets
+  if (next !== deviceRoom) {
+    try { window.SonosPulseApp?.setRoom?.(next ?? ''); } catch { /* old app */ }
+  }
+  deviceRoom = next;
+}
 // 2.12.1: "Nur hier" – this device's room is the Chef of a group but wants its own music
 let deviceSolo = false;
 export function setDeviceSolo(on) { deviceSolo = Boolean(on); }
+
+// 2.21: who uses this device (⚙ → Dieses Gerät) – the server notes it for the monthly recap
+function headers() {
+  const h = { 'content-type': 'application/json' };
+  const user = localStorage.getItem('sonospulse.owner');
+  if (user) h['x-sonospulse-user'] = user;
+  return h;
+}
 
 export async function apiPost(path, body) {
   let payload = body ?? {};
@@ -38,7 +53,7 @@ export async function apiPost(path, body) {
   if (deviceSolo && path.startsWith('queue/') && payload.uid === deviceRoom) payload = { ...payload, solo: true };
   const r = await fetch(`./api/${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: headers(),
     body: JSON.stringify(payload),
   });
   const data = await r.json().catch(() => ({}));
@@ -51,7 +66,7 @@ const enc = encodeURIComponent;
 export async function apiSend(method, path, body) {
   const r = await fetch(`./api/${path}`, {
     method,
-    headers: { 'content-type': 'application/json' },
+    headers: headers(),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await r.json().catch(() => ({}));

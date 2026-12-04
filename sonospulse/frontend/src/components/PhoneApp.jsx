@@ -15,7 +15,7 @@ export function useSetupInfo(deps = []) {
   return info;
 }
 
-function Qr({ text, label }) {
+export function Qr({ text, label }) {
   const [svg, setSvg] = useState('');
   useEffect(() => {
     let alive = true;

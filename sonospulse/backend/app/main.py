@@ -9,7 +9,9 @@ from __future__ import annotations
 import asyncio
 import json
 import random
+import re
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -27,6 +29,8 @@ from .hub import Hub
 from .router import PlaybackRouter
 from .sonos import SonosManager
 from .diagnostics import self_test, tail_log
+from .diary import Diary, default_month, group_listening
+from .party import Party
 from .history import History, HouseStore
 from .household import Features, Users
 from . import updates
@@ -58,6 +62,8 @@ class Ctx:
     queue: PlayQueue
     players: Players
     art: ArtProxy
+    diary: Diary
+    party: Party
 
 
 ctx = Ctx()
@@ -98,6 +104,9 @@ async def lifespan(_app: FastAPI):
         data["users"] = ctx.users.list()  # 2.18: any number of people, live on every device
         data["features"] = ctx.features.state()  # 2.18: switched-off extras disappear everywhere
         data["accounts"] = {"youtube": ctx.music.profiles.login_states()}  # 2.20: for Home Assistant sensors
+        data["listening"] = group_listening(data)  # 2.21: what really plays per group (HA event, diary)
+        p = ctx.party.snapshot(host=True)  # 2.21: no token in the broadcast – the QR comes from GET /api/party
+        data["party"] = {k: p[k] for k in ("active", "uid", "approve", "max_wishes", "pending") if k in p}
         return data
 
     ctx.hub = Hub(build_state)
@@ -115,6 +124,8 @@ async def lifespan(_app: FastAPI):
     ctx.music = MusicService(settings, ctx.router)
     ctx.lyrics = Lyrics()
     ctx.history = History(settings.data_dir)
+    ctx.diary = Diary(settings.data_dir)  # 2.21: monthly recap
+    ctx.party = Party()  # 2.21: guests wish songs
     ctx.users = Users(settings.data_dir, ctx.music.profiles.list)
     ctx.music.profiles.on_change = lambda: ctx.hub.notify()  # 2.20: login lost/back -> live to Home Assistant
     ctx.features = Features(settings.data_dir)
@@ -136,9 +147,25 @@ async def lifespan(_app: FastAPI):
     ctx.router.start()
     ctx.zones.start()
     keepalive = asyncio.create_task(ctx.music.profiles.keepalive_loop(ctx.music.http))  # 2.5
+
+    async def diary_loop() -> None:
+        """2.21: every 10 s note what plays where (only while the recap is switched on)."""
+        while True:
+            await asyncio.sleep(10)
+            try:
+                if ctx.features.enabled("recap"):
+                    ctx.diary.observe(build_state()["listening"])
+                elif ctx.diary.current:
+                    ctx.diary.current.clear()
+            except Exception:  # noqa: BLE001
+                log.exception("diary tick failed")
+
+    diary_task = asyncio.create_task(diary_loop())
     log.info("SonosPulse API ready on :%d", settings.http_port)
     yield
     keepalive.cancel()
+    diary_task.cancel()
+    ctx.diary.flush_all()
     await ctx.zones.stop()
     await ctx.sonos.stop()
 
@@ -168,6 +195,11 @@ async def _bridge_http_error(_req: Request, exc: httpx.HTTPError):
     return JSONResponse({"error": f"bridge unreachable: {exc}"}, status_code=503)
 
 
+@app.exception_handler(PermissionError)
+async def _permission_error(_req: Request, exc: PermissionError):
+    return JSONResponse({"error": str(exc)}, status_code=403)
+
+
 @app.exception_handler(RuntimeError)
 async def _runtime_error(_req: Request, exc: RuntimeError):
     return JSONResponse({"error": str(exc)}, status_code=502)
@@ -184,6 +216,18 @@ def _local_only(request: Request) -> None:
     host = request.client.host if request.client else ""
     if host not in ("127.0.0.1", "::1"):
         raise HTTPException(403, "internal endpoint")
+
+
+USER_HEADER = "x-sonospulse-user"
+
+
+def _claim(request: Request | None, uid: str | None = None) -> None:
+    """2.21: the user of the device that just started music "owns" what plays in that group (recap)."""
+    if request is None:
+        return
+    sp = ctx.sonos.speakers.get(uid) if uid else None
+    coord = (sp.group if sp else None) or ctx.router.active_group
+    ctx.diary.claim(coord, request.headers.get(USER_HEADER) or None)
 
 
 # ---------------------------------------------------------------------- state
@@ -370,7 +414,7 @@ async def api_music_open(body: dict = Body(...)):
 
 
 @app.post("/api/queue/{action}")
-async def api_queue(action: str, body: dict | None = Body(default=None)):
+async def api_queue(action: str, request: Request, body: dict | None = Body(default=None)):
     b = body or {}
     uid = b.get("uid")  # 2.12: the room of the device that sends this
     solo = bool(b.get("solo"))  # 2.12.1: "Nur hier" – the Chef leaves its group
@@ -394,6 +438,7 @@ async def api_queue(action: str, body: dict | None = Body(default=None)):
         await {"play": q.play_now, "next": q.play_next, "add": q.add}[action](items)
         if action == "play":
             ctx.history.add(b.get("from") or b.get("item"))  # 2.4: "Weiterhören"
+            _claim(request, uid)
         return _ok(len(items))
     if action == "remove":
         q.remove(b["qid"])
@@ -497,6 +542,8 @@ async def api_features():
 @app.post("/api/features/{fid}")
 async def api_feature_set(fid: str, body: dict = Body(...)):
     state = ctx.features.set(fid, bool(body.get("on")))
+    if fid == "party" and not state["party"]:
+        ctx.party.stop()  # 2.21: switched off = the guest link dies at once
     ctx.hub.notify()
     return _ok(state)
 
@@ -612,8 +659,10 @@ async def api_spotify_library():
 
 
 @app.post("/api/music/spotify/play")
-async def api_spotify_play(body: dict = Body(...)):
-    return _ok(await ctx.music.spotify_play(body["uri"], body.get("context"), body.get("uid")))
+async def api_spotify_play(request: Request, body: dict = Body(...)):
+    res = await ctx.music.spotify_play(body["uri"], body.get("context"), body.get("uid"))
+    _claim(request, body.get("uid"))
+    return _ok(res)
 
 
 @app.get("/api/music/youtube/search")
@@ -646,7 +695,7 @@ async def api_music_artist_mix(body: dict = Body(...)):
 
 
 @app.post("/api/music/youtube/play")
-async def api_youtube_play(body: dict = Body(...)):
+async def api_youtube_play(request: Request, body: dict = Body(...)):
     # 2.8: same way as the dashboard (queue, radio, free version of Premium-only songs) – the old
     # direct start failed with "Internal Server Error" on songs YouTube locks for this account
     if body.get("uid"):
@@ -656,6 +705,7 @@ async def api_youtube_play(body: dict = Body(...)):
     if not items:
         raise RuntimeError("Nichts zum Abspielen gefunden")
     await ctx.queue.play_now(items)
+    _claim(request, body.get("uid"))
     return _ok(len(items))
 
 
@@ -767,10 +817,245 @@ async def api_favorites():
 
 
 @app.post("/api/favorites/play")
-async def api_play_favorite(body: dict = Body(...)):
+async def api_play_favorite(request: Request, body: dict = Body(...)):
     """{"id": "FV:2/3"} or {"title": "Hey You"}; optional "uid" = room to play in."""
-    return _ok(await _dispatch("play_favorite", {"id": body.get("id"), "title": body.get("title"),
-                                                 "uid": body.get("uid"), "solo": body.get("solo")}))
+    res = await _dispatch("play_favorite", {"id": body.get("id"), "title": body.get("title"),
+                                            "uid": body.get("uid"), "solo": body.get("solo")})
+    _claim(request, body.get("uid"))
+    return _ok(res)
+
+
+# ---------------------------------------------------------------------- 2.21 play the best search hit (HA service)
+_KINDS = {"song": ("track", "song"), "album": ("album",), "playlist": ("playlist",), "artist": ("artist",)}
+
+
+def _norm(text: str) -> str:
+    import unicodedata
+    t = unicodedata.normalize("NFKD", (text or "").lower().replace("ß", "ss"))
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    t = re.sub(r"\s+-\s+.*$|\(.*?\)|\[.*?\]", " ", t)
+    return " ".join(re.sub(r"[^\w\s]", " ", t).split())
+
+
+def best_hit(q: str, items: list[dict], kind: str = "") -> dict | None:
+    """The item a person most likely means – same idea as the app's search (frontend lib/search.js)."""
+    want = _KINDS.get(kind)
+    nq = _norm(q)
+    best, best_score = None, -1e9
+    for pos, it in enumerate(items):
+        if want and it.get("kind") not in want:
+            continue
+        if it.get("kind") not in ("track", "song", "album", "playlist", "artist"):
+            continue
+        nt = _norm(it.get("title", ""))
+        full = _norm(f"{it.get('title', '')} {it.get('subtitle', '')}")
+        score = 100 if nt == nq else 78 if nt.startswith(nq) else 60 if nq in nt else 0
+        score += 45 * sum(1 for w in nq.split() if w in full.split()) / max(1, len(nq.split()))
+        if it.get("kind") == "artist" and nt == nq:
+            score += 30
+        if it.get("top"):
+            score += 12
+        score -= pos * 1.2
+        if score > best_score:
+            best, best_score = it, score
+    return best
+
+
+@app.post("/api/music/play_search")
+async def api_play_search(request: Request, body: dict = Body(...)):
+    """{"query": "Mein Heroin", "kind"?: song|album|playlist|artist, "uid"?, "shuffle"?} – search and play the best hit."""
+    q = str(body.get("query") or "").strip()[:120]
+    kind = str(body.get("kind") or "")
+    if not q:
+        raise ValueError("Bitte einen Suchbegriff angeben")
+    if kind and kind not in _KINDS:
+        raise ValueError("kind: song, album, playlist oder artist")
+    found: list[dict] = []
+    if ctx.features.enabled("spotify"):
+        try:
+            found += await ctx.music.spotify_search(q)
+        except Exception as exc:  # noqa: BLE001 – rate limit / not connected: YouTube still works
+            log.info("play_search spotify: %s", exc)
+    if ctx.features.enabled("youtube"):
+        try:
+            found += await ctx.music.youtube_search(q)
+        except Exception as exc:  # noqa: BLE001
+            log.info("play_search youtube: %s", exc)
+    item = best_hit(q, found, kind)
+    if not item:
+        raise KeyError(f"Nichts gefunden für „{q}“")
+    uid = body.get("uid")
+    queue = await ctx.players.prepare(uid, False)
+    radio = item["service"] == "youtube" and item["kind"] == "song" and not queue.active
+    items = await ctx.music.expand(item, with_radio=radio)
+    if not items:
+        raise RuntimeError(f"„{item.get('title')}“ lässt sich nicht abspielen")
+    if body.get("shuffle"):
+        random.shuffle(items)
+    await queue.play_now(items)
+    ctx.history.add(item)
+    _claim(request, uid)
+    return _ok({k: item.get(k) for k in ("service", "kind", "id", "title", "subtitle")})
+
+
+# ---------------------------------------------------------------------- 2.21 monthly recap
+@app.get("/api/recap")
+async def api_recap(month: str | None = None, user: str | None = None):
+    """Listening stats of a month (default: the month that just ended during the first week, else this one)."""
+    if not ctx.features.enabled("recap"):
+        raise ValueError("Der Monatsrückblick ist ausgeschaltet (⚙ Einstellungen → Funktionen)")
+    m = month or default_month()
+    data = ctx.diary.recap(m, user or None)
+    if not month and not data["plays"] and m != _this_month():  # nothing last month yet (new install)
+        data = ctx.diary.recap(_this_month(), user or None)
+    data["months"] = ctx.diary.months()
+    return data
+
+
+def _this_month() -> str:
+    return time.strftime("%Y-%m")
+
+
+# ---------------------------------------------------------------------- 2.21 party / guest mode
+def _party_on() -> None:
+    if not ctx.features.enabled("party"):
+        raise ValueError("Der Party-Modus ist ausgeschaltet (⚙ Einstellungen → Funktionen)")
+
+
+def _party_queue():
+    return ctx.players.view_queue(ctx.party.uid)
+
+
+def _party_refresh() -> None:
+    q = _party_queue()
+    if q is not None:
+        ctx.party.forget_played(q.items, q.index if q.active else len(q.items))
+
+
+async def _party_enqueue(w: dict) -> None:
+    """A wish goes to the END of the party room's queue (starts the music if nothing of ours plays there)."""
+    q = _party_queue() or await ctx.players.prepare(ctx.party.uid, False)
+    items = await ctx.music.expand(w["item"], with_radio=False)
+    if not items:
+        raise RuntimeError("Song nicht gefunden")
+    before = {it["qid"] for it in q.items}
+    await q.add(items[:1])
+    ctx.party.mark_queued(w["id"], [it["qid"] for it in q.items if it["qid"] not in before])
+
+
+def _party_host() -> dict:
+    _party_refresh()
+    data = ctx.party.snapshot(host=True)
+    if data["active"]:
+        data["link"] = f"http://{ctx.router.lan_ip}:{settings.http_port}/?party={data['token']}"
+        sp = ctx.sonos.speakers.get(ctx.party.uid)
+        data["room"] = sp.name if sp else ""
+    return data
+
+
+@app.get("/api/party")
+async def api_party():
+    return _party_host()
+
+
+@app.post("/api/party/start")
+async def api_party_start(body: dict = Body(...)):
+    _party_on()
+    uid = body.get("uid")
+    if uid not in ctx.sonos.speakers:
+        raise KeyError("Raum nicht gefunden")
+    ctx.party.start(uid, bool(body.get("approve")), int(body.get("max_wishes", 3)))
+    ctx.hub.notify()
+    return _ok(_party_host())
+
+
+@app.post("/api/party/settings")
+async def api_party_settings(body: dict = Body(...)):
+    if not ctx.party.active:
+        raise ValueError("Keine Party aktiv")
+    uid = body.get("uid")
+    if uid is not None and uid not in ctx.sonos.speakers:
+        raise KeyError("Raum nicht gefunden")
+    ctx.party.configure(body.get("approve"), body.get("max_wishes"), uid)
+    ctx.hub.notify()
+    return _ok(_party_host())
+
+
+@app.post("/api/party/stop")
+async def api_party_stop():
+    ctx.party.stop()
+    ctx.hub.notify()
+    return _ok(_party_host())
+
+
+@app.post("/api/party/wishes/{wid}/{decision}")
+async def api_party_decide(wid: str, decision: str):
+    if decision not in ("approve", "reject"):
+        raise ValueError("approve oder reject")
+    w = ctx.party.decide(wid, decision == "approve")
+    if w["status"] == "approved":
+        await _party_enqueue(w)
+    ctx.hub.notify()
+    return _ok(_party_host())
+
+
+@app.get("/api/party/guest")
+async def api_party_guest(token: str, guest: str = ""):
+    """Everything the guest page shows: the room, what plays, what comes next, the guest's own wishes."""
+    ctx.party.check(token)
+    _party_refresh()
+    view = (ctx.hub.build_state().get("views") or {}).get(_party_coord()) or {}
+    np = view.get("now_playing") or {}
+    q = _party_queue()
+    upcoming = q.items[q.index + 1:q.index + 6] if q is not None and q.active else []
+    sp = ctx.sonos.speakers.get(ctx.party.uid)
+    return {
+        **ctx.party.snapshot(guest=guest),
+        "room": sp.name if sp else "",
+        "now": {k: np.get(k) for k in ("title", "artist", "cover", "playing")},
+        "next": [{k: it.get(k) for k in ("title", "subtitle", "cover")} for it in upcoming],
+        "services": [s for s in ("spotify", "youtube") if ctx.features.enabled(s)],
+    }
+
+
+def _party_coord() -> str | None:
+    sp = ctx.sonos.speakers.get(ctx.party.uid or "")
+    return sp.group if sp else None
+
+
+@app.get("/api/party/search")
+async def api_party_search(token: str, q: str):
+    """Songs only, Spotify first (if it is on and not rate-limited), then YouTube Music."""
+    ctx.party.check(token)
+    q = q.strip()[:80]
+    if not q:
+        return []
+    out: list[dict] = []
+    if ctx.features.enabled("spotify"):
+        try:
+            out += [i for i in await ctx.music.spotify_search(q) if i["kind"] == "track"][:8]
+        except Exception as exc:  # noqa: BLE001
+            log.info("party search spotify: %s", exc)
+    if ctx.features.enabled("youtube"):
+        try:
+            out += [i for i in await ctx.music.youtube_search(q) if i["kind"] == "song"][:12]
+        except Exception as exc:  # noqa: BLE001
+            log.info("party search youtube: %s", exc)
+    return out[:20]
+
+
+@app.post("/api/party/wish")
+async def api_party_wish(body: dict = Body(...)):
+    _party_on()
+    w = ctx.party.wish(body.get("token"), body.get("guest"), body.get("name"), body.get("item") or {})
+    if w["status"] == "approved":
+        try:
+            await _party_enqueue(w)
+        except Exception:
+            ctx.party.wishes.remove(w)  # did not work – the guest may try again
+            raise
+    ctx.hub.notify()
+    return _ok(ctx.party.snapshot(guest=body.get("guest")))
 
 
 @app.get("/api/art")

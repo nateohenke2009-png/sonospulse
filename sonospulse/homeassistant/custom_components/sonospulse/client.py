@@ -15,13 +15,16 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 _LOGGER = logging.getLogger(__name__)
 TIMEOUT = aiohttp.ClientTimeout(total=15)
+EVENT_SONG_CHANGED = "sonospulse_song_changed"  # 2.21
 
 
 class SonosPulseClient:
     """Keeps the latest add-on state and sends commands."""
 
     def __init__(self, hass: HomeAssistant, host: str, port: int) -> None:
+        self.hass = hass
         self._session = async_get_clientsession(hass)
+        self._songs: dict[str, tuple[str, str]] | None = None  # 2.21: coordinator -> (title, artist)
         self.base = f"http://{host}:{port}"
         self.state: dict[str, Any] = {}
         self.available = False
@@ -68,6 +71,7 @@ class SonosPulseClient:
                         if data.get("type") == "state":
                             self.state = data.get("data") or {}
                             self.available = True
+                            self._song_events()
                             self._notify()
             except asyncio.CancelledError:
                 raise
@@ -78,6 +82,22 @@ class SonosPulseClient:
                 self._notify()
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 30)
+
+    @callback
+    def _song_events(self) -> None:
+        """2.21: fire "sonospulse_song_changed" when a room starts a new song (not on the first state)."""
+        now = {g["coord"]: (g.get("title") or "", g.get("artist") or "") for g in self.state.get("listening") or []}
+        before, self._songs = self._songs, now
+        if before is None:
+            return
+        for g in self.state.get("listening") or []:
+            key = now[g["coord"]]
+            if key[0] and before.get(g["coord"]) != key:
+                self.hass.bus.async_fire(EVENT_SONG_CHANGED, {
+                    "group": g["coord"], "rooms": g.get("rooms") or [], "title": key[0], "artist": key[1],
+                    "album": g.get("album") or "", "service": g.get("service") or "",
+                    "cover": self.art_url(g.get("cover")) or "",
+                })
 
     async def get(self, path: str) -> Any:
         async with self._session.get(f"{self.base}/api/{path}", timeout=TIMEOUT) as resp:
@@ -168,3 +188,26 @@ class SonosPulseClient:
 
     async def set_feature(self, fid: str, on: bool) -> None:
         await self.post(f"features/{quote(fid)}", {"on": on})
+
+    # ------------------------------------------------------------------ 2.21
+    async def play_item(self, item: dict[str, Any], uid: str | None) -> None:
+        await self.post("queue/play", {"item": item, "uid": uid})
+
+    async def play_search(self, query: str, uid: str | None, kind: str | None = None, shuffle: bool = False) -> Any:
+        body: dict[str, Any] = {"query": query, "uid": uid, "shuffle": shuffle}
+        if kind:
+            body["kind"] = kind
+        return await self.post("music/play_search", body)
+
+    async def party_start(self, uid: str | None) -> None:
+        await self.post("party/start", {"uid": uid})
+
+    async def party_stop(self) -> None:
+        await self.post("party/stop")
+
+    async def get_safe(self, path: str, default: Any = None) -> Any:
+        try:
+            return await self.get(path)
+        except Exception as err:  # noqa: BLE001 – a missing source just shows nothing in the media browser
+            _LOGGER.debug("GET %s: %s", path, err)
+            return default

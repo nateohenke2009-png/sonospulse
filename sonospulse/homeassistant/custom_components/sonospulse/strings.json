@@ -59,6 +59,24 @@
           "description": "Name of the scene, e.g. \"Party\"."
         }
       }
+    },
+    "play_search": {
+      "name": "Search and play",
+      "description": "Searches Spotify and YouTube Music like the app and plays the best hit in this room.",
+      "fields": {
+        "query": {
+          "name": "Search",
+          "description": "What to play, e.g. a song, an artist or an album."
+        },
+        "kind": {
+          "name": "Kind",
+          "description": "Only songs, albums, playlists or artists (optional)."
+        },
+        "shuffle": {
+          "name": "Shuffle",
+          "description": "Play in random order."
+        }
+      }
     }
   }
 }

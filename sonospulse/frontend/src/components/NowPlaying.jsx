@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { artUrl } from '../lib/api.js';
-import { Disc, Mic, Next, Pause, Play, Prev, QueueIcon } from './Icons.jsx';
+import { useCoverGestures } from '../lib/gestures.js';
+import { Disc, Mic, Muted, Next, Pause, Play, Prev, QueueIcon, Volume } from './Icons.jsx';
 import LyricsSheet from './Lyrics.jsx';
 import QueueSheet from './QueueSheet.jsx';
 import ProgressBar from './ProgressBar.jsx';
@@ -30,6 +31,7 @@ export function SourceBadge({ np }) {
 
 export default function NowPlaying({
   np, groupName, deviceName, clockOffset, command, onError, sleepTimer, compact = false, queue, lyrics, sleepOn = true,
+  volume, onVolume,
 }) {
   const [sleepOpenTick, setSleepOpenTick] = useState(0);
   const [sheet, setSheet] = useState(null); // 'queue' | 'lyrics'
@@ -38,23 +40,46 @@ export default function NowPlaying({
   const has = Boolean(np?.title);
   const cover = artUrl(np?.cover);
   const [brokenCover, setBrokenCover] = useState(null); // remembers a cover URL that failed to load
-  const run = (action, extra = {}) => command('transport', { action, ...extra }).catch(onError);
+  const dir = useRef(0); // 2.21: the next cover flies in from the side we skipped to
+  const run = (action, extra = {}) => {
+    if (action === 'next') dir.current = 1;
+    else if (action === 'previous') dir.current = -1;
+    return command('transport', { action, ...extra }).catch(onError);
+  };
+  // 2.21: up/down on the cover = volume of the room, left/right = next/previous song
+  const gesture = useCoverGestures({
+    volume,
+    onVolume: onVolume && has ? onVolume : null,
+    onSwipe: (d) => np?.can_skip && run(d === 'left' ? 'next' : 'previous'),
+  });
+  const flyFrom = dir.current;
 
   return (
     <section className={`flex w-full flex-col items-center ${compact ? 'gap-5' : 'gap-7'}`}>
       <div
-        className={`relative aspect-square w-full overflow-hidden rounded-[28px] bg-white/5 shadow-cover ring-1 ring-white/10 ${
+        {...gesture.handlers}
+        data-noswipe
+        title={onVolume && has ? 'Hoch/runter wischen: Lautstärke · seitlich: Song wechseln' : undefined}
+        className={`relative aspect-square w-full select-none overflow-hidden rounded-[28px] bg-white/5 shadow-cover ring-1 ring-white/10 ${
           compact ? 'max-w-[min(78vw,360px)]' : 'max-w-[min(42vh,460px)]'
         }`}
+        style={{
+          touchAction: 'none',
+          transform: gesture.dx ? `translateX(${gesture.dx}px) rotate(${gesture.dx / 40}deg)` : undefined,
+          opacity: gesture.dx ? Math.max(0.45, 1 - Math.abs(gesture.dx) / 320) : undefined,
+          transition: gesture.dx ? 'none' : 'transform .3s cubic-bezier(.22,.61,.36,1), opacity .3s',
+        }}
       >
         {cover && cover !== brokenCover ? (
-          <img key={cover} src={cover} alt="" className="animate-in h-full w-full object-cover" draggable={false}
+          <img key={cover} src={cover} alt="" className="cover-in h-full w-full object-cover" draggable={false}
+            style={{ '--fly': `${flyFrom * 46}px` }}
             onError={() => setBrokenCover(cover)} />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-white/20">
             <Disc size={96} />
           </div>
         )}
+        {gesture.shown != null && <VolumeOverlay value={gesture.shown} />}
       </div>
 
       <div className="flex w-full max-w-xl flex-col items-center gap-2 text-center">
@@ -115,5 +140,19 @@ export default function NowPlaying({
       <QueueSheet open={sheet === 'queue'} onClose={() => setSheet(null)} queue={queue} onError={onError} playing={np?.playing} />
       <LyricsSheet open={sheet === 'lyrics'} onClose={() => setSheet(null)} np={np} lyrics={lyrics} clockOffset={clockOffset} />
     </section>
+  );
+}
+
+/** 2.21: big number while the volume is changed on the cover – the cover darkens from the top down to the level */
+function VolumeOverlay({ value }) {
+  return (
+    <div className="dark-scope pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-pure-white"
+      role="status" aria-live="polite">
+      <div className="absolute inset-0 bg-pure-black/55" />
+      <div className="absolute inset-x-0 bottom-0 bg-accent/35 transition-[height] duration-75" style={{ height: `${value}%` }} />
+      <span className="relative">{value === 0 ? <Muted size={34} /> : <Volume size={34} />}</span>
+      <span className="relative text-6xl font-bold tabular-nums tracking-tight">{value}</span>
+      <span className="relative text-sm font-semibold text-white/80">Lautstärke</span>
+    </div>
   );
 }

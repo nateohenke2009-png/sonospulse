@@ -4,7 +4,7 @@ import BigPlayer from './components/BigPlayer.jsx';
 import HouseView from './components/House.jsx';
 import MiniPlayer from './components/MiniPlayer.jsx';
 import MusicBrowser from './components/MusicBrowser.jsx';
-import { Chevron, Crown, Expand, Gear, HomeIcon, Music, Search, Speaker } from './components/Icons.jsx';
+import { Chevron, Crown, Expand, Gear, HomeIcon, Music, Search, Speaker, Volume } from './components/Icons.jsx';
 import InfoSheet from './components/InfoSheet.jsx';
 import SetupWizard, { useSetupWizard } from './components/SetupWizard.jsx';
 import Screensaver, { useTabletMode } from './components/Screensaver.jsx';
@@ -250,6 +250,27 @@ export default function App() {
     return () => { alive = false; };
   }, [cover, theme]);
 
+  // 2.21: the phone's volume keys (Android app) change the volume of this device's room in 2 % steps
+  const [volHud, setVolHud] = useState(null);
+  const volKey = useRef({});
+  volKey.current.group = activeGroup;
+  volKey.current.command = command;
+  useEffect(() => {
+    window.sonospulseVolumeKey = (delta) => {
+      const k = volKey.current;
+      if (!k.group) return false;
+      const v = Math.max(0, Math.min(100, (k.value ?? k.group.volume ?? 0) + delta));
+      k.value = v;
+      k.command('group_volume', { coordinator: k.group.id, volume: v }).catch(() => {});
+      setVolHud({ v, name: k.group.name });
+      clearTimeout(k.timer);
+      k.timer = setTimeout(() => { k.value = null; setVolHud(null); }, 1500);
+      return true;
+    };
+    try { window.SonosPulseApp?.volumeKeys?.(true); } catch { /* old app */ }
+    return () => { delete window.sonospulseVolumeKey; };
+  }, []);
+
   const toastTimer = useRef(null);
   const onError = useCallback((e) => {
     setToast(e?.message || String(e));
@@ -314,7 +335,9 @@ export default function App() {
   const nowPlaying = (compact) => (
     <NowPlaying np={np} groupName={activeGroup?.name} deviceName={state?.bridges?.spotify?.device_name}
       clockOffset={clockOffset} command={command} onError={onError} compact={compact} sleepTimer={sleepTimer}
-      queue={state?.queue} lyrics={lyrics} sleepOn={sleepOn} />
+      queue={state?.queue} lyrics={lyrics} sleepOn={sleepOn}
+      volume={activeGroup?.volume} onVolume={activeGroup
+        ? (v, phase) => command('group_volume', { coordinator: activeGroup.id, volume: v, phase }).catch(onError) : null} />
   );
 
   return (
@@ -392,6 +415,19 @@ export default function App() {
       <Screensaver enabled={tabletMode} np={np} groupName={activeGroup?.name} lyrics={lyrics} clockOffset={clockOffset}
         state={state} command={command} onError={onError} />
 
+      {volHud && (
+        <div role="status" aria-live="polite"
+          className="glass-strong pop-in pt-safe fixed left-1/2 top-3 z-[60] flex w-[min(86vw,320px)] -translate-x-1/2 items-center gap-3 rounded-2xl px-4 py-3 shadow-xl">
+          <Volume size={20} className="shrink-0 text-accent" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-xs font-semibold text-white/70">{volHud.name}</span>
+            <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-white/15">
+              <span className="block h-full rounded-full bg-accent transition-[width] duration-100" style={{ width: `${volHud.v}%` }} />
+            </span>
+          </span>
+          <span className="w-9 text-right text-lg font-bold tabular-nums">{volHud.v}</span>
+        </div>
+      )}
       {toast && (
         <div className="animate-in fixed left-1/2 z-50 -translate-x-1/2 rounded-full bg-red-500/90 px-5 py-2.5 text-sm font-medium text-pure-white shadow-xl"
           style={{ bottom: 'calc(var(--bottom-h, 9rem) + 0.75rem)' }}>

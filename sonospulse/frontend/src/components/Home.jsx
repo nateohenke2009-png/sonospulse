@@ -9,6 +9,8 @@ import { Sheet } from './Controls.jsx';
 import { Chevron, Disc, Folder, Pause, Play, PlayNext, Plus, Speaker } from './Icons.jsx';
 import UserSheet from './UserSheet.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
+import RecapSheet, { RecapBanner } from './Recap.jsx';
+import PartySheet, { PartyBanner } from './Party.jsx';
 
 const CONTAINERS = new Set(['album', 'playlist', 'artist']);
 export const isContainer = (it) => it?.service !== 'sonos' && CONTAINERS.has(it?.kind);
@@ -211,6 +213,8 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
   const [spotify, setSpotify] = useState(null);
   const [owner] = useOwner();
   const [userSheet, setUserSheet] = useState(null); // 2.18: null | 'pick' | 'add'
+  const [recap, setRecap] = useState(false); // 2.21: false = closed, else the month to show
+  const [party, setParty] = useState(false); // 2.21
   const ytOn = featureOn(state, 'youtube');
   const spOn = featureOn(state, 'spotify');
   const users = state?.users ?? [];
@@ -281,6 +285,11 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
           </div>
         )}
       </div>
+
+      <PartyBanner state={state} onOpen={() => setParty(true)} />
+      <PartySheet open={party} onClose={() => setParty(false)} state={state} onError={onError} />
+      <RecapBanner state={state} onOpen={setRecap} />
+      <RecapSheet open={recap !== false} onClose={() => setRecap(false)} state={state} initialMonth={recap || null} onError={onError} />
 
       {history === null ? <Row title="Weiterhören"><SkeletonRow /></Row>
         : history.length > 0 && <Row title="Weiterhören">{history.map(card)}</Row>}

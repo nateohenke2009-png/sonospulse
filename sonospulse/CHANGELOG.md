@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.21.0 – Alles auf einmal: Party, Monatsrückblick, schönere Optik, mehr Home Assistant, Handy-App
+Nach dem Update meldet Home Assistant „Integration bereit“ → **Home Assistant einmal neu starten**.
+- **Cover wischen = Lautstärke:** Im großen Player auf dem Cover hoch/runter wischen ändert die Lautstärke (große Zahl,
+  leichtes Vibrieren), seitlich wischen wechselt den Song.
+- **Weichere Übergänge:** Bei neuem Song fliegt das Cover von der Seite herein, die Hintergrundfarbe gleitet langsam um.
+- **Klangwellen im Grundriss:** Räume mit Musik senden Wellen in der Farbe ihres Covers – lauter = größer und schneller.
+- **Monatsrückblick „Dein November“:** Stunden, Top-Songs, Top-Künstler, Lieblingsraum, Hörzeiten – fürs ganze Haus oder
+  pro Person, als Bild teilbar. In der ersten Woche des Monats auf der Startseite, sonst unter ⚙ Einstellungen.
+  Gezählt wird ab 30 Sekunden pro Song. Ausschaltbar (⚙ → Funktionen) – dann wird nichts gespeichert.
+- **Party-Modus:** ⚙ Einstellungen → Party-Modus → Raum wählen → QR-Code. Gäste (im WLAN) suchen und wünschen sich Songs,
+  ohne Lautstärke, Räume oder Einstellungen. Wünsche kommen ans Ende der Liste; auf Wunsch erst nach deinem ✓.
+  Höchstzahl Wünsche pro Gast einstellbar. „Party beenden“ macht den Link ungültig.
+- **Home Assistant:** Medienbibliothek (Sonos-Favoriten, Spotify-Playlists, YouTube-Mixes, Zuletzt gestartet),
+  neue Aktion `sonospulse.play_search` („spiel Mein Heroin im Bad“), Ereignis `sonospulse_song_changed` bei jedem neuen
+  Song, Schalter „Party-Modus“ (mit Gast-Link und wartenden Wünschen). Integration jetzt Version 2.3.0.
+- **Android-App:** Lautstärketasten steuern deinen Raum (2 % pro Druck), Steuerung in der Benachrichtigung und auf dem
+  Sperrbildschirm, solange in deinem Raum Musik läuft, und zwei Widgets (4×2 und 2×2) mit Cover, Pause/Weiter und −/+.
+
 ## 2.20.1 – Einstellungen aufgeräumt
 - Oben rechts ist jetzt ein **Zahnrad ⚙** statt ⓘ – das Menü heißt **Einstellungen**. Der grüne Live-Punkt bleibt am Zahnrad.
 - Alles steckt in **aufklappbaren Bereichen**: Dieses Gerät · Funktionen · Musikdienste · Geräte für Spotify & YouTube ·

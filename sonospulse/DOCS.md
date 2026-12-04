@@ -396,6 +396,23 @@ actions:
       media_content_id: spotify:playlist:DEINE_PLAYLIST_ID
 ```
 
+## Party, Monatsrückblick und Suche aus Home Assistant (ab 2.21)
+
+- **Party:** ⚙ Einstellungen → Party-Modus. Gäste scannen den QR-Code (gleiches WLAN) und wünschen sich Songs.
+- **Monatsrückblick:** ⚙ Einstellungen → Monatsrückblick (erste Woche im Monat auch auf der Startseite).
+- **Suchen und abspielen aus HA:**
+
+```yaml
+actions:
+  - action: sonospulse.play_search
+    target:
+      entity_id: media_player.sonospulse_bad
+    data:
+      query: Mein Heroin
+```
+
+- **Ereignis bei neuem Song:** `sonospulse_song_changed` mit `rooms`, `title`, `artist`, `cover`.
+
 ## Optionen
 
 | Option | Beschreibung |

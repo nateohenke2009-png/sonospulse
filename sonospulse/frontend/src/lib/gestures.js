@@ -103,3 +103,87 @@ export function useLongPress(cb, ms = 480) {
     },
   };
 }
+
+const VOL_PX = 3.2; // px finger travel per volume point (a whole cover ≈ 100)
+const VOL_SEND_MS = 80;
+
+/**
+ * 2.21: gestures on the big cover – drag up/down = volume (live, with a light tick every 5 %),
+ * drag left/right = next/previous song (no mouse wheel: it would hijack page scrolling).
+ * Returns the handlers, the horizontal offset and the volume to show while dragging (null otherwise).
+ */
+export function useCoverGestures({ volume, onVolume, onSwipe, threshold = 70 }) {
+  const [dx, setDx] = useState(0);
+  const [shown, setShown] = useState(null);
+  const s = useRef(null);
+  const sent = useRef(0);
+  const trailing = useRef(null);
+  const hide = useRef(null);
+
+  const send = (v, phase) => {
+    clearTimeout(trailing.current);
+    const now = Date.now();
+    if (phase || now - sent.current >= VOL_SEND_MS) {
+      sent.current = now;
+      onVolume?.(v, phase);
+    } else {
+      trailing.current = setTimeout(() => { sent.current = Date.now(); onVolume?.(v); }, VOL_SEND_MS - (now - sent.current));
+    }
+  };
+  const show = (v) => {
+    clearTimeout(hide.current);
+    setShown(v);
+  };
+  const fadeOut = () => {
+    clearTimeout(hide.current);
+    hide.current = setTimeout(() => setShown(null), 900);
+  };
+
+  const handlers = {
+    onPointerDown: (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target.closest?.(INTERACTIVE.replace(', [data-noswipe]', ''))) return;
+      s.current = { x: e.clientX, y: e.clientY, id: e.pointerId, lock: null, start: volume ?? 0, last: volume ?? 0 };
+    },
+    onPointerMove: (e) => {
+      const st = s.current;
+      if (!st || st.id !== e.pointerId) return;
+      const ddx = e.clientX - st.x;
+      const ddy = e.clientY - st.y;
+      if (!st.lock && Math.hypot(ddx, ddy) > 8) {
+        st.lock = Math.abs(ddx) > Math.abs(ddy) ? 'x' : 'y';
+        if (st.lock === 'y' && onVolume == null) { s.current = null; return; }
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        if (st.lock === 'y') { send(st.start, 'start'); show(st.start); }
+      }
+      if (st.lock === 'x') setDx(ddx);
+      if (st.lock === 'y') {
+        const v = Math.max(0, Math.min(100, Math.round(st.start - ddy / VOL_PX)));
+        if (v !== st.last) {
+          if (Math.floor(v / 5) !== Math.floor(st.last / 5) || v === 0 || v === 100) {
+            try { navigator.vibrate?.(4); } catch { /* not supported */ }
+          }
+          st.last = v;
+          show(v);
+          send(v);
+        }
+      }
+    },
+    onPointerUp: (e) => {
+      const st = s.current;
+      s.current = null;
+      setDx(0);
+      if (!st || st.id !== e.pointerId || !st.lock) return;
+      if (st.lock === 'y') { send(st.last, 'end'); fadeOut(); return; }
+      const ddx = e.clientX - st.x;
+      if (Math.abs(ddx) > threshold) onSwipe?.(ddx < 0 ? 'left' : 'right');
+    },
+    onPointerCancel: () => {
+      const st = s.current;
+      s.current = null;
+      setDx(0);
+      if (st?.lock === 'y') { send(st.last, 'end'); fadeOut(); }
+    },
+  };
+  return { handlers, dx, shown };
+}

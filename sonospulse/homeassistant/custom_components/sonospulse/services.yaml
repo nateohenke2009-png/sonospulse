@@ -45,3 +45,27 @@ apply_scene:
       example: "Party"
       selector:
         text:
+
+play_search:
+  target:
+    entity:
+      integration: sonospulse
+      domain: media_player
+  fields:
+    query:
+      required: true
+      example: "Mein Heroin"
+      selector:
+        text:
+    kind:
+      selector:
+        select:
+          options:
+            - song
+            - album
+            - playlist
+            - artist
+    shuffle:
+      default: false
+      selector:
+        boolean:

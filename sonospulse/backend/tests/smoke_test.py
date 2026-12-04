@@ -1468,6 +1468,111 @@ def test_yt_search_items():
     print("yt search items (2.19) ok")
 
 
+def test_diary_recap():
+    """2.21: a song counts after 30 s, a short pause does not count it twice, the user who started it owns it."""
+    import tempfile
+    from app.diary import Diary, default_month, group_listening
+    from datetime import datetime
+
+    with tempfile.TemporaryDirectory() as d:
+        di = Diary(d)
+        t0 = datetime(2026, 11, 14, 20, 0).timestamp()
+        di.claim("G1", "nate", now=t0)
+        song = {"coord": "G1", "title": "Song A", "artist": "Band X & Band Y", "cover": "c.jpg", "rooms": ["Wohnzimmer", "Küche"]}
+        for i in range(0, 130, 10):  # 2 min of Song A
+            di.observe([song], now=t0 + i)
+        di.observe([], now=t0 + 140)  # pause …
+        di.observe([song], now=t0 + 300)  # … and on again (same listen)
+        di.observe([song], now=t0 + 310)
+        di.observe([{**song, "title": "Song B"}], now=t0 + 320)  # next song, only 20 s
+        di.observe([{**song, "title": "Song C"}], now=t0 + 340)
+        di.observe([], now=t0 + 2000)  # long silence -> flush
+        r = di.recap("2026-11")
+        assert r["plays"] == 1, r  # Song B too short, Song C 0 s
+        assert r["top_songs"][0]["title"] == "Song A" and r["top_songs"][0]["plays"] == 1
+        assert r["minutes"] == 2 and r["users"] == ["nate"], r
+        assert [a["name"] for a in r["top_artists"]] == ["Band X", "Band Y"]
+        assert {x["name"] for x in r["rooms"]} == {"Wohnzimmer", "Küche"}
+        assert r["hours"][20] == 2 and r["weekdays"][5] == 2  # Saturday evening
+        assert di.recap("2026-11", "someone")["plays"] == 0
+        assert di.months() == ["2026-11"]
+        try:
+            di.recap("11-2026")
+            raise AssertionError("bad month accepted")
+        except ValueError:
+            pass
+    assert default_month(datetime(2026, 12, 3).timestamp()) == "2026-11"
+    assert default_month(datetime(2026, 1, 2).timestamp()) == "2025-12"
+    assert default_month(datetime(2026, 12, 20).timestamp()) == "2026-12"
+    state = {
+        "speakers": [{"uid": "A", "name": "Bad"}, {"uid": "B", "name": "Flur"}],
+        "groups": [
+            {"id": "A", "members": ["A"], "transport": "PLAYING", "track": {"title": "Native", "artist": "N"}},
+            {"id": "B", "members": ["B"], "transport": "PLAYING", "track": {"title": "SonosPulse"}},
+        ],
+        "server": {"streaming_on": "B"}, "source": "spotify",
+        "now_playing": {"title": "Ours", "artist": "S", "playing": True}, "views": {},
+    }
+    got = {g["coord"]: g for g in group_listening(state)}
+    assert got["A"]["title"] == "Native" and got["A"]["rooms"] == ["Bad"]
+    assert got["B"]["title"] == "Ours" and got["B"]["service"] == "spotify"
+    print("diary / recap (2.21) ok")
+
+
+def test_party():
+    """2.21: guests need the token, only songs, limit per guest, approval, stop kills the link."""
+    from app.party import Party
+
+    p = Party()
+    snap = p.start("RINCON_1", approve=True, max_wishes=2)
+    tok = snap["token"]
+    song = lambda i: {"service": "youtube", "kind": "song", "id": f"v{i}", "title": f"S{i}", "subtitle": "X"}
+    for bad in (None, "wrong"):
+        try:
+            p.wish(bad, "g1", "Lea", song(1))
+            raise AssertionError("wish without token")
+        except PermissionError:
+            pass
+    try:
+        p.wish(tok, "g1", "Lea", {**song(1), "kind": "playlist"})
+        raise AssertionError("playlist accepted")
+    except ValueError:
+        pass
+    w1 = p.wish(tok, "g1", "Lea", song(1))
+    assert w1["status"] == "pending" and w1["name"] == "Lea"
+    try:
+        p.wish(tok, "g2", "Tom", song(1))
+        raise AssertionError("duplicate accepted")
+    except ValueError:
+        pass
+    p.wish(tok, "g1", "Lea", song(2))
+    try:
+        p.wish(tok, "g1", "Lea", song(3))
+        raise AssertionError("limit ignored")
+    except ValueError:
+        pass
+    assert p.decide(w1["id"], True)["status"] == "approved"
+    p.mark_queued(w1["id"], ["q1"])
+    p.forget_played([{"qid": "q0"}, {"qid": "q1"}], 0)
+    assert w1["status"] == "queued"
+    p.forget_played([{"qid": "q0"}, {"qid": "q1"}], 1)
+    assert w1["status"] == "queued"  # playing now
+    p.forget_played([{"qid": "q0"}, {"qid": "q1"}, {"qid": "q2"}], 2)
+    assert w1["status"] == "played"
+    p.wish(tok, "g1", "Lea", song(3))  # slot free again
+    assert p.snapshot(host=True)["pending"] == 2
+    assert "token" not in p.snapshot() and len(p.snapshot(guest="g1")["mine"]) == 3
+    p.configure(approve=False, max_wishes=0)
+    assert p.wish(tok, "g2", "Tom", song(4))["status"] == "approved"
+    p.stop()
+    try:
+        p.check(tok)
+        raise AssertionError("old link still works")
+    except PermissionError:
+        pass
+    print("party (2.21) ok")
+
+
 if __name__ == "__main__":
     asyncio.run(_unjoin_s1())
     print("unjoin S1 (2.12.2) ok")
@@ -1484,6 +1589,8 @@ if __name__ == "__main__":
     test_play_mode()
     test_zone_ports()
     test_yt_search_items()
+    test_diary_recap()
+    test_party()
     asyncio.run(_volume_scaling())
     asyncio.run(_sleep_timer())
     test_install_integration()

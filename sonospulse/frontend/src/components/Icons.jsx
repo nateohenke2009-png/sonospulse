@@ -23,6 +23,7 @@ export const Volume = ({ size = 20, ...p }) => (
 export const Muted = ({ size = 20, ...p }) => (
   <svg {...stroke(size, p)}><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="m22 9-6 6" /><path d="m16 9 6 6" /></svg>
 );
+export const Minus = ({ size = 18, ...p }) => (<svg {...stroke(size, p)}><path d="M5 12h14" /></svg>);
 export const Plus = ({ size = 18, ...p }) => (
   <svg {...stroke(size, p)}><path d="M12 5v14M5 12h14" /></svg>
 );

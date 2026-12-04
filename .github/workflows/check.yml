@@ -119,6 +119,14 @@ jobs:
           echo "$u" | jq -e 'has("current") and has("latest") and has("update")'
           curl -sf -m 5 http://127.0.0.1:8077/api/state | jq -e '.queue.repeat == "all"'
 
+      - name: 2.21 APIs answer (recap, party, live state)
+        run: |
+          curl -sf -m 5 http://127.0.0.1:8077/api/recap | jq -e 'has("minutes") and has("top_songs") and (.hours | length) == 24'
+          curl -sf -m 5 http://127.0.0.1:8077/api/state | jq -e '(.listening | type) == "array" and .party.active == false'
+          curl -sf -m 5 http://127.0.0.1:8077/api/party | jq -e '.active == false'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -m 5 'http://127.0.0.1:8077/api/party/guest?token=nope')" = 403
+          curl -s -m 5 -X POST -H 'content-type: application/json' -d '{"query":""}' http://127.0.0.1:8077/api/music/play_search | jq -e '.error | length > 0'
+
       - name: Dashboard is served
         run: curl -sf -m 5 http://127.0.0.1:8077/ | grep -q '<div id="root">'
 

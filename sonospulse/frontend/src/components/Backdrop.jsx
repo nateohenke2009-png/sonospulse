@@ -28,9 +28,7 @@ export default function Backdrop({ cover }) {
         />
       ))}
       <div
-        className="absolute inset-0 transition-[background] duration-1000"
-        style={{ background: 'radial-gradient(1200px 700px at 20% 10%, rgb(var(--accent) / 0.34), transparent 60%)' }}
-      />
+        className="accent-glow absolute inset-0" />
       <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-black/45 to-black/80" />
     </div>
   );

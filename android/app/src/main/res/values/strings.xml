@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_large_name">SonosPulse groß</string>
+    <string name="widget_small_name">SonosPulse klein</string>
+    <string name="widget_large_desc">Cover, Titel, Raum, Steuerung und Lautstärke</string>
+    <string name="widget_small_desc">Cover, Pause/Weiter und Lautstärke</string>
+</resources>

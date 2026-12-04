@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2.21: 2x2 widget – the cover fills it, text and buttons on a dark gradient -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/w_cover"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="Cover"
+        android:scaleType="centerCrop"
+        android:src="@drawable/widget_cover_empty" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_scrim" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:orientation="vertical"
+        android:padding="10dp">
+
+        <TextView
+            android:id="@+id/w_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="SonosPulse"
+            android:textColor="#FFFFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/w_room"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#E6FFFFFF"
+            android:textSize="11sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView android:id="@+id/w_vol_down" android:layout_width="28dp" android:layout_height="28dp"
+                android:background="@drawable/widget_button" android:contentDescription="Leiser"
+                android:padding="7dp" android:src="@drawable/ic_vol_down" />
+            <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+            <ImageView android:id="@+id/w_play" android:layout_width="36dp" android:layout_height="36dp"
+                android:background="@drawable/widget_button_main" android:contentDescription="Abspielen oder Pause"
+                android:padding="9dp" android:src="@drawable/ic_play" android:tint="#FF000000" />
+            <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+            <ImageView android:id="@+id/w_next" android:layout_width="28dp" android:layout_height="28dp"
+                android:contentDescription="Weiter" android:padding="4dp" android:src="@drawable/ic_next" />
+            <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+            <ImageView android:id="@+id/w_vol_up" android:layout_width="28dp" android:layout_height="28dp"
+                android:background="@drawable/widget_button" android:contentDescription="Lauter"
+                android:padding="7dp" android:src="@drawable/ic_vol_up" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

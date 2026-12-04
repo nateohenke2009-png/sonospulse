@@ -29,6 +29,8 @@ FEATURES: dict[str, tuple[str, str, str]] = {
     "youtube": ("sources", "YouTube Music", "Profile, Mixes, Suche und Reiter. Cast vom Handy geht weiter."),
     "lyrics": ("extras", "Songtexte", "Knopf „Songtext“ im Player und mitlaufende Texte im Bilderrahmen."),
     "sleep": ("extras", "Schlaf-Timer", "Mond-Knopf im Player: Musik nach X Minuten leiser werden lassen und stoppen."),
+    "recap": ("extras", "Monatsrückblick", "Merkt sich, was wann wo lief, und zeigt am Monatsanfang „Dein Monat“. Aus = nichts wird gespeichert."),
+    "party": ("extras", "Party-Modus", "Gäste scannen einen QR-Code und wünschen sich Songs – ohne Zugriff auf Lautstärke oder Räume."),
 }
 
 

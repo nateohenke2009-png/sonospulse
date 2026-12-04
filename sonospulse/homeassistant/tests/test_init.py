@@ -44,6 +44,10 @@ STATE = {
     "features": {"spotify": True, "youtube": True, "lyrics": True, "sleep": True},
     "accounts": {"youtube": [{"id": "nate", "name": "Nate", "account": "Nate H", "ok": True, "since": 1_700_000_000},
                              {"id": "dad", "name": "Dad", "account": "", "ok": False, "since": 1_700_000_500}]},
+    # 2.21
+    "listening": [{"coord": "K2", "title": "Radio Song", "artist": "Band", "album": "", "cover": "", "service": "",
+                   "rooms": ["Kitchen", "Bad"]}],
+    "party": {"active": True, "uid": "K2", "approve": True, "max_wishes": 3, "pending": 2},
 }
 SOUND = {"K2": {"bass": 2, "treble": -1, "loudness": True},
          "NATE": {"bass": 0, "treble": 0, "loudness": False, "night_mode": True, "dialog_mode": False}}
@@ -80,6 +84,24 @@ async def fake_addon(socket_enabled):
     async def features(_req):
         return web.json_response(FEATURES)
 
+    async def library(_req):
+        return web.json_response({"playlists": [{"service": "spotify", "kind": "playlist", "id": "spotify:playlist:1",
+                                                 "title": "Sommer", "cover": ""}]})
+
+    async def profiles(_req):
+        return web.json_response([{"id": "nate", "name": "Nate"}])
+
+    async def yt_home(req):
+        assert req.query["profile"] == "nate"
+        return web.json_response({"shelves": [{"title": "Mixed for you", "items": [
+            {"service": "youtube", "kind": "playlist", "id": "RDMIX", "title": "Mein Mix", "profile": "nate"}]}]})
+
+    async def history(_req):
+        return web.json_response([{"service": "sonos", "kind": "favorite", "id": "FV:2/1", "title": "Hey You"}])
+
+    async def party(_req):
+        return web.json_response({"active": True, "link": "http://10.0.0.9:8077/?party=abc"})
+
     async def post(req):
         body = await req.json() if req.can_read_body else None
         calls.append((req.path, body))
@@ -91,6 +113,11 @@ async def fake_addon(socket_enabled):
     app.router.add_get("/ws", ws)
     app.router.add_get("/api/speakers/{uid}/settings", settings)
     app.router.add_get("/api/features", features)
+    app.router.add_get("/api/music/spotify/library", library)
+    app.router.add_get("/api/music/youtube/profiles", profiles)
+    app.router.add_get("/api/music/youtube/home", yt_home)
+    app.router.add_get("/api/history", history)
+    app.router.add_get("/api/party", party)
     app.router.add_post("/api/{tail:.*}", post)
     runner = web.AppRunner(app)
     await runner.setup()
@@ -215,6 +242,83 @@ async def test_ha_part_one(hass: HomeAssistant, fake_addon) -> None:
     assert hass.states.get("binary_sensor.sonospulse_youtube_music_nate_angemeldet").state == "on"
     dad = hass.states.get("binary_sensor.sonospulse_youtube_music_dad_angemeldet")
     assert dad.state == "off" and dad.attributes["since"]
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_ha_part_two(hass: HomeAssistant, fake_addon) -> None:
+    """2.21: media library, play_search service, "song changed" event, party switch."""
+    from custom_components.sonospulse.browse import decode_item, encode_item
+
+    port, calls = fake_addon
+    entry = await _setup(hass, port)
+    client = entry.runtime_data
+
+    async def call(domain, service, data):
+        calls.clear()
+        await hass.services.async_call(domain, service, data, blocking=True)
+        return calls
+
+    # media library
+    ent = hass.data["media_player"].get_entity("media_player.sonospulse_bad")
+    root = await ent.async_browse_media()
+    assert [c.title for c in root.children] == ["Sonos-Favoriten", "Spotify-Playlists", "YouTube Music", "Zuletzt gestartet"]
+    sp = await ent.async_browse_media("sonospulse", "sonospulse://spotify")
+    assert sp.children[0].title == "Sommer" and sp.children[0].can_play
+    yt = await ent.async_browse_media("sonospulse", "sonospulse://youtube")
+    shelves = await ent.async_browse_media("sonospulse", yt.children[0].media_content_id)
+    mixes = await ent.async_browse_media("sonospulse", shelves.children[0].media_content_id)
+    mix_id = mixes.children[0].media_content_id
+    assert decode_item(mix_id) == {"service": "youtube", "kind": "playlist", "id": "RDMIX", "title": "Mein Mix", "profile": "nate"}
+    favs = await ent.async_browse_media("sonospulse", "sonospulse://favorites")
+    assert favs.children[0].media_content_id == "favorite:Hey You"
+
+    assert await call("media_player", "play_media", {"entity_id": "media_player.sonospulse_bad",
+                                                     "media_content_type": "playlist", "media_content_id": mix_id}) == [
+        ("/api/queue/play", {"item": decode_item(mix_id), "uid": "BAD"})]
+    assert await call("media_player", "play_media", {"entity_id": "media_player.sonospulse_bad",
+                                                     "media_content_type": "music", "media_content_id": "favorite:Hey You"}) == [
+        ("/api/favorites/play", {"title": "Hey You", "uid": "BAD"})]
+    # a Verbund joins its rooms first
+    item = encode_item({"service": "spotify", "kind": "playlist", "id": "spotify:playlist:1", "title": "Sommer"})
+    assert await call("media_player", "play_media", {"entity_id": "media_player.sonospulse_wohnzimmer",
+                                                     "media_content_type": "playlist", "media_content_id": item}) == [
+        ("/api/scenes/v1/apply", None), ("/api/queue/play", {"item": decode_item(item), "uid": "NATE"})]
+
+    # search and play
+    assert await call(DOMAIN, "play_search", {"entity_id": "media_player.sonospulse_bad", "query": "Mein Heroin"}) == [
+        ("/api/music/play_search", {"query": "Mein Heroin", "uid": "BAD", "shuffle": False})]
+    assert await call(DOMAIN, "play_search", {"entity_id": "media_player.sonospulse_bad", "query": "Sommer",
+                                              "kind": "playlist", "shuffle": True}) == [
+        ("/api/music/play_search", {"query": "Sommer", "uid": "BAD", "shuffle": True, "kind": "playlist"})]
+
+    # party switch: on with the link from GET /api/party
+    for _ in range(50):
+        party = hass.states.get("switch.sonospulse_party_modus")
+        if party and party.attributes.get("guest_link"):
+            break
+        await asyncio.sleep(0.05)
+    assert party.state == "on", sorted(hass.states.async_entity_ids("switch"))
+    assert party.attributes["waiting_wishes"] == 2 and party.attributes["room"] == "Kitchen"
+    assert party.attributes["guest_link"] == "http://10.0.0.9:8077/?party=abc"
+    assert await call("switch", "turn_off", {"entity_id": "switch.sonospulse_party_modus"}) == [("/api/party/stop", None)]
+    assert await call("switch", "turn_on", {"entity_id": "switch.sonospulse_party_modus"}) == [
+        ("/api/party/start", {"uid": "K2"})]
+
+    # "song changed": not for the first state, then once per new song
+    events = []
+    hass.bus.async_listen("sonospulse_song_changed", lambda e: events.append(e.data))
+    for _ in range(50):
+        if client._songs is not None:
+            break
+        await asyncio.sleep(0.05)
+    client.state = {**STATE, "listening": [{**STATE["listening"][0], "title": "Next Song", "artist": "Other"}]}
+    client._song_events()
+    client._song_events()  # same song again -> no second event
+    await hass.async_block_till_done()
+    assert events == [{"group": "K2", "rooms": ["Kitchen", "Bad"], "title": "Next Song", "artist": "Other",
+                       "album": "", "service": "", "cover": ""}]
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiSend, artUrl } from '../lib/api.js';
+import { dominantColor } from '../lib/color.js';
 import { useLongPress, useSwipe } from '../lib/gestures.js';
 import { Check, Close, Crown, Down, Pause, Play, Plus, Up } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
@@ -106,9 +107,37 @@ function GroupLines({ floor, state, named = [] }) {
   );
 }
 
+/** 2.21: the cover colour of one room (same song = same colour, so a group reads as one) */
+function useCoverColor(src) {
+  const [rgb, setRgb] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    if (!src) { setRgb(null); return undefined; }
+    dominantColor(src).then((c) => alive && setRgb(c));
+    return () => { alive = false; };
+  }, [src]);
+  return rgb;
+}
+
+/** 2.21: sound waves around a playing room – louder = wider and faster; in the colour of its cover */
+function SoundWaves({ rgb, volume = 30 }) {
+  const v = Math.max(0, Math.min(100, volume)) / 100;
+  const dur = (3.4 - v * 1.9).toFixed(2);
+  const color = rgb ? `rgb(${rgb} / .75)` : 'rgb(var(--accent) / .75)';
+  return (
+    <span aria-hidden className="pointer-events-none absolute inset-0">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="sound-wave absolute inset-0 rounded-full border-2"
+          style={{ borderColor: color, '--wave': (1.7 + v * 1.6).toFixed(2), animationDuration: `${dur}s`, animationDelay: `${(-i * dur) / 3}s` }} />
+      ))}
+    </span>
+  );
+}
+
 function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly, hasArea = false, verbund = null }) {
   const { sp, g, now, playing } = roomInfo(state, uid);
   const press = useLongPress(() => onToggleGroup?.(uid));
+  const rgb = useCoverColor(playing && now.cover ? artUrl(now.cover) : '');
   if (!sp) return null;
   const t = now;
   const active = g && g.id === state?.active_group;
@@ -127,8 +156,9 @@ function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly, 
       style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%` }}>
       {playing ? (
         <span className="relative flex h-12 w-12 items-center justify-center lg:h-14 lg:w-14">
-          <span className="absolute inset-0 animate-ping rounded-full bg-accent/40" style={{ animationDuration: '2.4s' }} />
-          <span className={`relative h-full w-full overflow-hidden rounded-full ring-[3px] ${selected ? 'ring-white' : 'ring-accent'} shadow-cover`}>
+          <SoundWaves rgb={rgb} volume={verbund ? verbund.volume : (g?.volume ?? sp.volume)} />
+          <span className={`relative h-full w-full overflow-hidden rounded-full ring-[3px] ${selected ? 'ring-white' : 'ring-accent'} shadow-cover`}
+            style={!selected && rgb ? { '--tw-ring-color': `rgb(${rgb})` } : undefined}>
             {t.cover ? <img src={artUrl(t.cover)} alt="" className="h-full w-full object-cover" draggable={false} />
               : <span className="block h-full w-full bg-accent" />}
           </span>

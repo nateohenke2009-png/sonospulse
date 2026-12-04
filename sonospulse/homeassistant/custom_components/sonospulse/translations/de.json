@@ -59,6 +59,24 @@
           "description": "Name der Szene, z. B. „Party“."
         }
       }
+    },
+    "play_search": {
+      "name": "Suchen und abspielen",
+      "description": "Sucht wie die App in Spotify und YouTube Music und spielt den besten Treffer in diesem Raum.",
+      "fields": {
+        "query": {
+          "name": "Suche",
+          "description": "Was laufen soll, z. B. ein Song, Künstler oder Album."
+        },
+        "kind": {
+          "name": "Art",
+          "description": "Nur Songs (song), Alben (album), Playlists (playlist) oder Künstler (artist) – optional."
+        },
+        "shuffle": {
+          "name": "Zufällig",
+          "description": "In zufälliger Reihenfolge abspielen."
+        }
+      }
     }
   }
 }

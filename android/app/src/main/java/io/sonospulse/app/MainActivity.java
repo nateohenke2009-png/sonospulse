@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -50,6 +51,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private String currentBase;
     private Updater updater;
+    private volatile boolean volumeKeys; // 2.21: the dashboard handles the volume keys (page says so)
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -80,6 +82,11 @@ public class MainActivity extends Activity {
                 // everything else (e.g. GitHub links) opens in the normal browser
                 startActivity(new Intent(Intent.ACTION_VIEW, uri));
                 return true;
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                volumeKeys = false; // a new page has to say again that it handles them
             }
 
             @Override
@@ -155,6 +162,33 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        PlayerService.appVisible = true; // 2.21
+        if (!Pulse.base(this).isEmpty()) PlayerService.start(this);
+    }
+
+    @Override
+    protected void onStop() {
+        PlayerService.appVisible = false;
+        super.onStop();
+    }
+
+    /** 2.21: volume keys change the volume of the room this phone controls (2 % per press). */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (volumeKeys && currentBase != null && (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                int d = k == KeyEvent.KEYCODE_VOLUME_UP ? 2 : -2;
+                web.evaluateJavascript("window.sonospulseVolumeKey&&window.sonospulseVolumeKey(" + d + ")", null);
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         web.onResume();
@@ -199,6 +233,8 @@ public class MainActivity extends Activity {
                     showOffline();
                 } else {
                     currentBase = base;
+                    prefs.edit().putString(Pulse.KEY_BASE, base).apply(); // 2.21: notification + widgets
+                    PlayerService.start(this);
                     web.clearHistory();
                     web.loadUrl(base + "/");
                 }
@@ -250,7 +286,7 @@ public class MainActivity extends Activity {
         if (notFound) {
             TextView info = new TextView(this);
             info.setText("SonosPulse wurde im WLAN nicht gefunden. Ist das Handy im selben WLAN wie Home Assistant?\n\n"
-                    + "Einfacher: In SonosPulse am PC ⓘ → „App aufs Handy“ öffnen und den QR-Code mit der Kamera scannen. "
+                    + "Einfacher: In SonosPulse am PC ⚙ Einstellungen → „App aufs Handy“ öffnen und den QR-Code mit der Kamera scannen. "
                     + "Oder die Adresse hier eintippen (z. B. 192.168.1.20).\n");
             box.addView(info);
         }
@@ -350,7 +386,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> applyBars(dark));
         }
 
-        /** 2.6.3: "Nach Updates suchen" in the dashboard's ⓘ menu – same as the back-button menu. */
+        /** 2.6.3: "Nach Updates suchen" in the dashboard's ⚙ menu – same as the back-button menu. */
         @JavascriptInterface
         public void checkUpdates() {
             runOnUiThread(() -> updater.check(true));
@@ -373,6 +409,19 @@ public class MainActivity extends Activity {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
+        }
+
+        /** 2.21: the room this phone controls – the notification and the widgets follow it. */
+        @JavascriptInterface
+        public void setRoom(String uid) {
+            prefs.edit().putString(Pulse.KEY_ROOM, uid == null ? "" : uid).apply();
+            PlayerService.start(MainActivity.this);
+        }
+
+        /** 2.21: the page has a volume-key handler (older pages do not – then the keys work as usual). */
+        @JavascriptInterface
+        public void volumeKeys(boolean on) {
+            volumeKeys = on;
         }
 
         @JavascriptInterface

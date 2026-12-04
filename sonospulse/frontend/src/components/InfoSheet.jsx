@@ -10,6 +10,9 @@ import YtGoogleSetup, { useYtGoogle } from './YtGoogleLogin.jsx';
 import { useFrameHouse } from './Screensaver.jsx';
 import PhoneApp from './PhoneApp.jsx';
 import { openSetup } from './SetupWizard.jsx';
+import RecapSheet from './Recap.jsx';
+import PartySheet from './Party.jsx';
+import { featureOn } from '../lib/features.js';
 import { Activity, Cast, Chevron, Music, Phone, QrCode, Sliders } from './Icons.jsx';
 
 // 2.20.1: "Einstellungen" (⚙ instead of ⓘ) – one tidy list of sections that fold open, each with a short
@@ -242,6 +245,7 @@ function SystemSection({ state, connected, onError }) {
 export default function InfoSheet({ open, onClose, state, connected, command, onError, tabletMode, setTabletMode }) {
   const [openIds, setOpenIds] = useState(() => new Set());
   const [qr, setQr] = useState(false);
+  const [extra, setExtra] = useState(null); // 2.21: 'recap' | 'party'
   const catalog = useCatalog();
   const [spApp] = useSpotifyApp([open]);
   const deviceSummary = useDeviceSummary(state, tabletMode);
@@ -263,6 +267,27 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
   return (
     <Sheet open={open} onClose={onClose} title="Einstellungen">
       <Updates onError={onError} />
+
+      {(featureOn(state, 'recap') || featureOn(state, 'party')) && (
+        <div className="mb-2.5 grid grid-cols-2 gap-2.5">
+          {featureOn(state, 'recap') && (
+            <button type="button" onClick={() => setExtra('recap')} className="surface rounded-2xl p-3.5 text-left transition active:scale-[0.98]">
+              <span className="block text-2xl" aria-hidden>📅</span>
+              <span className="mt-1 block font-semibold">Monatsrückblick</span>
+              <span className="block text-xs text-white/55">Was lief wann und wo</span>
+            </button>
+          )}
+          {featureOn(state, 'party') && (
+            <button type="button" onClick={() => setExtra('party')} className="surface rounded-2xl p-3.5 text-left transition active:scale-[0.98]">
+              <span className="block text-2xl" aria-hidden>🎉</span>
+              <span className="mt-1 block font-semibold">Party-Modus</span>
+              <span className="block text-xs text-white/55">{state?.party?.active ? 'Läuft gerade' : 'Gäste wünschen Songs'}</span>
+            </button>
+          )}
+        </div>
+      )}
+      <RecapSheet open={extra === 'recap'} onClose={() => setExtra(null)} state={state} onError={onError} />
+      <PartySheet open={extra === 'party'} onClose={() => setExtra(null)} state={state} onError={onError} />
 
       <Fold {...f('device')} icon={<Phone />} title="Dieses Gerät" summary={deviceSummary}>
         <DeviceSection state={state} tabletMode={tabletMode} setTabletMode={setTabletMode} />

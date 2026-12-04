@@ -7,6 +7,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.components.media_player import (
+    BrowseMedia,
     MediaPlayerEntity,
     MediaPlayerEntityFeature,
     MediaPlayerState,
@@ -21,14 +22,20 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from .browse import FAVORITE, ITEM, browse, decode_item
 from .client import SonosPulseClient
 from .const import (
     ATTR_FADE_MINUTES,
     ATTR_FAVORITE,
+    ATTR_KIND,
     ATTR_MINUTES,
+    ATTR_QUERY,
+    ATTR_SHUFFLE,
     DOMAIN,
+    SEARCH_KINDS,
     SERVICE_CANCEL_SLEEP_TIMER,
     SERVICE_PLAY_FAVORITE,
+    SERVICE_PLAY_SEARCH,
     SERVICE_SLEEP_TIMER,
 )
 
@@ -46,6 +53,7 @@ BASE_FEATURES = (
     | MediaPlayerEntityFeature.PLAY_MEDIA
     | MediaPlayerEntityFeature.SHUFFLE_SET  # 2.20
     | MediaPlayerEntityFeature.REPEAT_SET
+    | MediaPlayerEntityFeature.BROWSE_MEDIA  # 2.21
 )
 # Sonos' own play modes -> (shuffle, repeat)
 PLAY_MODES = {
@@ -99,6 +107,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     platform.async_register_entity_service(SERVICE_CANCEL_SLEEP_TIMER, {}, "async_cancel_sleep_timer")
     platform.async_register_entity_service(
         SERVICE_PLAY_FAVORITE, {vol.Required(ATTR_FAVORITE): cv.string}, "async_play_favorite"
+    )
+    platform.async_register_entity_service(  # 2.21: "spiel Mein Heroin im Bad"
+        SERVICE_PLAY_SEARCH,
+        {
+            vol.Required(ATTR_QUERY): cv.string,
+            vol.Optional(ATTR_KIND): vol.In(SEARCH_KINDS),
+            vol.Optional(ATTR_SHUFFLE, default=False): cv.boolean,
+        },
+        "async_play_search",
     )
 
 
@@ -279,8 +296,25 @@ class _Base(MediaPlayerEntity):
         await self.async_play_favorite(source)
 
     async def async_play_media(self, media_type: str, media_id: str, **kwargs: Any) -> None:
-        """media_id = title (or id) of a Sonos favorite."""
-        await self.async_play_favorite(media_id)
+        """media_id = an entry of the media browser (2.21), else title (or id) of a Sonos favorite."""
+        await self._prepare()
+        if media_id.startswith(ITEM):
+            await self.client.play_item(decode_item(media_id), self._target_uid)
+        elif media_id.startswith(FAVORITE):
+            await self.client.play_favorite(media_id[len(FAVORITE):], self._target_uid)
+        else:
+            await self.client.play_favorite(media_id, self._target_uid)
+
+    async def async_browse_media(self, media_content_type: str | None = None,
+                                 media_content_id: str | None = None) -> BrowseMedia:
+        return await browse(self.client, media_content_id)
+
+    async def async_play_search(self, query: str, kind: str | None = None, shuffle: bool = False) -> None:
+        await self._prepare()
+        await self.client.play_search(query, self._target_uid, kind, shuffle)
+
+    async def _prepare(self) -> None:
+        """A Verbund joins its rooms first; a single room needs nothing."""
 
     async def async_play_favorite(self, favorite: str) -> None:
         await self.client.play_favorite(favorite, self._target_uid)
@@ -423,3 +457,6 @@ class VerbundPlayer(_Base):
         # assemble the Verbund first, then start the favorite on its coordinator
         await self.client.apply_scene(self.scene_id)
         await super().async_play_favorite(favorite)
+
+    async def _prepare(self) -> None:
+        await self.client.apply_scene(self.scene_id)
