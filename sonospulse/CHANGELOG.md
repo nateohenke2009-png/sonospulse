@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.21.3 – Wochen-Bugtest: drei Fehler behoben
+Wöchentlicher Test am echten System (alles stumm, danach genau wiederhergestellt).
+- **Dazuschalten nahm die alte Musik nicht mit raus:** Hatte ein Raum eigene Musik und wurde zu einem anderen Raum
+  dazugeschaltet, lief seine alte Musik unsichtbar weiter. Nach dem Entfernen zeigte der Raum „läuft“, obwohl er
+  still war, und es zählte als Hören. Jetzt endet die eigene Musik des Raums beim Dazuschalten.
+- **⏭ beim letzten Song der Warteschlange:** Der Song lief weiter, die Warteschlange galt aber als beendet – danach
+  kam bei ⏮ eine Technik-Fehlermeldung. Jetzt stoppt ⏭ am Ende (wie beim natürlichen Ende), und ⏮ holt den Song
+  zurück. Gibt es wirklich keinen Song davor/danach, kommt „Kein vorheriger Song“ bzw. „Kein weiterer Song“.
+- **Kontrast im hellen Modus:** Bei kräftig roten Covern war die Akzentfarbe zu hell (Text und Knöpfe nur 3,4–3,7 : 1).
+  Jetzt wird sie richtig berechnet und erreicht immer mindestens 4,5 : 1.
+
 ## 2.21.2 – Großer Live-Test: Fehler behoben
 Alles einmal am echten System durchgetestet (alle Lautsprecher stumm, danach genau wiederhergestellt).
 - **Spotify-Gerät „Sonos“ war weg:** Spotify hatte die gespeicherte Anmeldung nicht mehr angenommen, der Dienst stürzte

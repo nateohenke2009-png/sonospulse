@@ -141,14 +141,16 @@ class Players:
             return False
         player = self.player_of_group(self.router.group_of(uid))
         q = self.queue_of(player)
-        if q is None or not q.active:
+        if q is None:
+            return False
+        cur = q.current
+        src = cur["source"] if cur else "youtube"
+        bridge = self.router.bridges[src] if player == MAIN else player.bridge(src)
+        if not q.active and not (action == "previous" and q.still_loaded(bridge.state if bridge else None)):
             return False
         if action == "next":
             await q.next()
             return True
-        cur = q.current
-        src = cur["source"] if cur else "youtube"
-        bridge = self.router.bridges[src] if player == MAIN else player.bridge(src)
         await q.previous(bridge.state.current_position() if bridge else 0.0)
         return True
 

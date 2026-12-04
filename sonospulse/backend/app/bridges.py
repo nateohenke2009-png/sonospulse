@@ -319,5 +319,8 @@ class YouTubeBridge:
     async def command(self, action: str, position: float | None = None) -> None:
         body = {"position": position} if action == "seek" else None
         r = await self.http.post(f"{self.base}/control/{action}", json=body or {})
+        if r.status_code == 409 and action in ("next", "previous"):
+            # 2.21.3: the bridge has no further / earlier song – a sentence instead of its raw answer
+            raise ValueError("Kein weiterer Song" if action == "next" else "Kein vorheriger Song")
         if r.status_code >= 400:
             raise RuntimeError(f"yt-bridge {action}: HTTP {r.status_code} {r.text[:200]}")

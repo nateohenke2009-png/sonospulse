@@ -258,11 +258,22 @@ class PlayQueue:
                 cur = self.current
                 self.active = False
                 self._changed()
-                if natural and cur:
-                    await self.pause_source(cur["source"])  # stop Spotify autoplay from taking over
+                if cur:
+                    # stop Spotify autoplay from taking over; 2.21.3: ⏭ on the last song stops too (before,
+                    # the song played on while the queue said "nothing of ours plays" and ⏮ failed)
+                    await self.pause_source(cur["source"])
                 return False
         await self._launch(*launch)
         return True
+
+    def still_loaded(self, state: Any) -> bool:
+        """2.21.3: the queue stopped (end reached), but its last song is still loaded on the bridge ->
+        ⏮ may take it back instead of asking the bridge (which knows no earlier song: HTTP 409)."""
+        cur = self.current
+        if not cur or state is None:
+            return False
+        extra = getattr(state, "extra", {}) or {}
+        return (extra.get("uri") if cur["source"] == "spotify" else extra.get("videoId")) == cur["ref"]
 
     async def previous(self, position: float) -> None:
         async with self._lock:

@@ -2,15 +2,25 @@
 const cache = new Map();
 const FALLBACK = '255 122 89';
 
-/** Accent for the active theme: on light backgrounds a bright cover colour is too pale for text.
- *  2.8: 105 (was 120) – white text on accent buttons now reaches 4.5:1 */
+/** WCAG relative luminance (0 = black, 1 = white) of r, g, b in 0–255. */
+export function luminance(r, g, b) {
+  const f = (v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+
+// 2.21.3: at most this luminance in light mode -> white text on accent buttons ≥ 5:1 and accent text on the
+// light page ≥ 4.5:1. Before, a quick weighted sum let strong reds through (Toto red 242 66 85: only 3.7:1).
+const LIGHT_MAX_LUM = 0.15;
+
+/** Accent for the active theme: on light backgrounds a bright cover colour is too pale for text. */
 export function accentFor(rgb, theme) {
   if (theme !== 'light') return rgb;
   let [r, g, b] = rgb.split(' ').map(Number);
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  if (lum > 105) {
-    const f = 105 / lum;
-    [r, g, b] = [r, g, b].map((v) => v * f);
+  for (let i = 0; i < 40 && luminance(r, g, b) > LIGHT_MAX_LUM; i += 1) {
+    [r, g, b] = [r, g, b].map((v) => v * 0.95);
   }
   return `${Math.round(r)} ${Math.round(g)} ${Math.round(b)}`;
 }

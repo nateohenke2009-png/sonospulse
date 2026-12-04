@@ -86,13 +86,13 @@ async def lifespan(_app: FastAPI):
 
     async def queue_transport(action: str) -> bool:
         """Next / previous walk the SonosPulse queue while it is in charge."""
-        if not ctx.queue.active:
+        cur = ctx.queue.current
+        bridge = ctx.spotify if cur and cur["source"] == "spotify" else ctx.youtube
+        if not ctx.queue.active and not (action == "previous" and ctx.queue.still_loaded(bridge.state)):
             return False
         if action == "next":
             await ctx.queue.next()
         elif action == "previous":
-            cur = ctx.queue.current
-            bridge = ctx.spotify if cur and cur["source"] == "spotify" else ctx.youtube
             await ctx.queue.previous(bridge.state.current_position())
         else:
             return False
@@ -123,6 +123,7 @@ async def lifespan(_app: FastAPI):
     ctx.router.zone_pause = lambda coord: ctx.zones.transport(coord, "pause")
     ctx.router.zone_transport = ctx.zones.transport
     ctx.router.zone_release = ctx.zones.release
+    ctx.router.zone_joins = ctx.zones.room_joins
     ctx.art = ArtProxy(lambda: {sp.ip for sp in ctx.sonos.speakers.values()})
     ctx.music = MusicService(settings, ctx.router)
     ctx.lyrics = Lyrics()

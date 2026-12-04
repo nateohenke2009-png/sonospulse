@@ -28,7 +28,9 @@ Immer auf Deutsch antworten und einfach erklären.
 4. Erst nach grünem CI nach `main` (fast-forward) – dann sieht Home Assistant das Update.
    Wichtig (seit 2.14): `config.yaml` hat `image:` → HA lädt das Image. Ist es für die neue Version noch nicht da,
    schlägt das Update fehl. Darum immer erst Branch + Images, dann `main`.
-   Der Nutzer aktualisiert das Add-on selbst in HA und meldet „Fertig, aktualisiert“.
+   Seit 2026-12-04 aktualisiert Claude das Add-on selbst in HA (über Nates Chrome) und macht danach die Live-Tests.
+   **Reine Bugfixes** darf Claude ohne Nachfrage veröffentlichen (Nate, 2026-12-04). Neue Funktionen weiter nur mit OK.
+   Wöchentlicher Bug-Test (Sa 10:00, geplanter Auftrag): Anleitung im Vault `10 Projekte/SonosPulse/Anleitung Wochen-Bugtest.md`.
 
 ## Regeln aus der bisherigen Zusammenarbeit
 - Neue Funktionsideen: erst Konzept/Vorschau zeigen und fragen, dann bauen. Bei Optik darf frei gestaltet werden.

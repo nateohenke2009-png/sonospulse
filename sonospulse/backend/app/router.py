@@ -55,6 +55,7 @@ class PlaybackRouter:
         self.zone_pause = None  # async (coord) -> None
         self.zone_transport = None  # async (coord, action, position) -> None
         self.zone_release = None  # async (coord) -> None; a Sonos favorite ends the zone (2.12)
+        self.zone_joins = None  # async (uid, coord) -> None; a zone's room joins another group (2.21.3)
         self.queue_transport = None  # async (action) -> bool; SonosPulse queue (2.2)
         self.scenes = SceneStore(settings.data_dir)
         self.sleep = SleepTimers(sonos, self.pause_group, notify)
@@ -496,6 +497,8 @@ class PlaybackRouter:
         if want == is_member:
             return
         if want:
+            if self.zone_joins:  # 2.21.3: the room's own zone music ends, it plays along here now
+                await self.zone_joins(uid, coord)
             await self.sonos.join(uid, coord)
             self._align_volumes(coord, [uid])  # 2.6.4: the new room starts at the coordinator's volume
             return

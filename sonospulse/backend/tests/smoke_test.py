@@ -443,6 +443,16 @@ async def _queue():
         assert await q.next(natural=True) is False
         assert not q.active and paused == ["youtube"]
 
+        # 2.21.3: ⏭ by hand on the last song stops too, and ⏮ may take the still loaded song back
+        await q.jump(q.items[-1]["qid"])
+        assert await q.next() is False
+        assert not q.active and paused == ["youtube", "youtube"]
+        loaded = BridgeState("youtube")
+        loaded.extra = {"videoId": "C"}
+        assert q.still_loaded(loaded) and not q.still_loaded(st) and not q.still_loaded(None)
+        await q.previous(0)
+        assert q.active and started[-1] == "spotify:track:B" and q.current["ref"] == "spotify:track:B"
+
         # a phone takes over while the queue plays -> queue steps aside
         await q.jump(q.items[0]["qid"])
         q.started_at -= 20
@@ -1385,6 +1395,16 @@ async def _chef_solo():
         assert zones.zone_for_group("FLUR") is wohn
         house.groups["FLUR"].transport = "PAUSED_PLAYBACK"
         assert zones.zone_for_group("FLUR") is wohn
+
+        # 2.21.3: Wohn (own zone music) is switched into Küche's group -> its zone ends instead of playing
+        # on to nobody (live: Dining Room showed „Bohemian Rhapsody läuft“ while Sonos was stopped)
+        calls = []
+        wohn.youtube.command = lambda action, *a, **k: calls.append(action) or asyncio.sleep(0)
+        router.zone_joins = zones.room_joins
+        assert wohn.active and wohn.coordinator == "WOHN"
+        await router.set_member("KUECHE", "WOHN", True)
+        assert not wohn.active and calls == ["pause"] and "WOHN" in house.groups["KUECHE"].members, calls
+        assert zones.zone_for_group("KUECHE") is not wohn
 
 
 async def _unjoin_s1():

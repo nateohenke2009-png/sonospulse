@@ -511,6 +511,14 @@ class ZoneManager:
             zone.borrowed.clear()
             await self.end(zone, "Sonos favorite took over")
 
+    async def room_joins(self, uid: str, coord: str) -> None:
+        """2.21.3: a room that leads its own zone is switched into another group (Dazuschalten) – its zone ends.
+        Before, the zone's player went on playing to nobody: the room showed „läuft“ while Sonos was stopped,
+        counted as listening, and the zone could be taken for the group it had joined."""
+        for zone in list(self.zones.values()):
+            if zone.active and zone.coordinator == uid and zone.coordinator != coord:
+                await self.end(zone, f"room joined {coord}")
+
     async def _borrow(self, zone: ExtraZone, rooms: list[str], coord: str) -> None:
         sonos, router = self.sonos, self.router
         # 1) remember the group every room came from (a room that stays there identifies it)
