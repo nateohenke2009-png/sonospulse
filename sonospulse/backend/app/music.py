@@ -640,13 +640,20 @@ def _yt_any_item(r: dict) -> dict | None:
     return None
 
 
-async def search_all(self: MusicService, q: str, favorites: list[dict]) -> dict:
-    """One search for every source; a failing source does not hide the others."""
+async def search_all(self: MusicService, q: str, favorites: list[dict],
+                     spotify: bool = True, youtube: bool = True) -> dict:
+    """One search for every source; a failing source does not hide the others.
+    2.18: a source switched off under "Funktionen" is not asked at all."""
     low = q.lower()
     fav = [{"service": "sonos", "kind": "favorite", "id": f["id"], "title": f["title"],
             "subtitle": "Sonos-Favorit", "cover": f.get("cover", "")}
            for f in favorites if low in f["title"].lower()]
-    sp, yt = await asyncio.gather(self.spotify_search(q), self.youtube_search(q), return_exceptions=True)
+
+    async def none() -> list:
+        return []
+
+    sp, yt = await asyncio.gather(self.spotify_search(q) if spotify else none(),
+                                  self.youtube_search(q) if youtube else none(), return_exceptions=True)
     return {
         "spotify": sp if isinstance(sp, list) else [],
         "spotify_error": str(sp) if isinstance(sp, Exception) else None,

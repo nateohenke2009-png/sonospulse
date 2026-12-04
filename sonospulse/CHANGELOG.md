@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.18.0 – Beliebig viele Benutzer + Funktions-Schalter
+- **Beliebig viele Benutzer:** Oben steht weiter „Guten Abend, Nate“. Rechts daneben gibt es jetzt den Knopf
+  **+ Benutzer**. Ein **Name reicht**, ein YouTube-Music-Profil kann man dazu verknüpfen (dann erscheinen die eigenen Mixes).
+- **Auf den Namen tippen** öffnet die Liste „Wer nutzt dieses Gerät?“: antippen = dieses Handy begrüßt ab jetzt diese
+  Person. Daneben **Bearbeiten** (Name ändern, YouTube-Profil verknüpfen, entfernen) und **Niemand** für das Wohnzimmer-Tablet.
+- **Nichts geht verloren:** Die bisherigen YouTube-Profile werden beim ersten Start automatisch zu Benutzern
+  (mit ihrem Begrüßungsnamen, z. B. „Oliver“). Handys, die schon „Nate“ oder „Dad“ gehörten, bleiben so.
+  Ein neues YouTube-Profil im Reiter „YouTube Music“ wird wie bisher auch gleich ein Benutzer.
+- **Funktionen ein- und ausschalten:** ⓘ-Menü → **Funktionen**. Spotify, YouTube Music, Songtexte und Schlaf-Timer lassen sich
+  einzeln abschalten – dann verschwinden Reiter, Knöpfe und Suchergebnisse dazu ganz. Gilt für alle Geräte im Haushalt,
+  sofort und ohne Neuladen. Neue Extras bekommen ab jetzt gleich einen eigenen Schalter.
+- Die Einstellung „Begrüßung auf der Startseite“ im YouTube-Reiter ist weg – der Name kommt jetzt vom Benutzer.
+
 ## 2.17.1 – Verbund bearbeiten erreichbar
 - Spielt ein Verbund (z. B. „Wohnzimmer“) allein als dein Raum, fehlte der Weg zum Verbund-Editor – man kam nicht an den
   neuen Schalter „Im Grundriss nur … zeigen“. Jetzt hat die Karte „Dein Raum“ unten den Knopf **Verbund bearbeiten**

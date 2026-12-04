@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiGet } from '../lib/api.js';
+import { apiGet, apiPost } from '../lib/api.js';
 import { useOwner } from '../lib/owner.js';
 import { useTheme } from '../lib/theme.js';
 import { Sheet, Toggle } from './Controls.jsx';
@@ -22,6 +22,45 @@ function Row({ label, children }) {
 
 function Dot({ ok }) {
   return <span className={`mr-2 inline-block h-2 w-2 rounded-full ${ok ? 'bg-emerald-400' : 'bg-red-400'}`} />;
+}
+
+/** 2.18: ⓘ → Funktionen – switch extras on/off for the whole household (live on every device). */
+function FeaturesCard({ state, onError }) {
+  const [catalog, setCatalog] = useState([]);
+  const [busy, setBusy] = useState(null);
+  useEffect(() => { apiGet('features').then(setCatalog).catch(() => setCatalog([])); }, []);
+  if (!catalog.length) return null;
+  const on = (f) => (state?.features ? state.features[f.id] !== false : f.on);
+  const flip = async (f, v) => {
+    setBusy(f.id);
+    try { await apiPost(`features/${encodeURIComponent(f.id)}`, { on: v }); } catch (e) { onError(e); } finally { setBusy(null); }
+  };
+  const groups = [['sources', 'Musikquellen'], ['extras', 'Extras']];
+  const count = catalog.filter(on).length;
+  return (
+    <div className="mb-5 rounded-2xl surface p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Funktionen</div>
+        <div className="text-xs text-white/45">{count} von {catalog.length} an</div>
+      </div>
+      <p className="mt-1 text-xs text-white/45">Gilt für alle Geräte im Haushalt. Was aus ist, verschwindet ganz aus der App. Räume, Player, Gruppen, Szenen und Haus sind immer da.</p>
+      {groups.map(([g, title]) => {
+        const items = catalog.filter((f) => f.group === g);
+        if (!items.length) return null;
+        return (
+          <div key={g} className="mt-3">
+            <div className="text-[11px] font-semibold uppercase tracking-widest text-white/35">{title}</div>
+            <div className="divide-y divide-white/5">
+              {items.map((f) => (
+                <Toggle key={f.id} label={f.name} hint={f.hint} checked={on(f)} disabled={busy === f.id}
+                  onChange={(v) => flip(f, v)} />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 const KIND = { room: 'Raum', verbund: 'Verbund', scene: 'Szene', virtual: 'Test' };
@@ -136,10 +175,7 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
   const [frameHouse, setFrameHouse] = useFrameHouse();
   const [owner, setOwner] = useOwner();
   const [themePref, setThemePref] = useTheme();
-  const [profiles, setProfiles] = useState([]);
-  useEffect(() => {
-    if (open) apiGet('music/youtube/profiles').then(setProfiles).catch(() => setProfiles([]));
-  }, [open]);
+  const users = state?.users ?? []; // 2.18: people (name only, YouTube optional)
   const b = state?.bridges ?? {};
   const yt = b.youtube ?? {};
   const sp = b.spotify ?? {};
@@ -171,11 +207,11 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
         </div>
         <p className="mt-2 text-xs text-white/45">„Automatisch“ folgt deinem Handy bzw. Computer (tagsüber hell, nachts dunkel, wenn dort so eingestellt). Der Bilderrahmen bleibt immer dunkel.</p>
       </div>
-      {profiles.length > 0 && (
+      {users.length > 0 && (
         <div className="mb-5 rounded-2xl surface p-4">
           <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Dieses Gerät gehört</div>
           <div className="mt-2 flex flex-wrap gap-2">
-            {[...profiles.map((p) => [p.id, p.greet ? `${p.name} (${p.greet})` : p.name]), ['', 'niemand']].map(([id, label]) => (
+            {[...users.map((u) => [u.id, u.name]), ['', 'niemand']].map(([id, label]) => (
               <button key={id || 'none'} type="button" onClick={() => setOwner(id)}
                 className={`chip px-4 py-2 text-sm transition ${owner === id ? 'bg-white text-black' : 'bg-white/10 ring-1 ring-white/10'}`}>
                 {label}
@@ -183,8 +219,8 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
             ))}
           </div>
           <p className="mt-2 text-xs text-white/45">
-            Begrüßt auf diesem Gerät immer diese Person und zeigt ihre Mixes – auch wenn ihr zwischendurch ein anderes Profil anschaut.
-            „niemand“ z. B. für das Wohnzimmer-Tablet.
+            Begrüßt auf diesem Gerät immer diese Person und zeigt ihre Mixes (wenn ein YouTube-Profil verknüpft ist).
+            „niemand“ z. B. für das Wohnzimmer-Tablet. Benutzer hinzufügen: auf der Startseite rechts neben der Begrüßung.
           </p>
         </div>
       )}
@@ -198,6 +234,8 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
           „{yt.device_name || 'SonosPulse'}“ auch direkt im Cast-Menü.
         </p>
       </div>
+
+      <FeaturesCard state={state} onError={onError} />
 
       <ZoneList zones={state?.zones} command={command} onError={onError} />
 

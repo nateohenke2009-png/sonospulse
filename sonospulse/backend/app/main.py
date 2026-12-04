@@ -28,6 +28,7 @@ from .router import PlaybackRouter
 from .sonos import SonosManager
 from .diagnostics import self_test, tail_log
 from .history import History, HouseStore
+from .household import Features, Users
 from . import updates
 from .lyrics import Lyrics
 from .music import MusicService
@@ -51,6 +52,8 @@ class Ctx:
     music: MusicService
     lyrics: Lyrics
     history: History
+    users: Users
+    features: Features
     house: HouseStore
     queue: PlayQueue
     players: Players
@@ -92,6 +95,8 @@ async def lifespan(_app: FastAPI):
         data = {**ctx.zones.augment(ctx.router.snapshot()), "queue": ctx.queue.snapshot()}
         data["views"] = ctx.players.views(data)  # 2.12: every device shows its own room
         data["version"] = updates.current_version()  # 2.12.1: an old page in the app reloads itself after an update
+        data["users"] = ctx.users.list()  # 2.18: any number of people, live on every device
+        data["features"] = ctx.features.state()  # 2.18: switched-off extras disappear everywhere
         return data
 
     ctx.hub = Hub(build_state)
@@ -109,6 +114,8 @@ async def lifespan(_app: FastAPI):
     ctx.music = MusicService(settings, ctx.router)
     ctx.lyrics = Lyrics()
     ctx.history = History(settings.data_dir)
+    ctx.users = Users(settings.data_dir, ctx.music.profiles.list)
+    ctx.features = Features(settings.data_dir)
     ctx.house = HouseStore(settings.data_dir)
     ctx.queue = PlayQueue(
         settings.data_dir,
@@ -323,7 +330,8 @@ async def api_sleep_cancel(body: dict | None = Body(default=None)):
 # ---------------------------------------------------------------------- 2.2: search, queue, profiles, lyrics, diagnose
 @app.get("/api/music/search")
 async def api_music_search(q: str):
-    return await ctx.music.search_all(q, ctx.sonos.favorites)
+    f = ctx.features
+    return await ctx.music.search_all(q, ctx.sonos.favorites, spotify=f.enabled("spotify"), youtube=f.enabled("youtube"))
 
 
 @app.get("/api/history")
@@ -410,6 +418,8 @@ async def api_yt_profiles():
 @app.post("/api/music/youtube/profiles")
 async def api_yt_profile_save(body: dict = Body(...)):
     entry = await ctx.music.profiles.save(body.get("name", ""), body.get("headers", ""), body.get("id"))
+    ctx.users.ensure_for_profile(entry)  # 2.18: a new YouTube profile is also a person
+    ctx.hub.notify()
     # 2.10.3: the copied cookie is never renewed (renewing signed the session out, see YtProfiles)
     return _ok(entry)
 
@@ -422,7 +432,47 @@ async def api_yt_profile_patch(pid: str, body: dict = Body(...)):
 @app.delete("/api/music/youtube/profiles/{pid}")
 async def api_yt_profile_delete(pid: str):
     ctx.music.profiles.delete(pid)
+    ctx.hub.notify()
     return _ok()
+
+
+# ---------------------------------------------------------------------- 2.18: users + feature switches
+@app.get("/api/users")
+async def api_users():
+    return ctx.users.list()
+
+
+@app.post("/api/users")
+async def api_user_add(body: dict = Body(...)):
+    entry = ctx.users.add(body.get("name", ""), body.get("yt"))
+    ctx.hub.notify()
+    return _ok(entry)
+
+
+@app.patch("/api/users/{uid}")
+async def api_user_update(uid: str, body: dict = Body(...)):
+    entry = ctx.users.update(uid, {k: v for k, v in body.items() if k in ("name", "yt")})
+    ctx.hub.notify()
+    return _ok(entry)
+
+
+@app.delete("/api/users/{uid}")
+async def api_user_delete(uid: str):
+    ctx.users.delete(uid)
+    ctx.hub.notify()
+    return _ok()
+
+
+@app.get("/api/features")
+async def api_features():
+    return ctx.features.catalog()
+
+
+@app.post("/api/features/{fid}")
+async def api_feature_set(fid: str, body: dict = Body(...)):
+    state = ctx.features.set(fid, bool(body.get("on")))
+    ctx.hub.notify()
+    return _ok(state)
 
 
 # ---------------------------------------------------------------------- 2.9: own Google app

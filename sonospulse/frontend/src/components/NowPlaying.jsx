@@ -29,7 +29,7 @@ export function SourceBadge({ np }) {
 }
 
 export default function NowPlaying({
-  np, groupName, deviceName, clockOffset, command, onError, sleepTimer, compact = false, queue, lyrics,
+  np, groupName, deviceName, clockOffset, command, onError, sleepTimer, compact = false, queue, lyrics, sleepOn = true,
 }) {
   const [sleepOpenTick, setSleepOpenTick] = useState(0);
   const [sheet, setSheet] = useState(null); // 'queue' | 'lyrics'
@@ -61,7 +61,7 @@ export default function NowPlaying({
         <div className="flex flex-wrap items-center justify-center gap-2">
           <SourceBadge np={np} />
           {groupName && <span className="chip bg-white/5 text-white/70 ring-1 ring-white/10">{groupName}</span>}
-          <SleepBadge timer={sleepTimer} clockOffset={clockOffset} onClick={() => setSleepOpenTick((t) => t + 1)} />
+          {sleepOn && <SleepBadge timer={sleepTimer} clockOffset={clockOffset} onClick={() => setSleepOpenTick((t) => t + 1)} />}
           {hasLyrics && (
             <button type="button" onClick={() => setSheet('lyrics')}
               className="chip bg-white/10 text-white/80 ring-1 ring-white/15 transition hover:bg-white/15">
@@ -109,8 +109,8 @@ export default function NowPlaying({
           disabled={!np?.can_skip} onClick={() => run('next')}>
           <Next size={34} />
         </button>
-        <SleepTimer key={sleepOpenTick} openInitially={sleepOpenTick > 0} timer={sleepTimer} clockOffset={clockOffset}
-          groupName={groupName} command={command} onError={onError} disabled={!groupName} />
+        {sleepOn ? <SleepTimer key={sleepOpenTick} openInitially={sleepOpenTick > 0} timer={sleepTimer} clockOffset={clockOffset}
+          groupName={groupName} command={command} onError={onError} disabled={!groupName} /> : <span className="h-12 w-12" />}
       </div>
       <QueueSheet open={sheet === 'queue'} onClose={() => setSheet(null)} queue={queue} onError={onError} playing={np?.playing} />
       <LyricsSheet open={sheet === 'lyrics'} onClose={() => setSheet(null)} np={np} lyrics={lyrics} clockOffset={clockOffset} />

@@ -13,8 +13,10 @@ const TABS = [['queue', 'Als Nächstes'], ['lyrics', 'Songtext'], ['rooms', 'Rä
  * Swipe down = close, swipe left/right on the player side = next/previous song.
  * On wide screens a side panel shows the queue, lyrics or rooms.
  */
-export default function BigPlayer({ open, onClose, wide, nowPlaying, np, lyrics, clockOffset, state, command, onError }) {
-  const [tab, setTab] = useState('queue');
+export default function BigPlayer({ open, onClose, wide, nowPlaying, np, lyrics, lyricsOn = true, clockOffset, state, command, onError }) {
+  const [pick, setTab] = useState('queue');
+  const tabs = TABS.filter(([id]) => id !== 'lyrics' || lyricsOn); // 2.18: Songtexte switched off
+  const tab = tabs.some(([id]) => id === pick) ? pick : 'queue';
   const run = (action) => command('transport', { action }).catch(onError);
   const { handlers, offset } = useSwipe({
     onSwipe: (dir) => {
@@ -63,7 +65,7 @@ export default function BigPlayer({ open, onClose, wide, nowPlaying, np, lyrics,
           {wide && (
             <div className="surface flex min-h-0 flex-col rounded-[28px] p-4">
               <div className="segmented mb-3 flex gap-1 rounded-2xl p-1">
-                {TABS.map(([id, label]) => (
+                {tabs.map(([id, label]) => (
                   <button key={id} type="button" onClick={() => setTab(id)}
                     className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${tab === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
                     {label}

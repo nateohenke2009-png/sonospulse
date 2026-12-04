@@ -72,6 +72,14 @@ speichere in der Sonos-App lieber ein Album oder eine Playlist daraus als Favori
 **Mini-Player** (unten): Tippen oder nach oben wischen öffnet den großen Player. Nach links wischen =
 nächster Song, nach rechts = voriger. Im großen Player nach unten wischen = schließen.
 
+**Benutzer (ab 2.18):** Rechts neben der Begrüßung fügt **+ Benutzer** eine Person hinzu – ein Name reicht,
+ein YouTube-Music-Profil kann verknüpft werden. Auf den Namen tippen = wählen, wem dieses Gerät gehört
+(oder **Niemand**, z. B. für ein Tablet), Namen ändern oder jemanden entfernen.
+
+**Funktionen (ab 2.18):** ⓘ-Menü → **Funktionen** schaltet Spotify, YouTube Music, Songtexte und den Schlaf-Timer
+für den ganzen Haushalt ein oder aus. Was aus ist, verschwindet aus der App. Räume, Player, Gruppen, Szenen und
+das Haus sind immer da.
+
 **Lange drücken** auf eine Kachel (am PC Rechtsklick): Abspielen, Öffnen, Als Nächstes,
 Zur Warteschlange oder **In anderem Raum spielen**.
 
@@ -181,6 +189,7 @@ Am einfachsten **per Datei (ab 2.14)**:
 2. **Privates Fenster** (Strg+Umschalt+P) → **music.youtube.com** → mit dem Konto anmelden.
 3. Auf das cookies.txt-Symbol → **Current Site** → Datei speichern.
 4. SonosPulse → **Musik** → **YouTube Music** → **+ Profil** → **Datei** → Name eingeben, Datei wählen, Speichern.
+   Das Profil wird automatisch auch ein Benutzer (ab 2.18) – oder du verknüpfst es über den Namen oben → **Bearbeiten**.
 
 Ohne Add-on geht es auch mit **Cookie kopieren**: im privaten Fenster **F12** → **Netzwerk** → Filter `browse` →
 links **Startseite** klicken → Eintrag `browse?…` → **Kopfzeilen** → bei **Cookie** den ganzen Wert kopieren und einfügen.

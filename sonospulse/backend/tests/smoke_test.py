@@ -1344,6 +1344,62 @@ def test_verbund_plan_name_only():
         assert old["plan_name_only"] is False
 
 
+def test_household():
+    """2.18: YouTube profiles become users (same id), users by name only, YouTube optional; feature switches."""
+    import json as _json
+    from app.household import Features, Users
+    from app.music import YtProfiles
+
+    with tempfile.TemporaryDirectory() as d:
+        yt = YtProfiles(d)
+        yt._write([{"id": "nate", "name": "Nate", "account": "x"}, {"id": "dad", "name": "Dad", "greet": "Oli", "account": "y"}])
+        u = Users(d, yt.list)
+        assert [(x["id"], x["name"], x["yt"]) for x in u.list()] == [("nate", "Nate", "nate"), ("dad", "Oli", "dad")], u.list()
+        lena = u.add(" Lena ")
+        assert lena["name"] == "Lena" and lena["yt"] is None and lena["id"].startswith("lena-")
+        for bad in ("", "  ", "lena"):
+            try:
+                u.add(bad)
+                raise AssertionError(f"{bad!r} must fail")
+            except ValueError:
+                pass
+        try:
+            u.add("Tim", yt="nope")
+            raise AssertionError("unknown YouTube profile must fail")
+        except ValueError:
+            pass
+        assert u.update(lena["id"], {"yt": "nate"})["yt"] == "nate"
+        assert u.update(lena["id"], {"name": "Lena M.", "yt": ""}) == {**lena, "name": "Lena M.", "yt": None}
+        assert Users(d, yt.list).list()[2]["name"] == "Lena M.", "persisted, no second migration"
+        yt._write([p for p in yt.list() if p["id"] != "dad"])
+        assert u.list()[1]["yt"] is None, "deleted profile unlinks, the person stays"
+        # a profile added later in the YouTube tab becomes a person, an existing name is linked instead
+        u.ensure_for_profile({"id": "tim1", "name": "Tim"})
+        u.add("Mia")
+        u.ensure_for_profile({"id": "mia1", "name": "Mia"})
+        names = {x["name"]: x["yt"] for x in u.items}
+        assert names["Tim"] == "tim1" and names["Mia"] == "mia1" and len(u.items) == 5, u.items
+        u.delete(lena["id"])
+        assert all(x["id"] != lena["id"] for x in u.list())
+        # no profiles at all -> no users file, the household starts empty
+        with tempfile.TemporaryDirectory() as d2:
+            assert Users(d2, lambda: []).list() == [] and not (Path(d2) / "users.json").exists()
+
+        f = Features(d)
+        assert all(f.state().values()) and f.enabled("youtube")
+        assert f.set("youtube", False)["youtube"] is False
+        assert _json.loads((Path(d) / "features.json").read_text(encoding="utf-8")) == {"youtube": False}
+        assert Features(d).enabled("youtube") is False and Features(d).enabled("spotify")
+        assert f.set("youtube", True)["youtube"] is True
+        try:
+            f.set("nope", False)
+            raise AssertionError("unknown feature must fail")
+        except KeyError:
+            pass
+        assert [x["id"] for x in f.catalog()][:2] == ["spotify", "youtube"]
+    print("household (2.18) ok")
+
+
 if __name__ == "__main__":
     asyncio.run(_unjoin_s1())
     print("unjoin S1 (2.12.2) ok")
@@ -1356,6 +1412,7 @@ if __name__ == "__main__":
     test_bond_roles()
     test_scene_store()
     test_verbund_plan_name_only()
+    test_household()
     asyncio.run(_volume_scaling())
     asyncio.run(_sleep_timer())
     test_install_integration()

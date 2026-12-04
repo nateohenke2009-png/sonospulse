@@ -10,6 +10,7 @@ import SetupWizard, { useSetupWizard } from './components/SetupWizard.jsx';
 import Screensaver, { useTabletMode } from './components/Screensaver.jsx';
 import NowPlaying from './components/NowPlaying.jsx';
 import { useLyrics } from './components/Lyrics.jsx';
+import { featureOn } from './lib/features.js';
 import RoomsPanel from './components/RoomsPanel.jsx';
 import { useSonosPulse } from './hooks/useSonosPulse.js';
 import { artUrl } from './lib/api.js';
@@ -224,9 +225,12 @@ export default function App() {
   const [, , theme] = useTheme(); // 2.6: light / dark
 
   const np = state?.now_playing ?? {};
-  const lyrics = useLyrics(np);
+  const lyricsOn = featureOn(state, 'lyrics'); // 2.18: switched off → no fetch, no button, no tab
+  const lyricsAll = useLyrics(lyricsOn ? np : null);
+  const lyrics = lyricsOn ? lyricsAll : null;
   const cover = artUrl(np.cover);
   const activeGroup = state?.groups?.find((g) => g.id === state?.active_group);
+  const sleepOn = featureOn(state, 'sleep');
   const sleepTimer = (state?.sleep_timers ?? []).find(
     (t) => t.group === activeGroup?.id || activeGroup?.members.includes(t.group),
   );
@@ -309,7 +313,7 @@ export default function App() {
   const nowPlaying = (compact) => (
     <NowPlaying np={np} groupName={activeGroup?.name} deviceName={state?.bridges?.spotify?.device_name}
       clockOffset={clockOffset} command={command} onError={onError} compact={compact} sleepTimer={sleepTimer}
-      queue={state?.queue} lyrics={lyrics} />
+      queue={state?.queue} lyrics={lyrics} sleepOn={sleepOn} />
   );
 
   return (
@@ -380,7 +384,7 @@ export default function App() {
       )}
 
       <BigPlayer open={playerOpen} onClose={closePlayer} wide={desktop} nowPlaying={nowPlaying(!desktop)}
-        np={np} lyrics={lyrics} clockOffset={clockOffset} state={state} command={command} onError={onError} />
+        np={np} lyrics={lyrics} lyricsOn={lyricsOn} clockOffset={clockOffset} state={state} command={command} onError={onError} />
       <InfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} state={state} connected={connected}
         command={command} onError={onError} tabletMode={tabletMode} setTabletMode={setTabletMode} />
       <SetupWizard open={setupOpen} onClose={() => setSetupOpen(false)} state={state} onError={onError} />

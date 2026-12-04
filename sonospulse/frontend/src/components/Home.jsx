@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { apiGet, artUrl } from '../lib/api.js';
 import { useLongPress } from '../lib/gestures.js';
-import { useOwner } from '../lib/owner.js';
+import { ownerUser, useOwner } from '../lib/owner.js';
+import { featureOn } from '../lib/features.js';
 import { groupNow, sortGroups } from '../lib/groups.js';
 import { groupUnits, isVerbundPart } from '../lib/myroom.js';
 import { Sheet } from './Controls.jsx';
 import { Chevron, Disc, Folder, Pause, Play, PlayNext, Plus, Speaker } from './Icons.jsx';
+import UserSheet from './UserSheet.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 
 const CONTAINERS = new Set(['album', 'playlist', 'artist']);
@@ -208,23 +210,31 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
   const [yt, setYt] = useState(null);
   const [spotify, setSpotify] = useState(null);
   const [owner] = useOwner();
+  const [userSheet, setUserSheet] = useState(null); // 2.18: null | 'pick' | 'add'
+  const ytOn = featureOn(state, 'youtube');
+  const spOn = featureOn(state, 'spotify');
+  const users = state?.users ?? [];
   const lastId = localStorage.getItem('sonospulse.ytprofile') || '';
-  // 2.5.2: the device's owner wins over the profile last looked at in the YouTube tab
-  const profile = (owner && profiles?.find((p) => p.id === owner))
+  // 2.18: the device's owner is a user (name only, YouTube optional). Not chosen yet → the person
+  // whose YouTube profile was looked at last, like before.
+  const user = ownerUser(users, owner) ?? (owner == null ? users.find((u) => u.yt && u.yt === lastId) ?? null : null);
+  const profile = !ytOn ? null : (user?.yt && profiles?.find((p) => p.id === user.yt))
     || profiles?.find((p) => p.id === lastId) || profiles?.[0];
-  const greetName = owner === '' ? null : profile && (profile.greet || profile.name);
+  const greetName = owner === '' ? null : user?.name ?? null;
 
   useEffect(() => {
     apiGet('history').then(setHistory).catch(() => setHistory([]));
   }, [np?.title]);
-  useEffect(() => { apiGet('music/youtube/profiles').then(setProfiles).catch(() => setProfiles([])); }, []);
+  useEffect(() => {
+    if (ytOn) apiGet('music/youtube/profiles').then(setProfiles).catch(() => setProfiles([]));
+  }, [ytOn]);
   useEffect(() => {
     if (!profile) return;
     apiGet(`music/youtube/home?profile=${encodeURIComponent(profile.id)}`).then(setYt).catch((e) => setYt({ error: e.message }));
   }, [profile?.id]);
   useEffect(() => {
-    if (status?.spotify?.available) apiGet('music/spotify/library').then(setSpotify).catch(() => setSpotify({}));
-  }, [status?.spotify?.available]);
+    if (spOn && status?.spotify?.available) apiGet('music/spotify/library').then(setSpotify).catch(() => setSpotify({}));
+  }, [spOn, status?.spotify?.available]);
 
   // 2.16: playing rooms first, then A–Z; idle parts of a Verbund are shown by the Verbund
   const groups = sortGroups((state?.groups ?? []).filter((g) => !isVerbundPart(g, state)), state);
@@ -239,7 +249,27 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
     <div className="pb-4">
       <div className="mb-6 px-1">
         <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/55">{today()}</p>
-        <h2 className="text-3xl font-bold tracking-tight lg:text-4xl">{greeting()}{greetName ? `, ${greetName}` : ''}</h2>
+        <div className="flex items-center gap-3">
+          <h2 className="min-w-0 flex-1 text-3xl font-bold tracking-tight lg:text-4xl">
+            {greeting()}
+            {greetName ? (
+              <>
+                {', '}
+                <button type="button" onClick={() => setUserSheet('pick')} aria-label={`${greetName} – Benutzer wechseln`}
+                  className="inline-flex items-center gap-1 rounded-xl transition hover:text-white/80 active:scale-[0.98]">
+                  {greetName}<Chevron size={22} className="mt-1 text-white/45" />
+                </button>
+              </>
+            ) : users.length > 0 && owner == null && (
+              <button type="button" onClick={() => setUserSheet('pick')}
+                className="ml-2 align-middle text-base font-semibold text-accent">Wer bist du?</button>
+            )}
+          </h2>
+          <button type="button" onClick={() => setUserSheet('add')} aria-label="Benutzer hinzufügen" title="Benutzer hinzufügen"
+            className="glass flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold text-white/85 transition active:scale-95">
+            <Plus size={18} /><span className="hidden sm:inline">Benutzer</span>
+          </button>
+        </div>
         {scenes.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {[...(suggestion ? [suggestion] : []), ...scenes.filter((s) => s !== suggestion)].slice(0, 6).map((s) => (
@@ -262,23 +292,24 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
       )}
 
       {profile && !yt && <Row title={`Für dich · ${profile.name}`}><SkeletonRow /></Row>}
-      {yt?.warning && (
+      {ytOn && yt?.warning && (
         <div className="mb-6 rounded-2xl bg-amber-500/15 p-3 text-sm text-amber-100">
           {profile?.name} ist bei YouTube nicht angemeldet – im Reiter „YouTube Music“ neu anmelden.
         </div>
       )}
-      {yt?.shelves?.slice(0, 4).map((s, i) => (
+      {ytOn && yt?.shelves?.slice(0, 4).map((s, i) => (
         <Row key={s.title} title={i === 0 ? `${s.title} · ${profile?.name}` : s.title}>{s.items.map(card)}</Row>
       ))}
-      {profiles && !profiles.length && (
+      {ytOn && profiles && !profiles.length && (
         <div className="surface mb-7 rounded-2xl p-4 text-sm text-white/60">
           Tipp: Im Reiter „YouTube Music“ ein Profil anlegen – dann erscheinen hier deine Mixes und Playlists.
         </div>
       )}
 
-      {spotify?.playlists?.length > 0 && <Row title="Deine Spotify-Playlists">{spotify.playlists.map(card)}</Row>}
+      {spOn && spotify?.playlists?.length > 0 && <Row title="Deine Spotify-Playlists">{spotify.playlists.map(card)}</Row>}
 
       {favorites.length > 0 && <Row title="Sonos-Favoriten">{favorites.map(card)}</Row>}
+      <UserSheet open={!!userSheet} mode={userSheet ?? 'pick'} onClose={() => setUserSheet(null)} users={users} onError={onError} />
     </div>
   );
 }

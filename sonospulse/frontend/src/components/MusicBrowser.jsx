@@ -4,7 +4,8 @@ import { apiGet, apiPost, apiSend, artUrl } from '../lib/api.js';
 import { Sheet } from './Controls.jsx';
 import Home, { Eq, ItemMenu, isPlayingItem } from './Home.jsx';
 import { useLongPress } from '../lib/gestures.js';
-import { getOwner } from '../lib/owner.js';
+import { ownerProfileId } from '../lib/owner.js';
+import { featureOn } from '../lib/features.js';
 import SpotifySetup from './SpotifySetup.jsx';
 import { GoogleLogin, useYtGoogle } from './YtGoogleLogin.jsx';
 import { Chevron, Close, Disc, Play, PlayNext, Plus, Search, Shuffle, Star } from './Icons.jsx';
@@ -296,41 +297,9 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
   );
 }
 
-function GreetName({ profile, onSaved, onError }) {
-  const [edit, setEdit] = useState(false);
-  const [val, setVal] = useState('');
-  const shown = profile.greet || profile.name;
-  const save = async () => {
-    try {
-      await apiSend('PATCH', `music/youtube/profiles/${encodeURIComponent(profile.id)}`, { greet: val });
-      setEdit(false);
-      onSaved();
-    } catch (e) {
-      onError(e);
-    }
-  };
-  if (!edit) {
-    return (
-      <div className="mb-3 px-2 text-xs text-white/45">
-        Begrüßung auf der Startseite: <b className="text-white/70">„Hallo, {shown}“</b>{' '}
-        <button type="button" onClick={() => { setVal(shown); setEdit(true); }} className="font-semibold text-accent">Ändern</button>
-      </div>
-    );
-  }
-  return (
-    <div className="mb-3 flex items-center gap-2 px-1">
-      <input value={val} maxLength={30} autoFocus onChange={(e) => setVal(e.target.value)} placeholder={profile.name}
-        onKeyDown={(e) => e.key === 'Enter' && save()}
-        className="min-w-0 flex-1 select-text rounded-xl bg-white/10 px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-accent" />
-      <button type="button" onClick={save} className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-black">Speichern</button>
-      <button type="button" onClick={() => setEdit(false)} className="rounded-xl bg-white/10 px-3 py-2 text-sm">Abbrechen</button>
-    </div>
-  );
-}
-
-function YouTubeHome({ onAction, busy, onError }) {
+function YouTubeHome({ onAction, busy, onError, users }) {
   const [profiles, setProfiles] = useState(null);
-  const [active, setActive] = useState(() => getOwner() || localStorage.getItem('sonospulse.ytprofile') || '');
+  const [active, setActive] = useState(() => ownerProfileId(users));
   const [home, setHome] = useState(null);
   const [sheet, setSheet] = useState(null); // null | 'new' | profile
   const [tick, setTick] = useState(0); // reload the home page after a re-login
@@ -390,7 +359,6 @@ function YouTubeHome({ onAction, busy, onError }) {
         </div>
       )}
       {home?.account && <div className="mb-1 px-2 text-xs text-white/45">Angemeldet als <b className="text-white/70">{home.account}</b></div>}
-      {current && <GreetName profile={current} onSaved={load} onError={onError} />}
       {home?.shelves?.map((s) => <Section key={s.title} title={s.title} items={s.items} onAction={onAction} busy={busy} />)}
       {current && home && !home.error && (
         <button type="button" onClick={() => remove(current)} className="mt-2 text-xs text-white/35 hover:text-white/60">
@@ -409,7 +377,10 @@ function YouTubeHome({ onAction, busy, onError }) {
  * made for a living-room tablet, no phone needed.
  */
 export default function MusicBrowser({ state, np, command, onError, onPlayed, topSlot, wide = true, searchOpen = false, onSearchClose }) {
-  const [tab, setTab] = useState('home');
+  const [pickedTab, setTab] = useState('home');
+  // 2.18: a source switched off under ⓘ → Funktionen loses its tab (and its search results)
+  const tabs = TABS.filter(([id]) => id === 'home' || featureOn(state, id));
+  const tab = tabs.some(([id]) => id === pickedTab) ? pickedTab : 'home';
   const [menu, setMenu] = useState(null); // 2.4: long-press menu
   const [spSetup, setSpSetup] = useState(false); // 2.7: own Spotify connection
   const [query, setQuery] = useState('');
@@ -495,7 +466,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
   // opens the search field in place of that row ("Abbrechen" closes it again).
   const closeSearch = () => { setQuery(''); onSearchClose?.(); };
   const showInput = wide || searchOpen || Boolean(query);
-  const showPills = !q && !opened;
+  const showPills = !q && !opened && tabs.length > 1;
   const bar = (showInput || showPills) ? (
     <div className={`flex gap-2 pb-2.5 ${wide ? 'items-center' : 'flex-col'}`}>
       {showInput && (
@@ -518,7 +489,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
       )}
       {showPills && (
         <div className={`flex gap-1.5 ${wide ? 'shrink-0' : 'scroll-thin -mx-1 overflow-x-auto px-1'}`}>
-          {TABS.map(([id, label]) => (
+          {tabs.map(([id, label]) => (
             <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
               className={`chip shrink-0 whitespace-nowrap px-3.5 py-2 text-sm transition duration-300 ${tab === id ? 'bg-accent text-black shadow-md shadow-pure-black/25' : 'bg-white/[0.07] text-white/70 ring-1 ring-white/10 hover:text-white'}`}>
               {label}
@@ -592,7 +563,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
                     </>
                   )
             )}
-            {tab === 'youtube' && !unavailable && <YouTubeHome onAction={onAction} busy={busy} onError={onError} />}
+            {tab === 'youtube' && !unavailable && <YouTubeHome onAction={onAction} busy={busy} onError={onError} users={state?.users} />}
           </>
         )}
       </div>

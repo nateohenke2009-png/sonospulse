@@ -24,3 +24,15 @@ export function useOwner() {
   };
   return [owner, setOwner];
 }
+
+// 2.18: the owner is a USER (any number, name only; a YouTube profile can be linked). Users made
+// from the old YouTube profiles keep the profile's id, so a device chosen before 2.18 stays the same.
+export function ownerUser(users, owner = getOwner()) {
+  if (!owner) return null;
+  return (users ?? []).find((u) => u.id === owner) ?? null;
+}
+
+/** YouTube profile whose mixes this device shows first: its owner's, else the one looked at last. */
+export function ownerProfileId(users, owner = getOwner()) {
+  return ownerUser(users, owner)?.yt || localStorage.getItem('sonospulse.ytprofile') || '';
+}
