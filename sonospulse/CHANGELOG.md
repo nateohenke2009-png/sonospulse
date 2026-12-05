@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.21.4 – „Für dich“ wieder da
+- **Startseite ohne YouTube-Vorschläge:** Schickte YouTube in einer Reihe einen leeren Platz mit, brach der Server ab.
+  Dann fehlten „Für dich“, deine Lieblingssongs und deine Playlists komplett. Leere Plätze werden jetzt übersprungen.
+
 ## 2.21.3 – Wochen-Bugtest: drei Fehler behoben
 Wöchentlicher Test am echten System (alles stumm, danach genau wiederhergestellt).
 - **Dazuschalten nahm die alte Musik nicht mit raus:** Hatte ein Raum eigene Musik und wurde zu einem anderen Raum

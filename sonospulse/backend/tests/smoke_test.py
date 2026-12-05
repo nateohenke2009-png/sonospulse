@@ -495,6 +495,35 @@ def test_best_hit():
     print("best hit (2.21.2) ok")
 
 
+async def _yt_home_gaps():
+    """2.21.4: an empty slot in a YouTube home shelf broke the whole start page (500)."""
+    from app.music import MusicService, youtube_home
+
+    class FakeYtm:
+        def get_home(self, n):
+            return [None, {"title": "Mixes", "contents": [None, {"title": "A", "videoId": "v1"}, {"title": "B"}]}]
+
+        def get_liked_songs(self, n):
+            return {"tracks": [None, {"title": "L", "videoId": "v2"}]}
+
+        def get_library_playlists(self, n):
+            return [None, {"title": "P", "playlistId": "PL1"}]
+
+    class FakeProfiles:
+        async def client(self, pid):
+            return FakeYtm()
+
+        def is_google(self, pid):
+            return True
+
+    svc = MusicService.__new__(MusicService)
+    svc.profiles = FakeProfiles()
+    r = await youtube_home(svc, "nate")
+    assert [s["title"] for s in r["shelves"]] == ["Mixes", "Lieblingssongs", "Deine Playlists"], r
+    assert [i["id"] for i in r["shelves"][0]["items"]] == ["v1"]
+    print("yt home with empty slots (2.21.4) ok")
+
+
 def test_live_test_cleanup():
     """2.21.2: the muted live test's songs leave history + December recap once; everything else stays."""
     import json as _json
@@ -1716,6 +1745,7 @@ if __name__ == "__main__":
     asyncio.run(_party_queue_order())
     test_forget_spotify_login()
     test_best_hit()
+    asyncio.run(_yt_home_gaps())
     test_live_test_cleanup()
     asyncio.run(_volume_scaling())
     asyncio.run(_sleep_timer())

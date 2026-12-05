@@ -684,6 +684,8 @@ class YtProfiles:
 
 def _yt_any_item(r: dict) -> dict | None:
     """Home-shelf / library entry -> browser tile."""
+    if not isinstance(r, dict):  # 2.21.4: YouTube sometimes sends empty slots in a shelf
+        return None
     title = r.get("title", "")
     cover = _thumb(r.get("thumbnails"))
     sub = _yt_artists(r) or r.get("description") or r.get("subtitle") or ""
@@ -952,6 +954,8 @@ async def youtube_home(self: MusicService, pid: str) -> dict:
         raise RuntimeError(f"Anmeldung abgelaufen oder ungültig – bitte das Profil neu anmelden ({home})")
     shelves = []
     for shelf in home if isinstance(home, list) else []:
+        if not isinstance(shelf, dict):
+            continue
         items = [x for x in (_yt_any_item(c) for c in shelf.get("contents") or []) if x]
         if items:
             shelves.append({"title": shelf.get("title", ""), "items": items[:12]})
