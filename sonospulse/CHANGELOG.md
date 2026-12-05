@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.22.0 – Schönere Startseite
+- **Räume neu:** Räume, in denen Musik läuft oder pausiert, stehen jetzt groß mit Cover, Titel und Künstler oben.
+  Freie Räume sind kleine Kacheln darunter – das ganze Haus passt auf einen Blick, ohne seitlich zu wischen.
+  Oben steht kurz, wie viele Räume spielen und wie viele frei sind.
+- **Neu laden:** Am Seitenanfang nach unten ziehen (Handy/Tablet) oder ↻ neben der Begrüßung tippen – Weiterhören,
+  deine Mixes und Playlists werden neu geladen. „Neue Vorschläge“ bei deinen YouTube-Mixes holt frische Vorschläge.
+- **Wenn YouTube mal nicht antwortet,** steht dort jetzt ein Hinweis mit „Nochmal“ statt einer leeren Stelle.
+- **Begrüßung:** Darunter steht, was gerade wo läuft (z. B. „Bad: Bohemian Rhapsody“) oder dass es still im Haus ist.
+
 ## 2.21.4 – „Für dich“ wieder da
 - **Startseite ohne YouTube-Vorschläge:** Schickte YouTube in einer Reihe einen leeren Platz mit, brach der Server ab.
   Dann fehlten „Für dich“, deine Lieblingssongs und deine Playlists komplett. Leere Plätze werden jetzt übersprungen.

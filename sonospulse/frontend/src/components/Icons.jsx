@@ -132,3 +132,7 @@ export const Cast = ({ size = 18, ...p }) => (
 export const QrCode = ({ size = 18, ...p }) => (
   <svg {...stroke(size, p)}><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 14h3v3M21 14v.01M14 21h7v-4M17 17h.01" /></svg>
 );
+// 2.22: start page – reload
+export const Refresh = ({ size = 18, ...p }) => (
+  <svg {...stroke(size, p)}><path d="M20 11a8 8 0 0 0-14.5-4.6L4 8" /><path d="M4 4v4h4" /><path d="M4 13a8 8 0 0 0 14.5 4.6L20 16" /><path d="M20 20v-4h-4" /></svg>
+);

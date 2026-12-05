@@ -69,6 +69,10 @@ wählen, ⏯ und Lautstärke direkt auf der Karte), deine YouTube-Music-Mixes, S
 Sonos-Favoriten. Ordner-Favoriten (z. B. Künstler-Seiten) kann Sonos nur öffnen, nicht abspielen –
 speichere in der Sonos-App lieber ein Album oder eine Playlist daraus als Favorit.
 
+**Ab 2.22:** Räume mit Musik stehen groß mit Cover oben, freie Räume darunter als kleine Kacheln – so siehst du
+das ganze Haus auf einen Blick. **Neu laden:** oben am Seitenanfang nach unten ziehen (Handy/Tablet) oder ↻ neben
+der Begrüßung tippen. „Neue Vorschläge“ bei deinen YouTube-Mixes holt frische Vorschläge.
+
 **Mini-Player** (unten): Tippen oder nach oben wischen öffnet den großen Player. Nach links wischen =
 nächster Song, nach rechts = voriger. Im großen Player nach unten wischen = schließen.
 
