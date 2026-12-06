@@ -122,18 +122,21 @@ class VideoLibrary:
     async def search(self, q: str) -> dict:
         q = re.sub(r"\s+", " ", q or "").strip()[:120]
         if not q:
-            return {"videos": [], "channels": []}
-        vids, chans = await asyncio.gather(
+            return {"videos": [], "channels": [], "playlists": []}
+        vids, chans, lists = await asyncio.gather(
             self.flat(f"ytsearch30:{q}", 30),
-            # sp=EgIQAg== -> YouTube's own "only channels" filter
+            # sp=EgIQAg== / EgIQAw== -> YouTube's own "only channels" / "only playlists" filter
             self.flat(f"https://www.youtube.com/results?search_query={quote(q)}&sp=EgIQAg%3D%3D", 8),
+            # 2.23.1: audiobooks mostly come as playlists (one video per chapter)
+            self.flat(f"https://www.youtube.com/results?search_query={quote(q)}&sp=EgIQAw%3D%3D", 10),
             return_exceptions=True,
         )
-        if isinstance(vids, Exception) and isinstance(chans, Exception):
+        if all(isinstance(x, Exception) for x in (vids, chans, lists)):
             raise vids
         videos = [x for x in (video_item(e) for e in (vids.get("entries") or [] if isinstance(vids, dict) else [])) if x]
         channels = [x for x in (channel_item(e) for e in (chans.get("entries") or [] if isinstance(chans, dict) else [])) if x]
-        return {"videos": videos, "channels": channels[:8]}
+        playlists = [x for x in (playlist_item(e) for e in (lists.get("entries") or [] if isinstance(lists, dict) else [])) if x]
+        return {"videos": videos, "channels": channels[:8], "playlists": playlists[:10]}
 
     async def channel(self, cid: str) -> dict:
         if not CHANNEL_ID.match(cid or ""):
@@ -151,15 +154,66 @@ class VideoLibrary:
                             "cover": _avatar(vids.get("thumbnails"))},
                 "videos": videos, "playlists": playlists}
 
-    async def playlist(self, pid: str) -> dict:
+    async def playlist(self, pid: str, ytm=None) -> dict:
+        """2.23.1: `ytm` = the listener's logged-in YouTube (Music) client – private playlists of their own
+        account are invisible to yt-dlp without a login, ytmusicapi reads them with the profile's cookie."""
         if not PLAYLIST_ID.match(pid or ""):
             raise ValueError("Unbekannte Playlist")
-        info = await self.flat(f"https://www.youtube.com/playlist?list={pid}", 200)
+        try:
+            info = await self.flat(f"https://www.youtube.com/playlist?list={pid}", 200)
+        except RuntimeError:
+            if ytm is None:
+                raise
+            info = {}
+        if ytm is not None and not info.get("entries"):
+            return await self._account_playlist(pid, ytm)
         owner = info.get("channel") or info.get("uploader") or ""
         videos = [x for x in (video_item(e, "", "") for e in info.get("entries") or []) if x]
         return {"playlist": {"service": "video", "kind": "playlist", "id": pid, "title": info.get("title") or "",
                              "subtitle": owner or "Playlist", "cover": videos[0]["cover"] if videos else ""},
                 "videos": videos}
+
+
+    async def _account_playlist(self, pid: str, ytm) -> dict:
+        try:
+            pl = await asyncio.to_thread(ytm.get_playlist, pid, 300)
+        except Exception as exc:  # noqa: BLE001
+            raise RuntimeError(f"Playlist nicht lesbar – ist das YouTube-Profil noch angemeldet? ({exc})") from exc
+        videos = []
+        for t in pl.get("tracks") or []:
+            vid = t.get("videoId")
+            if not vid or not VIDEO_ID.match(vid):
+                continue
+            it = {"service": "video", "kind": "video", "id": vid, "title": t.get("title") or "",
+                  "subtitle": ", ".join(a.get("name", "") for a in t.get("artists") or [] if a.get("name")),
+                  "cover": cover_of(vid)}
+            if t.get("duration_seconds"):
+                it["duration"] = float(t["duration_seconds"])
+            videos.append(it)
+        owner = (pl.get("author") or {}).get("name") if isinstance(pl.get("author"), dict) else pl.get("author")
+        return {"playlist": {"service": "video", "kind": "playlist", "id": pid, "title": pl.get("title") or "",
+                             "subtitle": owner or "Playlist", "cover": videos[0]["cover"] if videos else ""},
+                "videos": videos}
+
+    async def account_playlists(self, ytm) -> list[dict]:
+        """2.23.1: the playlists of the person's own YouTube account (YouTube and YouTube Music share them)."""
+        found = await asyncio.to_thread(ytm.get_library_playlists, 100)
+        out = []
+        for p in found or []:
+            pid = p.get("playlistId") or ""
+            if pid.startswith("VL"):
+                pid = pid[2:]
+            if not PLAYLIST_ID.match(pid) or pid in ("LM", "SE"):
+                continue  # "Musik, die ich mag" / episodes are no YouTube playlists
+            thumbs = p.get("thumbnails") or []
+            cover = (thumbs[-1] or {}).get("url", "") if thumbs else ""
+            m = re.search(r"/vi/([\w-]{11})/", cover)
+            count = p.get("count")
+            out.append({"service": "video", "kind": "playlist", "id": pid, "title": p.get("title") or "",
+                        "subtitle": f"{count} Videos" if count else (p.get("author") or [{}])[0].get("name", "Playlist")
+                        if isinstance(p.get("author"), list) else "Playlist",
+                        "cover": cover_of(m.group(1)) if m else cover, "own": True})
+        return out
 
 
 class VideoStore:

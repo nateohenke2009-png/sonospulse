@@ -1821,6 +1821,33 @@ async def _videos():
         finally:
             m._yt_alternative = orig
 
+    # 2.23.1: the account's own playlists (via the linked YouTube Music profile) and private ones
+    class Ytm:
+        def get_library_playlists(self, limit=25):
+            return [{"playlistId": "LM", "title": "Musik, die ich mag"},
+                    {"playlistId": "VLPLaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "title": "Hörbücher", "count": "12",
+                     "thumbnails": [{"url": "https://i.ytimg.com/vi/TkzYlmDC3jA/hqdefault.jpg"}]},
+                    {"playlistId": "PLbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "title": "Privat", "thumbnails": []}]
+
+        def get_playlist(self, pid, limit=100):
+            return {"title": "Privat", "author": {"name": "Oliver"}, "tracks": [
+                {"videoId": "hVcmwOlJPss", "title": "Kapitel 1", "artists": [{"name": "Sprecher"}], "duration_seconds": 1800},
+                {"videoId": None, "title": "gelöscht"}]}
+
+    lib = v.VideoLibrary()
+    own = await lib.account_playlists(Ytm())
+    assert [p["id"] for p in own] == ["PLaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "PLbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"], own
+    assert own[0]["subtitle"] == "12 Videos" and own[0]["cover"].endswith("/TkzYlmDC3jA/mqdefault.jpg") and own[0]["own"]
+
+    async def private(_url, _limit):
+        return {"title": "", "entries": []}  # yt-dlp without login sees an empty / private list
+
+    lib.flat = private
+    pl = await lib.playlist("PLbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Ytm())
+    assert [x["id"] for x in pl["videos"]] == ["hVcmwOlJPss"] and pl["videos"][0]["duration"] == 1800.0
+    assert pl["playlist"]["subtitle"] == "Oliver"
+    assert (await lib.playlist("PLbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))["videos"] == []  # no login: just empty
+
     # the household switch exists
     from app.household import FEATURES
     assert "video" in FEATURES

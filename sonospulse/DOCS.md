@@ -164,9 +164,15 @@ dann oft schon nach Stunden ab. Die Schritte stehen im YouTube-Reiter unter „�
 ## Normales YouTube zum Zuhören (ab 2.23)
 **Musik → YouTube** spielt normale YouTube-Videos als Ton – gedacht für Geschichten, Hörspiele, Podcasts und Vorträge.
 Keine Anmeldung nötig.
-- **Suchen:** Im Reiter „YouTube“ sucht das Suchfeld oben nach Videos und Kanälen (statt nach Musik).
+- **Suchen:** Suchfeld auf der YouTube-Seite (oder oben in der Kopfleiste) findet Videos, Kanäle und Playlists.
+  Die Themen-Knöpfe (Hörbücher, Hörspiele, …) starten eine Suche mit einem Tipp.
 - **Weiterhören:** Wo du in einem Video aufgehört hast, wird alle paar Sekunden gespeichert. Tippen = es geht genau
-  dort weiter. ⋯ → „Von vorn abspielen“ / „Aus Weiterhören entfernen“. Fast zu Ende gehört = „Gehört“.
+  dort weiter. ⋯ → „Von vorn abspielen“ / „Aus dem Verlauf entfernen“. Fast zu Ende gehört = „Gehört“.
+- **Verlauf (ab 2.23.1):** alles Gehörte, neueste zuerst, auch fertig Gehörtes.
+- **Deine YouTube-Playlists (ab 2.23.1):** kommen aus dem eigenen Konto, wenn die Person unter ⚙ → Personen ein
+  YouTube-Music-Profil verknüpft hat (gleiches Google-Konto = gleiche Playlists). Private Playlists gehen auch.
+- **Läuft gerade (ab 2.23.1):** Läuft ein Video dieser Person in einem anderen Raum, steht es oben.
+  „Hier weiterhören“ pausiert es dort und spielt es im Raum dieses Geräts an derselben Stelle weiter.
 - **Kanäle:** Kanal antippen → neueste Videos und Playlists. „Merken“ legt ihn unter „Deine Kanäle“ ab.
 - **Für jede Person getrennt:** Gehört ein Gerät einer Person (⚙ → Dieses Gerät), zeigt der Reiter nur deren Liste.
   Auf gemeinsamen Geräten fragt er „Wer hört zu?“. Gespeichert wird in `/data/videos.json`.

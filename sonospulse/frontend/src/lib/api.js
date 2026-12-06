@@ -27,6 +27,8 @@ export async function apiGet(path) {
 
 // 2.12: the room this device controls – queue calls go to the player of that room
 let deviceRoom = null;
+/** 2.23.1: the room this device controls (null = the active group) */
+export const getDeviceRoom = () => deviceRoom;
 export function setDeviceRoom(uid) {
   const next = uid || null;
   // 2.21: the Android app follows this room on the lock screen, in the notification and in its widgets

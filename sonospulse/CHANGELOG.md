@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.23.1 – YouTube: Bibliothek, Verlauf und „Hier weiterhören“
+- **Die YouTube-Seite ist nie mehr leer:** großes Suchfeld direkt auf der Seite und Themen zum Antippen
+  (Hörbücher, Hörspiele, Gute-Nacht-Geschichten, Krimi-Hörspiele, Märchen, Podcasts). Beim ersten Besuch stehen
+  dort gleich Hörbuch-Playlists und Vorschläge.
+- **Deine YouTube-Playlists:** Die Playlists aus deinem eigenen YouTube-Konto erscheinen in deiner Bibliothek
+  (über das verknüpfte YouTube-Music-Profil – YouTube und YouTube Music teilen sich die Playlists). Auch private
+  Playlists lassen sich öffnen und abspielen. Antippen → „Alle abspielen“, die Stelle wird wie immer gemerkt.
+- **Verlauf:** alles, was du gehört hast, neueste zuerst – auch fertig Gehörtes. „Weiterhören“ zeigt nur noch,
+  was noch nicht zu Ende ist.
+- **Läuft gerade + „Hier weiterhören“:** Läuft dein Video in einem anderen Raum, steht es oben. Ein Tipp auf
+  „Hier weiterhören“ pausiert es dort und spielt es in deinem Raum an genau derselben Stelle weiter.
+- **Suche findet jetzt auch Playlists** (ganze Hörbücher stehen oft als Playlist auf YouTube).
+
 ## 2.23.0 – Normales YouTube zum Zuhören
 - **Neuer Reiter „YouTube“** unter Musik (neben YouTube Music): Geschichten, Hörspiele, Podcasts, Vorträge –
   jedes normale YouTube-Video spielt als Ton auf deinen Sonos. Suche oben findet Videos und Kanäle.

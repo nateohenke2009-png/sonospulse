@@ -37,7 +37,7 @@ from .household import Features, Users
 from . import updates
 from .lyrics import Lyrics
 from .music import MusicService
-from .players import Players
+from .players import MAIN, Players
 from .playqueue import PlayQueue
 from .video import VideoLibrary, VideoStore, queue_item as video_queue_item
 from .zones import ZoneManager
@@ -302,7 +302,7 @@ async def _expand_video(item: dict, who: str | None, resume: bool) -> list[dict]
     if kind == "video":
         return _video_items([item], who, resume)
     if kind == "playlist":
-        return _video_items((await ctx.videos.playlist(item["id"]))["videos"], who, resume)
+        return _video_items((await ctx.videos.playlist(item["id"], await _ytm_of(who)))["videos"], who, resume)
     if kind == "channel":
         return _video_items((await ctx.videos.channel(item["id"]))["videos"], who, resume)
     raise ValueError("Das kann nicht abgespielt werden")
@@ -326,17 +326,84 @@ async def api_video_channel(cid: str):
 
 
 @app.get("/api/video/playlist/{pid}")
-async def api_video_playlist(pid: str):
+async def api_video_playlist(request: Request, pid: str, user: str = ""):
     _video_on()
-    return await ctx.videos.playlist(pid)
+    return await ctx.videos.playlist(pid, await _ytm_of(_listener(request, {"user": user})))
+
+
+async def _ytm_of(who: str | None):
+    """2.23.1: the listener's logged-in YouTube (Music) client – None without a linked, valid profile."""
+    if not who:
+        return None
+    yt = next((u.get("yt") for u in ctx.users.list() if u["id"] == who), None)
+    if not yt:
+        return None
+    try:
+        return await ctx.music.profiles.client(yt)
+    except (KeyError, ValueError):
+        return None
+
+
+def _video_now(who: str) -> list[dict]:
+    """2.23.1: which rooms play a video for this person right now ("Läuft gerade" – take it over here)."""
+    out = []
+    for coord in list(ctx.sonos.groups):
+        player = ctx.players.player_of_group(coord)
+        if player is None:
+            continue
+        q = ctx.players.queue_of(player)
+        cur = q.current if q else None
+        if not q or not q.active or not cur or cur.get("client") != "YT" or cur.get("who") != who:
+            continue
+        bridge = ctx.youtube if player == MAIN else getattr(player, "youtube", None)
+        st = bridge.state if bridge else None
+        here = st is not None and (getattr(st, "extra", {}) or {}).get("videoId") == cur["ref"]
+        out.append({"coord": coord, "room": room_label(coord),
+                    "item": {"service": "video", "kind": "video", "id": cur["ref"], "title": cur.get("title", ""),
+                             "subtitle": cur.get("subtitle", ""), "cover": cur.get("cover", ""),
+                             "duration": cur.get("duration"), "channel_id": cur.get("channel_id")},
+                    "pos": round(st.current_position(), 1) if here else None,
+                    "playing": bool(here and (st.playing or st.loading))})
+    return out
+
+
+async def _take_video(coord: str, uid: str | None) -> None:
+    """2.23.1: "Hier weiterhören" – note where it is, pause it in the other room (not when it IS this room)."""
+    if coord not in ctx.sonos.groups:
+        return
+    if uid and ctx.router.group_of(uid) == coord:
+        return
+    try:
+        video_progress()
+    except Exception:  # noqa: BLE001
+        log.exception("video progress before take-over failed")
+    try:
+        await _dispatch("transport", {"action": "pause", "uid": coord, "position": None})
+    except Exception as exc:  # noqa: BLE001
+        log.info("take-over: pausing %s failed: %s", coord, exc)
+
+
+@app.get("/api/video/library")
+async def api_video_library(request: Request, user: str = ""):
+    """2.23.1: playlists of the person's own YouTube account (needs a linked YouTube Music profile)."""
+    _video_on()
+    who = _listener(request, {"user": user})
+    ytm = await _ytm_of(who)
+    if ytm is None:
+        return {"linked": False, "playlists": []}
+    try:
+        return {"linked": True, "playlists": await ctx.videos.account_playlists(ytm)}
+    except Exception as exc:  # noqa: BLE001
+        log.info("video library failed: %s", exc)
+        return {"linked": True, "playlists": [], "error": "Deine YouTube-Anmeldung ist abgelaufen – unter YouTube Music neu anmelden"}
 
 
 @app.get("/api/video/me")
 async def api_video_me(request: Request, user: str = ""):
     who = _listener(request, {"user": user})
     if not who:
-        return {"user": None, "resume": [], "saved": []}
-    return {"user": who, **ctx.vstore.view(who)}
+        return {"user": None, "resume": [], "saved": [], "now": []}
+    return {"user": who, **ctx.vstore.view(who), "now": _video_now(who)}
 
 
 @app.post("/api/video/saved")
@@ -559,6 +626,8 @@ async def api_queue(action: str, request: Request, body: dict | None = Body(defa
             if any(t.get("service") == "video" for t in items):
                 items = _video_items(items, who, resume=action == "play" and not b.get("from_start"))
         elif (b.get("item") or {}).get("service") == "video":
+            if action == "play" and b.get("take_from"):
+                await _take_video(b["take_from"], uid)  # 2.23.1: "Hier weiterhören" – stop it in the other room
             items = await _expand_video(b["item"], who, resume=action == "play" and not b.get("from_start"))
         else:
             item = b["item"]

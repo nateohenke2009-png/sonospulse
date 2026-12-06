@@ -61,7 +61,8 @@ export function useVideoActions({ user, onPlayed, onError, onNotice }) {
     busy,
     play: (item, opts = {}) => run(opts.key ?? item.id, async () => {
       const body = opts.tracks ? { tracks: opts.tracks, from: item, ...who } : { item, ...who };
-      await apiPost('queue/play', { ...body, ...(opts.fromStart ? { from_start: true } : {}) });
+      // 2.23.1: takeFrom = "Hier weiterhören" – the server pauses it in that room and continues here
+      await apiPost('queue/play', { ...body, ...(opts.fromStart ? { from_start: true } : {}), ...(opts.takeFrom ? { take_from: opts.takeFrom } : {}) });
       changed();
       onPlayed?.();
     }),
@@ -189,7 +190,7 @@ function VideoMenu({ item, me, act, onOpen, onClose, resume }) {
           <button type="button" className={btn} onClick={go(() => onOpen(channel))}><Chevron size={18} className="-rotate-90" /> Kanal „{item.subtitle}“ öffnen</button>
         )}
         {resume && (
-          <button type="button" className={`${btn} text-red-200`} onClick={go(() => act.forget(item))}><Close size={18} /> Aus „Weiterhören“ entfernen</button>
+          <button type="button" className={`${btn} text-red-200`} onClick={go(() => act.forget(item))}><Close size={18} /> Aus dem Verlauf entfernen</button>
         )}
       </div>
     </Sheet>
@@ -280,31 +281,162 @@ function ResumeCard({ r, np, busy, onPlay, onMenu }) {
 const Row = ({ children }) => <div className="scroll-thin -mx-1 flex gap-3 overflow-x-auto px-1 pb-2">{children}</div>;
 
 // ----------------------------------------------------------------- the tab
-export function VideoHome({ users, np, onOpen, onPlayed, onError, onNotice }) {
+const TOPICS = ['Hörbücher', 'Hörspiele', 'Gute-Nacht-Geschichten', 'Krimi-Hörspiele', 'Märchen', 'Podcasts'];
+
+/** 2.23.1: search right on the page + topics to tap – the tab never looks empty. */
+function DiscoverBar({ onSearch, big }) {
+  const [text, setText] = useState('');
+  const go = (t) => { const q = (t ?? text).trim(); if (q) onSearch(q); };
+  return (
+    <div className={big ? 'surface mb-6 rounded-3xl p-5 text-center sm:p-6' : 'mb-6'}>
+      {big && (<>
+        <div className="mb-3 flex justify-center"><YtLogo size={44} /></div>
+        <div className="text-lg font-bold">YouTube zum Zuhören</div>
+        <p className="mx-auto mb-4 mt-1 max-w-md text-sm text-white/60">
+          Hörbücher, Hörspiele, Geschichten, Podcasts – als Ton auf deinen Sonos.
+          SonosPulse merkt sich die Stelle – beim nächsten Mal geht es <b className="text-white/80">genau dort weiter</b>.
+        </p>
+      </>)}
+      <form onSubmit={(e) => { e.preventDefault(); go(); }} className="relative mx-auto max-w-xl">
+        <svg className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Hörbuch oder Kanal suchen" aria-label="YouTube durchsuchen"
+          enterKeyHint="search" type="text" inputMode="search" autoComplete="off" spellCheck={false}
+          className="w-full select-text rounded-2xl bg-white/[0.08] py-3 pl-11 pr-24 outline-none ring-1 ring-white/10 transition placeholder:text-white/40 focus:bg-white/10 focus:ring-2 focus:ring-accent/70" />
+        <button type="submit" disabled={!text.trim()}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-black transition active:scale-95 disabled:opacity-40">Suchen</button>
+      </form>
+      <div className={`mt-3 flex flex-wrap gap-2 ${big ? 'justify-center' : ''}`}>
+        {TOPICS.map((t) => (
+          <button key={t} type="button" onClick={() => go(t)}
+            className="chip bg-white/[0.07] px-3.5 py-1.5 text-sm text-white/80 ring-1 ring-white/10 transition hover:text-white active:scale-95">{t}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** 2.23.1: the playlists of this person's own YouTube account (via their linked YouTube Music profile). */
+function useVideoLibrary(user) {
+  const [lib, setLib] = useState(null);
+  useEffect(() => {
+    if (!user) { setLib(null); return undefined; }
+    let alive = true;
+    setLib(null);
+    apiGet(`video/library?user=${encodeURIComponent(user.id)}`).then((r) => alive && setLib(r)).catch(() => alive && setLib({ linked: true, playlists: [], error: 'Playlists gerade nicht ladbar' }));
+    return () => { alive = false; };
+  }, [user?.id]);
+  return lib;
+}
+
+/** 2.23.1: "Läuft gerade" – a video of this person in another room: continue it HERE with one tap. */
+function NowCard({ n, here, busy, onTake, onOpenPlayer }) {
+  const pct = n.item.duration && n.pos ? Math.min(100, (n.pos / n.item.duration) * 100) : 0;
+  return (
+    <div className="surface mb-3 flex items-center gap-3 overflow-hidden rounded-2xl p-2.5 pr-3">
+      <Thumb src={n.item.cover} className="aspect-video w-28 sm:w-32">
+        {pct > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-white/25"><span className="block h-full bg-[#ff0033]" style={{ width: `${pct}%` }} /></span>}
+      </Thumb>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-white/55">
+          {n.playing ? <Eq className="text-accent" /> : null}
+          {n.playing ? 'Läuft' : 'Pausiert'} {here ? 'hier' : <>in <b className="text-white/80">{n.room}</b></>}
+          {n.pos ? <span className="font-normal tabular-nums text-white/40">· {fmtLen(n.pos)}</span> : null}
+        </div>
+        <div className="line-clamp-2 text-sm font-semibold leading-snug">{n.item.title}</div>
+      </div>
+      {here ? (
+        <button type="button" onClick={onOpenPlayer} className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold ring-1 ring-white/10 transition active:scale-95">Player</button>
+      ) : (
+        <button type="button" disabled={busy} onClick={onTake}
+          className="flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-sm font-semibold text-black transition active:scale-95 disabled:opacity-50">
+          {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/20 border-t-black" /> : <Play size={16} />}
+          Hier weiterhören
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** 2.23.1: everything this person heard, newest first (incl. finished ones). */
+function History({ items, np, act, onMenu }) {
+  const [all, setAll] = useState(false);
+  if (!items.length) return null;
+  const shown = all ? items : items.slice(0, 6);
+  return (
+    <section className="mb-6">
+      <SectionTitle>Verlauf</SectionTitle>
+      <div className="space-y-0.5">
+        {shown.map((r) => (
+          <VideoRow key={`h${r.id}`} item={{ ...r, service: 'video', kind: 'video' }} np={np} busy={act.busy === `h${r.id}`}
+            pos={r.done ? 0 : r.pos} onMenu={(it) => onMenu({ ...it, pos: r.pos, done: r.done })}
+            onPlay={(it) => act.play(it, { key: `h${r.id}` })} />
+        ))}
+      </div>
+      {items.length > 6 && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-1 px-2 py-1 text-sm font-semibold text-white/60 hover:text-white">
+          {all ? 'Weniger anzeigen' : `Alle ${items.length} anzeigen`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** 2.23.1: first visit – something to tap right away instead of an empty page. */
+function Suggestions({ onOpen, act, np, onMenu }) {
+  const [res, setRes] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    apiGet(`video/search?q=${encodeURIComponent('Hörbuch komplett deutsch')}`).then((r) => alive && setRes(r)).catch(() => alive && setRes({}));
+    return () => { alive = false; };
+  }, []);
+  if (!res) return <ListSkeleton n={3} size="aspect-video w-32" />;
+  return (<>
+    {res.playlists?.length > 0 && (
+      <section className="mb-6">
+        <SectionTitle>Hörbücher als Playlist</SectionTitle>
+        <Row>{res.playlists.map((p) => <PlaylistCard key={p.id} item={p} onOpen={onOpen} />)}</Row>
+      </section>
+    )}
+    {res.videos?.length > 0 && (
+      <section className="mb-6">
+        <SectionTitle>Vorschläge</SectionTitle>
+        <div className="space-y-0.5">
+          {res.videos.slice(0, 6).map((v) => <VideoRow key={v.id} item={v} np={np} busy={act.busy === v.id} onPlay={(x) => act.play(x)} onMenu={onMenu} />)}
+        </div>
+      </section>
+    )}
+  </>);
+}
+
+export function VideoHome({ users, np, deviceGroup, onOpen, onSearch, onPlayed, onError, onNotice, onOpenPlayer }) {
   const listener = useVideoUser(users);
   const me = useVideoMe(listener.user);
+  const lib = useVideoLibrary(listener.user);
   const act = useVideoActions({ user: listener.user, onPlayed, onError, onNotice });
   const [menu, setMenu] = useState(null);
-  const resume = me?.resume ?? [];
+  const all = me?.resume ?? [];
+  const resume = all.filter((r) => !r.done);
   const saved = me?.saved ?? [];
+  const now = me?.now ?? [];
   const channels = saved.filter((s) => s.kind === 'channel');
   const kept = saved.filter((s) => s.kind !== 'channel');
-  const nothing = !listener.user || (me && !resume.length && !saved.length);
+  const ownLists = lib?.playlists ?? [];
+  const empty = !listener.user || (me && lib && !all.length && !saved.length && !ownLists.length && !now.length);
 
   return (
     <div>
       <ListenerBar users={users} {...listener} />
+      <DiscoverBar onSearch={onSearch} big={empty} />
       {listener.user && !me && <ListSkeleton size="aspect-video w-32" />}
 
-      {nothing && (
-        <div className="surface mb-5 overflow-hidden rounded-3xl p-6 text-center">
-          <div className="mb-3 flex justify-center"><YtLogo size={44} /></div>
-          <div className="text-lg font-bold">YouTube zum Zuhören</div>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-white/60">
-            Geschichten, Hörspiele, Podcasts, Vorträge – als Ton auf deinen Sonos. Such oben nach etwas.
-            Was du hörst, merkt sich SonosPulse – beim nächsten Mal geht es <b className="text-white/80">genau dort weiter</b>.
-          </p>
-        </div>
+      {now.length > 0 && (
+        <section className="mb-6">
+          <SectionTitle>Läuft gerade</SectionTitle>
+          {now.map((n) => (
+            <NowCard key={n.coord} n={n} here={n.coord === deviceGroup} busy={act.busy === `take:${n.coord}`}
+              onOpenPlayer={onOpenPlayer} onTake={() => act.play(n.item, { key: `take:${n.coord}`, takeFrom: n.coord })} />
+          ))}
+        </section>
       )}
 
       {resume.length > 0 && (
@@ -318,6 +450,20 @@ export function VideoHome({ users, np, onOpen, onPlayed, onError, onNotice }) {
           </Row>
         </section>
       )}
+
+      {ownLists.length > 0 && (
+        <section className="mb-6">
+          <SectionTitle>Deine YouTube-Playlists</SectionTitle>
+          <Row>{ownLists.map((p) => <PlaylistCard key={p.id} item={p} onOpen={onOpen} />)}</Row>
+        </section>
+      )}
+      {lib && lib.linked === false && listener.user && (
+        <div className="mb-6 rounded-2xl bg-white/[0.05] px-3 py-2.5 text-xs text-white/55 ring-1 ring-white/10">
+          Deine eigenen YouTube-Playlists erscheinen hier, sobald {listener.user.name} unter <b className="text-white/75">⚙ → Personen</b> ein
+          YouTube-Music-Profil verknüpft hat (YouTube und YouTube Music teilen sich die Playlists).
+        </div>
+      )}
+      {lib?.error && <div className="mb-6 rounded-2xl bg-amber-500/15 px-3 py-2.5 text-xs text-amber-100">{lib.error}</div>}
 
       {channels.length > 0 && (
         <section className="mb-6">
@@ -333,13 +479,16 @@ export function VideoHome({ users, np, onOpen, onPlayed, onError, onNotice }) {
             {kept.map((it) => (it.kind === 'playlist'
               ? <PlaylistRow key={`p${it.id}`} item={it} onOpen={onOpen} onMenu={setMenu} />
               : <VideoRow key={`v${it.id}`} item={it} np={np} busy={act.busy === it.id} onPlay={(x) => act.play(x)} onMenu={setMenu}
-                  pos={resume.find((r) => r.id === it.id && !r.done)?.pos} />))}
+                  pos={resume.find((r) => r.id === it.id)?.pos} />))}
           </div>
         </section>
       )}
 
+      <History items={all} np={np} act={act} onMenu={setMenu} />
+      {empty && listener.user && <Suggestions onOpen={onOpen} act={act} np={np} onMenu={setMenu} />}
+
       <VideoMenu item={menu} me={me} act={act} onOpen={onOpen} onClose={() => setMenu(null)}
-        resume={Boolean(menu && resume.some((r) => r.id === menu.id) && menu.pos !== undefined)} />
+        resume={Boolean(menu && all.some((r) => r.id === menu.id) && menu.pos !== undefined)} />
     </div>
   );
 }
@@ -389,6 +538,12 @@ export function VideoSearch({ q, users, np, onOpen, onPlayed, onError, onNotice 
         <section className="mb-5">
           <SectionTitle>Kanäle</SectionTitle>
           <Row>{res.channels.map((c) => <ChannelBubble key={c.id} item={c} onOpen={onOpen} />)}</Row>
+        </section>
+      )}
+      {res?.playlists?.length > 0 && (
+        <section className="mb-5">
+          <SectionTitle>Playlists</SectionTitle>
+          <Row>{res.playlists.map((p) => <PlaylistCard key={p.id} item={p} onOpen={onOpen} />)}</Row>
         </section>
       )}
       {res?.videos && (
@@ -486,9 +641,10 @@ export function VideoPlaylist({ item, users, np, onBack, onOpen, onPlayed, onErr
   const [menu, setMenu] = useState(null);
   useEffect(() => {
     let alive = true;
-    apiGet(`video/playlist/${encodeURIComponent(item.id)}`).then((r) => alive && setData(r)).catch((e) => alive && setData({ error: e.message }));
+    const who = user ? `?user=${encodeURIComponent(user.id)}` : '';
+    apiGet(`video/playlist/${encodeURIComponent(item.id)}${who}`).then((r) => alive && setData(r)).catch((e) => alive && setData({ error: e.message }));
     return () => { alive = false; };
-  }, [item.id]);
+  }, [item.id, user?.id]);
   const pl = { ...item, ...(data?.playlist ?? {}), cover: item.cover || data?.playlist?.cover };
   const videos = data?.videos ?? [];
   const total = videos.reduce((s, v) => s + (Number(v.duration) || 0), 0);

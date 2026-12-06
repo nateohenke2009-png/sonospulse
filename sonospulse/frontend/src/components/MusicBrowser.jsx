@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { apiGet, apiPost, apiSend } from '../lib/api.js';
+import { apiGet, apiPost, apiSend, getDeviceRoom } from '../lib/api.js';
 import { Sheet } from './Controls.jsx';
 import Home, { Eq, ItemMenu, isPlayingItem } from './Home.jsx';
 import { useLongPress } from '../lib/gestures.js';
@@ -433,7 +433,12 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
     }
   };
   const unavailable = svc && !svc.available;
-  const videoProps = { users: state?.users, np, onOpen: openItem, onPlayed, onError, onNotice: setNotice };
+  // 2.23.1: the group this device controls – "Läuft gerade" offers "Hier weiterhören" for the OTHER rooms
+  const deviceGroup = state?.groups?.find((g) => g.members?.includes(getDeviceRoom()))?.id ?? state?.active_group;
+  const videoProps = {
+    users: state?.users, np, deviceGroup, onOpen: openItem, onPlayed, onError, onNotice: setNotice, onOpenPlayer: onPlayed,
+    onSearch: (text) => { setQuery(text); rememberSearch(text); setSuggestOpen(false); },
+  };
 
   // 2.10.4: the page scrolls as a whole now – a new list starts at the top.
   // 2.19: "Zurück" returns to where you were (search results, artist page).
