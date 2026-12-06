@@ -792,8 +792,12 @@ def needs_alternative(reason: str) -> bool:
     return any(h in low for h in _ALTERNATIVE_HINTS)
 
 
-async def _yt_direct(self: MusicService, ref: str, base: str | None = None):
-    return await self.http.post(f"{base or self.yt}/control/direct", json={"videos": [ref], "client": "YTMUSIC"},
+async def _yt_direct(self: MusicService, ref: str, base: str | None = None, client: str = "YTMUSIC",
+                     position: float = 0.0):
+    body = {"videos": [ref], "client": client}
+    if position > 0:
+        body["position"] = round(position, 1)  # 2.23: continue a story where it stopped
+    return await self.http.post(f"{base or self.yt}/control/direct", json=body,
                                 timeout=60.0)  # yt-dlp may need a while on small hosts
 
 
@@ -918,10 +922,14 @@ async def start_queue_item(self: MusicService, item: dict, upcoming: dict | None
         if r.status_code >= 400:
             raise RuntimeError(f"Spotify konnte nicht starten (HTTP {r.status_code})")
     else:
-        r = await _yt_direct(self, item["ref"], yt)
+        client = "YT" if item.get("client") == "YT" else "YTMUSIC"
+        # 2.23: a video continues where its listener stopped – only once (repeat / ⏮ start from 0)
+        start = float(item.pop("start", 0) or 0)
+        r = await _yt_direct(self, item["ref"], yt, client, start)
         if r.status_code >= 400:
             reason = _yt_error(r)
-            alt = await _yt_alternative(self, item) if needs_alternative(reason) else None
+            # the "free version of the same song" only makes sense for music
+            alt = await _yt_alternative(self, item) if client == "YTMUSIC" and needs_alternative(reason) else None
             if alt:
                 log.info("YouTube %s %r: %s – playing the free version %s instead", item["ref"],
                          item.get("title"), reason, alt)
@@ -934,7 +942,8 @@ async def start_queue_item(self: MusicService, item: dict, upcoming: dict | None
                 raise RuntimeError(f"„{item.get('title') or item['ref']}“ lässt sich nicht abspielen: {reason}")
     if upcoming and upcoming["source"] == "youtube":
         # resolve the next YouTube song in the background -> shorter gap between songs
-        asyncio.create_task(self.http.post(f"{yt}/control/prefetch", json={"videoId": upcoming["ref"]}))
+        asyncio.create_task(self.http.post(f"{yt}/control/prefetch", json={
+            "videoId": upcoming["ref"], "client": "YT" if upcoming.get("client") == "YT" else "YTMUSIC"}))
 
 
 async def youtube_home(self: MusicService, pid: str) -> dict:

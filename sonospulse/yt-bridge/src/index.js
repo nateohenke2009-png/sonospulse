@@ -75,11 +75,13 @@ class CastZone {
       previous: async () => (this.direct ? this.directStep(-1) : (dash() ? false : p.previous())),
       stop: async () => (dash() ? p.doStop() : p.stop()),
       seek: async (body) => (dash() ? p.doSeek(Number(body?.position) || 0) : p.seek(Number(body?.position) || 0)),
-      direct: async (body) => this.playDirect(body?.videos, body?.client),
+      direct: async (body) => this.playDirect(body?.videos, body?.client, body?.position),
       // resolve the next queue song early (yt-dlp takes a few seconds) -> short gap between songs
       prefetch: async (body) => {
         if (/^[\w-]{6,20}$/.test(body?.videoId || '')) {
-          resolveVideo(body.videoId, 'YTMUSIC').catch((err) => log.debug('prefetch failed:', err.message));
+          // 2.23: normal YouTube videos resolve with the "YT" client (other cache key)
+          const c = body.client === 'YT' ? 'YT' : 'YTMUSIC';
+          resolveVideo(body.videoId, c).catch((err) => log.debug('prefetch failed:', err.message));
         }
         return true;
       },
@@ -87,14 +89,15 @@ class CastZone {
   }
 
   /** Play a list of video ids without a phone (dashboard / tablet). */
-  async playDirect(videos, client) {
+  async playDirect(videos, client, position = 0) {
     const list = (Array.isArray(videos) ? videos : []).filter((v) => /^[\w-]{6,20}$/.test(v));
     if (!list.length) throw new Error('no valid video ids');
     const clients = ytcr.Constants?.CLIENTS ?? {};
     this.direct = { list, index: 0, client: (client === 'YT' ? clients.YT : clients.YTMUSIC) ?? client ?? 'YTMUSIC' };
     log.info(`[${this.id}] direct playback: ${list.length} track(s)`);
     this.player.dashboard = true;
-    return this.player.doPlay({ id: list[0], client: this.direct.client }, 0);
+    // 2.23: a story continues where it stopped (seconds)
+    return this.player.doPlay({ id: list[0], client: this.direct.client }, Math.max(0, Number(position) || 0));
   }
 
   async directStep(delta) {

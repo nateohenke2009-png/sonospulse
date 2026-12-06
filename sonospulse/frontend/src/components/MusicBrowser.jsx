@@ -11,12 +11,14 @@ import { BrowserCtx, Cover, KIND, ListSkeleton, SERVICE, useDebounced } from './
 import { ArtistPage, RecentSearches, SearchFilters, SearchResults, SearchSuggestions, useSearch } from './Search.jsx';
 import SpotifySetup from './SpotifySetup.jsx';
 import { GoogleLogin, useYtGoogle } from './YtGoogleLogin.jsx';
+import { VideoChannel, VideoHome, VideoPlaylist, VideoSearch } from './VideoTab.jsx';
 import { Chevron, Close, Play, PlayNext, Plus, Search, Shuffle, Star } from './Icons.jsx';
 
 const TABS = [
   ['home', 'Für dich'], // 2.11: was "Start" – the bottom switch is called "Musik" now, no double "Start"
   ['spotify', 'Spotify'],
   ['youtube', 'YouTube Music'],
+  ['video', 'YouTube'], // 2.23: normal YouTube videos as sound (stories, audio plays) – per person
 ];
 const CONTAINERS = new Set(['album', 'playlist', 'artist']);
 const isContainer = (it) => it.service !== 'sonos' && CONTAINERS.has(it.kind);
@@ -362,8 +364,13 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
   const [focused, setFocused] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const input = useRef(null);
+  // 2.23: four sources no longer fit on a phone – keep the chosen pill in view (the row scrolls sideways)
+  const activePill = useRef(null);
   const q = useDebounced(query.trim(), 260);
-  const search = useSearch(q, state, status);
+  useEffect(() => { activePill.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [tab, q, opened]);
+  // 2.23: in the YouTube tab the search looks for videos and channels instead of music
+  const videoMode = tab === 'video';
+  const search = useSearch(videoMode ? '' : q, state, status);
   const activeName = state?.groups?.find((g) => g.id === state?.active_group)?.name;
 
   useEffect(() => { apiGet('music/status').then(setStatus).catch(() => setStatus({})); }, []);
@@ -416,7 +423,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
     return () => clearTimeout(t);
   }, [notice]);
 
-  const svc = tab === 'home' ? null : status?.[tab];
+  const svc = tab === 'home' || tab === 'video' ? null : status?.[tab];
   const playIn = async (uid, item) => {
     try {
       await command('activate_group', { uid });
@@ -426,6 +433,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
     }
   };
   const unavailable = svc && !svc.available;
+  const videoProps = { users: state?.users, np, onOpen: openItem, onPlayed, onError, onNotice: setNotice };
 
   // 2.10.4: the page scrolls as a whole now – a new list starts at the top.
   // 2.19: "Zurück" returns to where you were (search results, artist page).
@@ -447,8 +455,8 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
   const showInput = wide || searchOpen || Boolean(query);
   const showPills = !q && !opened && tabs.length > 1;
   const showRecent = showInput && focused && !query.trim() && !opened;
-  const showSuggest = showInput && focused && suggestOpen && Boolean(query.trim()) && featureOn(state, 'youtube');
-  const showFilters = Boolean(q) && !opened && !showSuggest;
+  const showSuggest = showInput && focused && suggestOpen && Boolean(query.trim()) && featureOn(state, 'youtube') && !videoMode;
+  const showFilters = Boolean(q) && !opened && !showSuggest && !videoMode;
   const bar = (showInput || showPills) ? (
     <div className="pb-2.5">
     <div className={`flex gap-2 ${wide ? 'items-center' : 'flex-col'}`}>
@@ -456,7 +464,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
         <div className={`flex items-center gap-1 ${wide ? 'min-w-0 flex-1' : ''}`}>
           <div className="relative min-w-0 flex-1">
             <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
-            <input ref={input} value={query} placeholder="Songs, Künstler, Alben suchen" aria-label="Suchen"
+            <input ref={input} value={query} placeholder={videoMode ? 'YouTube-Videos, Kanäle suchen' : 'Songs, Künstler, Alben suchen'} aria-label="Suchen"
               onChange={(e) => { setQuery(e.target.value); setSuggestOpen(true); }}
               onFocus={() => setFocused(true)} onBlur={() => setTimeout(() => setFocused(false), 150)}
               autoFocus={!wide} enterKeyHint="search" type="text" inputMode="search" autoComplete="off" spellCheck={false}
@@ -481,6 +489,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
         <div className={`flex gap-1.5 ${wide ? 'shrink-0' : 'scroll-thin -mx-1 overflow-x-auto px-1'}`}>
           {tabs.map(([id, label]) => (
             <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
+              ref={tab === id ? activePill : undefined}
               className={`chip shrink-0 whitespace-nowrap px-3.5 py-2 text-sm transition duration-300 ${tab === id ? 'bg-accent text-black shadow-md shadow-pure-black/25' : 'bg-white/[0.07] text-white/70 ring-1 ring-white/10 hover:text-white'}`}>
               {label}
             </button>
@@ -506,10 +515,16 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
       )}
 
       <div className="overflow-x-hidden pb-2">
-        {opened ? (
+        {opened?.service === 'video' ? (
+          opened.kind === 'channel'
+            ? <VideoChannel key={opened.id} item={opened} {...videoProps} onBack={back} />
+            : <VideoPlaylist key={opened.id} item={opened} {...videoProps} onBack={back} />
+        ) : opened ? (
           opened.kind === 'artist' && opened.service !== 'sonos'
             ? <ArtistPage item={opened} onBack={back} onAction={onAction} busy={busy} onError={onError} onPlayed={onPlayed} onNotice={setNotice} />
             : <Detail item={opened} onBack={back} onError={onError} onPlayed={onPlayed} onNotice={setNotice} />
+        ) : q && videoMode ? (
+          <VideoSearch q={q} {...videoProps} />
         ) : q ? (
           <SearchResults q={q} search={search} filter={filter} onFilter={setFilter} onAction={onAction} busy={busy} />
         ) : (
@@ -546,6 +561,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
                     </>
                   )
             )}
+            {tab === 'video' && <VideoHome {...videoProps} />}
             {tab === 'youtube' && !unavailable && <YouTubeHome onAction={onAction} busy={busy} onError={onError} users={state?.users} />}
           </>
         )}

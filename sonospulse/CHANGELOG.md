@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.23.0 – Normales YouTube zum Zuhören
+- **Neuer Reiter „YouTube“** unter Musik (neben YouTube Music): Geschichten, Hörspiele, Podcasts, Vorträge –
+  jedes normale YouTube-Video spielt als Ton auf deinen Sonos. Suche oben findet Videos und Kanäle.
+- **Weiterhören genau an der Stelle:** SonosPulse merkt sich, wo du in einem Video aufgehört hast, und macht beim
+  nächsten Mal dort weiter – auch nach Pausen, Raumwechsel oder Neustart. Die Karte zeigt, wie viel noch fehlt
+  („noch 13 Min“) oder „Gehört“. Im ⋯-Menü: „Von vorn abspielen“ und „Aus Weiterhören entfernen“.
+- **Kanäle und Playlists:** Kanal öffnen (neueste Videos + Playlists), „Neueste abspielen“, Kanäle und Playlists
+  **merken** – sie stehen dann unter „Deine Kanäle“ bzw. „Gemerkt“.
+- **Jede Person hat ihr eigenes YouTube:** Auf einem Gerät mit Besitzer (⚙ → Dieses Gerät) siehst du nur deine
+  eigene Liste. Auf einem gemeinsamen Gerät (Tablet) fragt der Reiter „Wer hört zu?“. Videos erscheinen nie im
+  gemeinsamen „Weiterhören“ der Startseite.
+- Lässt sich unter ⚙ → Funktionen → „YouTube (Videos)“ ausschalten. Keine Anmeldung nötig.
+
 ## 2.22.0 – Schönere Startseite
 - **Räume neu:** Räume, in denen Musik läuft oder pausiert, stehen jetzt groß mit Cover, Titel und Künstler oben.
   Freie Räume sind kleine Kacheln darunter – das ganze Haus passt auf einen Blick, ohne seitlich zu wischen.

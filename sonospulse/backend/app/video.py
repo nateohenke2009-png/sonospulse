@@ -1,0 +1,283 @@
+"""
+2.23: normal YouTube (videos, channels, playlists) – listened to as audio, like stories and audio plays.
+
+Search / channels / playlists come from yt-dlp's flat extraction (no login, no API key).
+Playback goes through the same yt-bridge as YouTube Music, only with the "YT" client.
+
+Everything personal is PER USER (/data/videos.json) and never mixed:
+  resume  – what this person listened to, with the position to continue at ("Weiterhören")
+  saved   – channels, playlists and videos this person keeps ("Deine Kanäle", "Gemerkt")
+Videos never go into the household's shared "Weiterhören" (history.py), so nobody sees another
+person's YouTube on their device.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+import time
+from pathlib import Path
+from urllib.parse import quote
+
+log = logging.getLogger("sonospulse.video")
+
+VIDEO_ID = re.compile(r"^[\w-]{11}$")
+CHANNEL_ID = re.compile(r"^UC[\w-]{22}$")
+PLAYLIST_ID = re.compile(r"^[\w-]{12,64}$")
+MAX_RESUME = 40
+MAX_SAVED = 200
+DONE_LEFT_S = 25.0  # less than this left (or 97 %) -> counts as heard to the end
+CACHE_S = 600.0
+
+
+def cover_of(vid: str) -> str:
+    # stable link without an expiring signature (the search result's hq720 links carry one)
+    return f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg"
+
+
+def _avatar(thumbs) -> str:
+    best = ""
+    for t in thumbs or []:
+        url = (t or {}).get("url") or ""
+        if url.startswith("//"):
+            url = "https:" + url
+        if url.startswith("https://"):
+            best = url
+            if t.get("id") in ("avatar_uncropped",):
+                break
+    # yt3 avatars come as =s88 / =s0 -> a size that looks sharp on a phone
+    return re.sub(r"=s\d+(-[^/]*)?$", "=s240-c-k-c0x00ffffff-no-rj", best) if "yt3." in best or "ggpht" in best else best
+
+
+def video_item(e: dict, channel: str = "", channel_id: str = "") -> dict | None:
+    vid = e.get("id")
+    if not vid or not VIDEO_ID.match(str(vid)) or e.get("live_status") in ("is_live", "is_upcoming"):
+        return None
+    if (e.get("ie_key") or "Youtube") != "Youtube":
+        return None
+    item = {"service": "video", "kind": "video", "id": vid, "title": e.get("title") or "",
+            "subtitle": e.get("channel") or e.get("uploader") or channel or "",
+            "cover": cover_of(vid)}
+    cid = e.get("channel_id") or channel_id
+    if cid:
+        item["channel_id"] = cid
+    if e.get("duration"):
+        item["duration"] = float(e["duration"])
+    return item
+
+
+def channel_item(e: dict) -> dict | None:
+    cid = e.get("channel_id") or e.get("id")
+    if not cid or not CHANNEL_ID.match(str(cid)):
+        return None
+    return {"service": "video", "kind": "channel", "id": cid, "title": e.get("channel") or e.get("title") or "",
+            "subtitle": "Kanal", "cover": _avatar(e.get("thumbnails"))}
+
+
+def playlist_item(e: dict, channel: str = "") -> dict | None:
+    pid = e.get("id")
+    if not pid or not PLAYLIST_ID.match(str(pid)) or (e.get("ie_key") not in (None, "YoutubeTab")):
+        return None
+    thumbs = e.get("thumbnails") or []
+    m = re.search(r"/vi/([\w-]{11})/", (thumbs[0] or {}).get("url", "")) if thumbs else None
+    sub = e.get("uploader") if e.get("uploader") not in (None, "Playlist") else channel
+    return {"service": "video", "kind": "playlist", "id": pid, "title": e.get("title") or "",
+            "subtitle": sub or "Playlist", "cover": cover_of(m.group(1)) if m else ""}
+
+
+class VideoLibrary:
+    """yt-dlp lookups (blocking -> threads) with a short cache."""
+
+    def __init__(self, cookies: str | None = None) -> None:
+        self.cookies = cookies
+        self._cache: dict[str, tuple[float, dict]] = {}
+
+    def _flat(self, url: str, limit: int) -> dict:
+        import yt_dlp  # lazy: only needed when the video tab is used
+        opts = {
+            "quiet": True, "no_warnings": True, "skip_download": True,
+            "extract_flat": "in_playlist", "playlistend": limit, "socket_timeout": 15,
+            # German titles instead of YouTube's automatic English translation
+            "extractor_args": {"youtube": {"lang": ["de"]}},
+        }
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            return ydl.extract_info(url, download=False) or {}
+
+    async def flat(self, url: str, limit: int) -> dict:
+        key = f"{limit}:{url}"
+        hit = self._cache.get(key)
+        if hit and time.monotonic() - hit[0] < CACHE_S:
+            return hit[1]
+        try:
+            info = await asyncio.to_thread(self._flat, url, limit)
+        except Exception as exc:  # noqa: BLE001 – yt-dlp raises its own DownloadError types
+            msg = str(exc).replace("ERROR: ", "").split("\n")[0][:200]
+            raise RuntimeError(f"YouTube antwortet nicht: {msg}") from exc
+        self._cache[key] = (time.monotonic(), info)
+        if len(self._cache) > 80:
+            self._cache.pop(next(iter(self._cache)))
+        return info
+
+    async def search(self, q: str) -> dict:
+        q = re.sub(r"\s+", " ", q or "").strip()[:120]
+        if not q:
+            return {"videos": [], "channels": []}
+        vids, chans = await asyncio.gather(
+            self.flat(f"ytsearch30:{q}", 30),
+            # sp=EgIQAg== -> YouTube's own "only channels" filter
+            self.flat(f"https://www.youtube.com/results?search_query={quote(q)}&sp=EgIQAg%3D%3D", 8),
+            return_exceptions=True,
+        )
+        if isinstance(vids, Exception) and isinstance(chans, Exception):
+            raise vids
+        videos = [x for x in (video_item(e) for e in (vids.get("entries") or [] if isinstance(vids, dict) else [])) if x]
+        channels = [x for x in (channel_item(e) for e in (chans.get("entries") or [] if isinstance(chans, dict) else [])) if x]
+        return {"videos": videos, "channels": channels[:8]}
+
+    async def channel(self, cid: str) -> dict:
+        if not CHANNEL_ID.match(cid or ""):
+            raise ValueError("Unbekannter Kanal")
+        base = f"https://www.youtube.com/channel/{cid}"
+        vids, lists = await asyncio.gather(self.flat(f"{base}/videos", 60), self.flat(f"{base}/playlists", 30),
+                                           return_exceptions=True)
+        if isinstance(vids, Exception):
+            raise vids
+        name = vids.get("channel") or vids.get("uploader") or re.sub(r" - Videos$", "", vids.get("title") or "")
+        videos = [x for x in (video_item(e, name, cid) for e in vids.get("entries") or []) if x]
+        playlists = [] if isinstance(lists, Exception) else [
+            x for x in (playlist_item(e, name) for e in lists.get("entries") or []) if x]
+        return {"channel": {"service": "video", "kind": "channel", "id": cid, "title": name, "subtitle": "Kanal",
+                            "cover": _avatar(vids.get("thumbnails"))},
+                "videos": videos, "playlists": playlists}
+
+    async def playlist(self, pid: str) -> dict:
+        if not PLAYLIST_ID.match(pid or ""):
+            raise ValueError("Unbekannte Playlist")
+        info = await self.flat(f"https://www.youtube.com/playlist?list={pid}", 200)
+        owner = info.get("channel") or info.get("uploader") or ""
+        videos = [x for x in (video_item(e, "", "") for e in info.get("entries") or []) if x]
+        return {"playlist": {"service": "video", "kind": "playlist", "id": pid, "title": info.get("title") or "",
+                             "subtitle": owner or "Playlist", "cover": videos[0]["cover"] if videos else ""},
+                "videos": videos}
+
+
+class VideoStore:
+    """Per-user "Weiterhören" (with position) and saved channels / playlists / videos."""
+
+    def __init__(self, data_dir: str) -> None:
+        self.path = Path(data_dir) / "videos.json"
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        self.data: dict[str, dict] = data if isinstance(data, dict) else {}
+        self._dirty_at = 0.0
+
+    def _user(self, uid: str) -> dict:
+        if not uid:
+            raise ValueError("Wähle zuerst, wer zuhört")
+        u = self.data.setdefault(uid, {})
+        u.setdefault("resume", [])
+        u.setdefault("saved", [])
+        return u
+
+    def save(self) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.data, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(self.path)
+        except OSError as exc:
+            log.debug("videos save failed: %s", exc)
+
+    # ------------------------------------------------------------------ read
+    def view(self, uid: str) -> dict:
+        u = self.data.get(uid) or {}
+        return {"resume": list(u.get("resume") or []), "saved": list(u.get("saved") or [])}
+
+    def position(self, uid: str | None, vid: str) -> float:
+        """Where this person stopped in this video (0 = from the start / heard to the end)."""
+        for r in (self.data.get(uid or "") or {}).get("resume") or []:
+            if r.get("id") == vid:
+                return 0.0 if r.get("done") else float(r.get("pos") or 0)
+        return 0.0
+
+    # ------------------------------------------------------------------ write
+    def started(self, uid: str, item: dict) -> None:
+        """A video was started: to the top of this person's list (position stays)."""
+        if not uid or not VIDEO_ID.match(str(item.get("id") or item.get("ref") or "")):
+            return
+        vid = item.get("id") or item["ref"]
+        u = self._user(uid)
+        old = next((r for r in u["resume"] if r["id"] == vid), {})
+        entry = {"id": vid, "title": item.get("title") or old.get("title") or "",
+                 "subtitle": item.get("subtitle") or old.get("subtitle") or "",
+                 "cover": item.get("cover") or old.get("cover") or cover_of(vid),
+                 "duration": item.get("duration") or old.get("duration"),
+                 "pos": 0.0 if old.get("done") else float(old.get("pos") or 0), "at": int(time.time())}
+        if item.get("channel_id") or old.get("channel_id"):
+            entry["channel_id"] = item.get("channel_id") or old.get("channel_id")
+        u["resume"] = [entry] + [r for r in u["resume"] if r["id"] != vid]
+        u["resume"] = u["resume"][:MAX_RESUME]
+        self.save()
+
+    def progress(self, uid: str, vid: str, pos: float, duration: float | None) -> None:
+        u = self.data.get(uid)
+        if not u:
+            return
+        for r in u.get("resume") or []:
+            if r["id"] != vid:
+                continue
+            dur = float(duration or r.get("duration") or 0)
+            if dur:
+                r["duration"] = dur
+            done = bool(dur) and (pos >= dur - DONE_LEFT_S or pos >= dur * 0.97)
+            changed = abs(float(r.get("pos") or 0) - pos) >= 4 or bool(r.get("done")) != done
+            r["pos"] = round(pos, 1)
+            r["done"] = done
+            r["at"] = int(time.time())
+            if changed:
+                self.save()
+            return
+
+    def forget(self, uid: str, vid: str) -> None:
+        u = self._user(uid)
+        u["resume"] = [r for r in u["resume"] if r["id"] != vid]
+        self.save()
+
+    def toggle_saved(self, uid: str, item: dict) -> bool:
+        """Keep / un-keep a channel, playlist or video. Returns True when it is kept now."""
+        kind, iid = item.get("kind"), str(item.get("id") or "")
+        ok = {"channel": CHANNEL_ID, "playlist": PLAYLIST_ID, "video": VIDEO_ID}.get(kind)
+        if not ok or not ok.match(iid):
+            raise ValueError("Das kann man nicht merken")
+        u = self._user(uid)
+        if any(s["kind"] == kind and s["id"] == iid for s in u["saved"]):
+            u["saved"] = [s for s in u["saved"] if not (s["kind"] == kind and s["id"] == iid)]
+            self.save()
+            return False
+        entry = {k: item[k] for k in ("service", "kind", "id", "title", "subtitle", "cover", "duration", "channel_id")
+                 if item.get(k) not in (None, "")}
+        entry["service"] = "video"
+        u["saved"] = ([entry] + u["saved"])[:MAX_SAVED]
+        self.save()
+        return True
+
+    def drop_user(self, uid: str) -> None:
+        if self.data.pop(uid, None) is not None:
+            self.save()
+
+
+def queue_item(item: dict, uid: str | None, start: float = 0.0) -> dict:
+    """A video as an item of SonosPulse's play queue (played by the yt-bridge with the "YT" client)."""
+    out = {"source": "youtube", "client": "YT", "ref": item["id"], "title": item.get("title", ""),
+           "subtitle": item.get("subtitle", ""), "cover": item.get("cover") or cover_of(item["id"]),
+           "duration": item.get("duration")}
+    if uid:
+        out["who"] = uid
+    if start > 5:
+        out["start"] = round(start, 1)
+    if item.get("channel_id"):
+        out["channel_id"] = item["channel_id"]
+    return out

@@ -39,6 +39,7 @@ from .lyrics import Lyrics
 from .music import MusicService
 from .players import Players
 from .playqueue import PlayQueue
+from .video import VideoLibrary, VideoStore, queue_item as video_queue_item
 from .zones import ZoneManager
 
 settings = load_settings()
@@ -65,9 +66,27 @@ class Ctx:
     art: ArtProxy
     diary: Diary
     party: Party
+    videos: VideoLibrary
+    vstore: VideoStore
 
 
 ctx = Ctx()
+
+
+def video_progress() -> None:
+    """2.23: the position of every video that plays for somebody -> their "Weiterhören"."""
+    pairs = [(ctx.queue, ctx.youtube)]
+    pairs += [(z.queue, z.youtube) for z in ctx.zones.zones.values() if getattr(z, "queue", None) and getattr(z, "youtube", None)]
+    for q, bridge in pairs:
+        cur = q.current
+        if not q.active or not cur or cur.get("client") != "YT" or not cur.get("who"):
+            continue
+        st = bridge.state
+        if (getattr(st, "extra", {}) or {}).get("videoId") != cur["ref"] or st.loading:
+            continue
+        pos = st.current_position()
+        if pos > 3:
+            ctx.vstore.progress(cur["who"], cur["ref"], pos, st.duration or cur.get("duration"))
 
 
 @asynccontextmanager
@@ -134,6 +153,8 @@ async def lifespan(_app: FastAPI):
     ctx.users = Users(settings.data_dir, ctx.music.profiles.list)
     ctx.music.profiles.on_change = lambda: ctx.hub.notify()  # 2.20: login lost/back -> live to Home Assistant
     ctx.features = Features(settings.data_dir)
+    ctx.videos = VideoLibrary()  # 2.23: normal YouTube (search, channels, playlists)
+    ctx.vstore = VideoStore(settings.data_dir)  # 2.23: per person "Weiterhören" + saved channels
     ctx.house = HouseStore(settings.data_dir)
     ctx.queue = PlayQueue(
         settings.data_dir,
@@ -167,10 +188,26 @@ async def lifespan(_app: FastAPI):
                 log.exception("diary tick failed")
 
     diary_task = asyncio.create_task(diary_loop())
+
+    async def video_loop() -> None:
+        """2.23: every 10 s note where each person is in the video that plays for them (stories continue there)."""
+        while True:
+            await asyncio.sleep(10)
+            try:
+                video_progress()
+            except Exception:  # noqa: BLE001
+                log.exception("video progress tick failed")
+
+    video_task = asyncio.create_task(video_loop())
     log.info("SonosPulse API ready on :%d", settings.http_port)
     yield
     keepalive.cancel()
     diary_task.cancel()
+    video_task.cancel()
+    try:
+        video_progress()  # the last position before a restart / update
+    except Exception:  # noqa: BLE001
+        pass
     ctx.diary.flush_all()
     await ctx.zones.stop()
     await ctx.sonos.stop()
@@ -234,6 +271,90 @@ def _claim(request: Request | None, uid: str | None = None) -> None:
     sp = ctx.sonos.speakers.get(uid) if uid else None
     coord = (sp.group if sp else None) or ctx.router.active_group
     ctx.diary.claim(coord, request.headers.get(USER_HEADER) or None)
+
+
+# ---------------------------------------------------------------------- 2.23: normal YouTube (videos)
+def _listener(request: Request | None, body: dict | None = None) -> str | None:
+    """Who listens: picked in the video tab (shared tablet), else the owner of the device."""
+    who = str((body or {}).get("user") or "").strip() or (request.headers.get(USER_HEADER) if request else None) or None
+    if who:
+        try:
+            ctx.users.get(who)
+        except KeyError:
+            return None
+    return who
+
+
+def _video_items(videos: list[dict], who: str | None, resume: bool) -> list[dict]:
+    out = []
+    for i, v in enumerate(videos):
+        if v.get("service") != "video" or v.get("kind", "video") != "video" or not v.get("id"):
+            continue
+        start = ctx.vstore.position(who, v["id"]) if resume and i == 0 else 0.0
+        out.append(video_queue_item(v, who, start))
+    return out
+
+
+async def _expand_video(item: dict, who: str | None, resume: bool) -> list[dict]:
+    if not ctx.features.enabled("video"):
+        raise ValueError("YouTube-Videos sind ausgeschaltet (⚙ → Funktionen)")
+    kind = item.get("kind")
+    if kind == "video":
+        return _video_items([item], who, resume)
+    if kind == "playlist":
+        return _video_items((await ctx.videos.playlist(item["id"]))["videos"], who, resume)
+    if kind == "channel":
+        return _video_items((await ctx.videos.channel(item["id"]))["videos"], who, resume)
+    raise ValueError("Das kann nicht abgespielt werden")
+
+
+def _video_on() -> None:
+    if not ctx.features.enabled("video"):
+        raise ValueError("YouTube-Videos sind ausgeschaltet (⚙ → Funktionen)")
+
+
+@app.get("/api/video/search")
+async def api_video_search(q: str):
+    _video_on()
+    return await ctx.videos.search(q)
+
+
+@app.get("/api/video/channel/{cid}")
+async def api_video_channel(cid: str):
+    _video_on()
+    return await ctx.videos.channel(cid)
+
+
+@app.get("/api/video/playlist/{pid}")
+async def api_video_playlist(pid: str):
+    _video_on()
+    return await ctx.videos.playlist(pid)
+
+
+@app.get("/api/video/me")
+async def api_video_me(request: Request, user: str = ""):
+    who = _listener(request, {"user": user})
+    if not who:
+        return {"user": None, "resume": [], "saved": []}
+    return {"user": who, **ctx.vstore.view(who)}
+
+
+@app.post("/api/video/saved")
+async def api_video_saved(request: Request, body: dict = Body(...)):
+    who = _listener(request, body)
+    if not who:
+        raise ValueError("Wähle zuerst, wer zuhört")
+    kept = ctx.vstore.toggle_saved(who, body.get("item") or {})
+    return _ok({"kept": kept, **ctx.vstore.view(who)})
+
+
+@app.post("/api/video/forget")
+async def api_video_forget(request: Request, body: dict = Body(...)):
+    who = _listener(request, body)
+    if not who:
+        raise ValueError("Wähle zuerst, wer zuhört")
+    ctx.vstore.forget(who, str(body.get("id") or ""))
+    return _ok(ctx.vstore.view(who))
 
 
 # ---------------------------------------------------------------------- state
@@ -431,9 +552,14 @@ async def api_queue(action: str, request: Request, body: dict | None = Body(defa
     else:
         q = ctx.players.view_queue(uid) or ctx.queue
     if action in ("play", "next", "add"):
+        who = _listener(request, b)
         if b.get("tracks"):
             # 2.3: already expanded songs, e.g. "play this playlist from song 5 on"
             items = [t for t in b["tracks"] if isinstance(t, dict)]
+            if any(t.get("service") == "video" for t in items):
+                items = _video_items(items, who, resume=action == "play" and not b.get("from_start"))
+        elif (b.get("item") or {}).get("service") == "video":
+            items = await _expand_video(b["item"], who, resume=action == "play" and not b.get("from_start"))
         else:
             item = b["item"]
             radio = (action == "play" and item.get("service") == "youtube" and item.get("kind") == "song"
@@ -443,7 +569,13 @@ async def api_queue(action: str, request: Request, body: dict | None = Body(defa
             random.shuffle(items)
         await {"play": q.play_now, "next": q.play_next, "add": q.add}[action](items)
         if action == "play":
-            ctx.history.add(b.get("from") or b.get("item"))  # 2.4: "Weiterhören"
+            src = b.get("from") or b.get("item")
+            if (src or {}).get("service") == "video" or (items and items[0].get("client") == "YT"):
+                # 2.23: videos only go into THIS person's own list – never the household's "Weiterhören"
+                if who and items and items[0].get("client") == "YT":
+                    ctx.vstore.started(who, {**items[0], "id": items[0]["ref"]})
+            else:
+                ctx.history.add(src)  # 2.4: "Weiterhören"
             _claim(request, uid)
         return _ok(len(items))
     if action == "remove":
@@ -536,6 +668,7 @@ async def api_user_update(uid: str, body: dict = Body(...)):
 @app.delete("/api/users/{uid}")
 async def api_user_delete(uid: str):
     ctx.users.delete(uid)
+    ctx.vstore.drop_user(uid)  # 2.23: their YouTube list goes with them
     ctx.hub.notify()
     return _ok()
 

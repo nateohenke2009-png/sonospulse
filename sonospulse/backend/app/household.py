@@ -27,6 +27,7 @@ MAX_USERS = 50
 FEATURES: dict[str, tuple[str, str, str]] = {
     "spotify": ("sources", "Spotify", "Spotify-Bibliothek, Suche und Reiter. In der Spotify-App bleiben die Räume als Lautsprecher sichtbar."),
     "youtube": ("sources", "YouTube Music", "Profile, Mixes, Suche und Reiter. Cast vom Handy geht weiter."),
+    "video": ("sources", "YouTube (Videos)", "Normale YouTube-Videos als Ton – Geschichten, Hörspiele, Podcasts. Jede Person sieht nur ihr eigenes „Weiterhören“ und ihre Kanäle."),
     "lyrics": ("extras", "Songtexte", "Knopf „Songtext“ im Player und mitlaufende Texte im Bilderrahmen."),
     "sleep": ("extras", "Schlaf-Timer", "Mond-Knopf im Player: Musik nach X Minuten leiser werden lassen und stoppen."),
     "recap": ("extras", "Monatsrückblick", "Merkt sich, was wann wo lief, und zeigt am Monatsanfang „Dein Monat“. Aus = nichts wird gespeichert."),

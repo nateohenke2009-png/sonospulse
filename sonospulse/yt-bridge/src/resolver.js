@@ -32,6 +32,8 @@ export async function resolveVideo(videoId, client, { fresh = false } = {}) {
     '--no-js-runtimes', '--js-runtimes', 'node',
     '--socket-timeout', '15',
   ];
+  // 2.23: normal YouTube shows auto-translated (English) titles otherwise – stories keep their German name
+  if (client !== 'YTMUSIC') args.push('--extractor-args', 'youtube:lang=de');
   if (config.cookies) args.push('--cookies', config.cookies);
   args.push('--', url);
 

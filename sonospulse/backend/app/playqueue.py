@@ -86,9 +86,14 @@ class PlayQueue:
         for it in items:
             if it.get("source") not in ("spotify", "youtube") or not it.get("ref"):
                 continue
-            out.append({"qid": uuid.uuid4().hex[:10], "source": it["source"], "ref": it["ref"],
-                        "title": it.get("title", ""), "subtitle": it.get("subtitle", ""),
-                        "cover": it.get("cover", ""), "duration": it.get("duration")})
+            entry = {"qid": uuid.uuid4().hex[:10], "source": it["source"], "ref": it["ref"],
+                     "title": it.get("title", ""), "subtitle": it.get("subtitle", ""),
+                     "cover": it.get("cover", ""), "duration": it.get("duration")}
+            # 2.23: normal YouTube videos – other client, whose "Weiterhören", where to continue
+            for k in ("client", "who", "start", "channel_id"):
+                if it.get(k) not in (None, ""):
+                    entry[k] = it[k]
+            out.append(entry)
         return out
 
     # ------------------------------------------------------------------ editing

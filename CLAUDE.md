@@ -30,7 +30,7 @@ Immer auf Deutsch antworten und einfach erklären.
    schlägt das Update fehl. Darum immer erst Branch + Images, dann `main`.
    Seit 2026-12-04 aktualisiert Claude das Add-on selbst in HA (über Nates Chrome) und macht danach die Live-Tests.
    **Reine Bugfixes** darf Claude ohne Nachfrage veröffentlichen (Nate, 2026-12-04). Neue Funktionen weiter nur mit OK.
-   Wöchentlicher Bug-Test (Sa 10:00, geplanter Auftrag): Anleitung im Vault `10 Projekte/SonosPulse/Anleitung Wochen-Bugtest.md`.
+   Wöchentlicher Bug-Test (Do 10:00, geplanter Auftrag; seit 2026-12-05, vorher Sa): Anleitung im Vault `10 Projekte/SonosPulse/Anleitung Wochen-Bugtest.md`.
 
 ## Regeln aus der bisherigen Zusammenarbeit
 - Neue Funktionsideen: erst Konzept/Vorschau zeigen und fragen, dann bauen. Bei Optik darf frei gestaltet werden.

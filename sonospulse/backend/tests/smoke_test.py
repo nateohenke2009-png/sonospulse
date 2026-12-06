@@ -849,7 +849,7 @@ async def _yt_premium_fallback():
     played.clear()
     item = {"source": "youtube", "ref": "PREM3", "title": "Mein Heroin", "subtitle": "Danger Dan"}
 
-    async def locked(_self, ref, _base=None):  # PREM3 is refused like the others
+    async def locked(_self, ref, _base=None, *_rest):  # PREM3 is refused like the others
         played.append(ref)
         if ref == "PREM3":
             return httpx.Response(409, json={"ok": False, "status": {"error": "only available to Music Premium members"}})
@@ -1724,6 +1724,108 @@ def test_party():
     print("party (2.21) ok")
 
 
+async def _videos():
+    """2.23: normal YouTube – per person "Weiterhören" (position, heard to the end), saved channels,
+    played with the "YT" client from where it stopped, never the music "free version" fallback."""
+    from types import SimpleNamespace
+
+    import httpx
+    from app import music as m
+    from app import video as v
+    from app.playqueue import PlayQueue
+
+    # yt-dlp flat entries -> items (live: hq720 links expire -> stable mqdefault, lives/shorts tabs skipped)
+    e = {"ie_key": "Youtube", "id": "TkzYlmDC3jA", "title": "Benjamin Blümchen", "channel": "BB TV",
+         "channel_id": "UCMLzrskqdxJ2Txi13JYw8Lw", "duration": 2349}
+    it = v.video_item(e)
+    assert it["kind"] == "video" and it["subtitle"] == "BB TV" and it["cover"].endswith("/TkzYlmDC3jA/mqdefault.jpg")
+    assert it["duration"] == 2349.0 and it["channel_id"].startswith("UC")
+    assert v.video_item({**e, "live_status": "is_live"}) is None
+    assert v.video_item({**e, "id": "../etc"}) is None
+    ch = v.channel_item({"id": "UCipkyIec7OUCZuh79AJnJiQ", "title": "Krimi Hörspiel",
+                         "thumbnails": [{"url": "//yt3.ggpht.com/abc=s88-c-k-c0x00ffffff-no-rj-mo"}]})
+    assert ch["kind"] == "channel" and ch["cover"].startswith("https://yt3.ggpht.com/abc=s240")
+    pl = v.playlist_item({"ie_key": "YoutubeTab", "id": "PL1SAyTUFBb77wj429cx8827Vpm4vb5Jxe", "title": "Serie",
+                          "uploader": "Playlist", "thumbnails": [{"url": "https://i.ytimg.com/vi/USRMcqRTeGU/hqdefault.jpg"}]}, "BB TV")
+    assert pl["subtitle"] == "BB TV" and pl["cover"].endswith("/USRMcqRTeGU/mqdefault.jpg")
+
+    with tempfile.TemporaryDirectory() as d:
+        st = v.VideoStore(d)
+        st.started("dad", it)
+        assert st.view("dad")["resume"][0]["id"] == it["id"] and st.view("nate")["resume"] == []  # private
+        st.progress("dad", it["id"], 600.0, 2349.0)
+        assert v.VideoStore(d).position("dad", it["id"]) == 600.0  # persisted
+        assert st.position("nate", it["id"]) == 0.0
+        st.started("dad", it)  # started again: keeps the position
+        assert st.position("dad", it["id"]) == 600.0
+        st.progress("dad", it["id"], 2330.0, 2349.0)  # < 25 s left -> heard
+        assert st.view("dad")["resume"][0]["done"] is True and st.position("dad", it["id"]) == 0.0
+        assert st.toggle_saved("dad", ch) is True and st.view("dad")["saved"][0]["id"] == ch["id"]
+        assert st.toggle_saved("dad", ch) is False and st.view("dad")["saved"] == []
+        try:
+            st.toggle_saved("dad", {"kind": "channel", "id": "nope"})
+            raise AssertionError("invalid channel id must be refused")
+        except ValueError:
+            pass
+        try:
+            st.started("", it) or st.toggle_saved("", ch)
+            raise AssertionError("no listener -> refused")
+        except ValueError:
+            pass
+        st.forget("dad", it["id"])
+        assert st.view("dad")["resume"] == []
+        st.started("dad", it)
+        st.drop_user("dad")
+        assert v.VideoStore(d).view("dad") == {"resume": [], "saved": []}
+
+        # queue keeps client / listener / start position
+        qi = v.queue_item(it, "dad", 600.0)
+        assert qi["client"] == "YT" and qi["who"] == "dad" and qi["start"] == 600.0
+        assert "start" not in v.queue_item(it, "dad", 2.0)  # a few seconds in -> from the start
+
+        calls = []
+
+        class Http:
+            async def post(self, url, json=None, timeout=None):
+                calls.append((url, json))
+                if (json or {}).get("videos") == ["LOCKEDVIDEO"]:
+                    return httpx.Response(409, json={"ok": False, "status": {"error": "Video unavailable"}})
+                return httpx.Response(200, json={"ok": True})
+
+        svc = SimpleNamespace(http=Http(), yt="http://yt")
+
+        async def no_alt(*_a, **_k):
+            raise AssertionError("videos must not look for a 'free version'")
+
+        orig = m._yt_alternative
+        m._yt_alternative = no_alt
+        try:
+            q = PlayQueue(d, lambda item: m.start_queue_item(svc, item, q.upcoming()), lambda _s: None, lambda: None)
+            await q.play_now([qi, v.queue_item({**it, "id": "hVcmwOlJPss"}, "dad")])
+            direct = [c for c in calls if c[0].endswith("/control/direct")]
+            assert direct[0][1] == {"videos": [it["id"]], "client": "YT", "position": 600.0}, direct
+            assert "start" not in q.current and q.current["who"] == "dad"  # only once
+            pre = [c for c in calls if c[0].endswith("/control/prefetch")]
+            await asyncio.sleep(0)
+            pre = [c for c in calls if c[0].endswith("/control/prefetch")]
+            assert pre and pre[0][1]["client"] == "YT"
+            try:
+                await m.start_queue_item(svc, {"source": "youtube", "client": "YT", "ref": "LOCKEDVIDEO", "title": "X"})
+                raise AssertionError("a locked video must fail with a readable message")
+            except RuntimeError as exc:
+                assert "nicht abspielen" in str(exc)
+            # music keeps its client
+            calls.clear()
+            await m.start_queue_item(svc, {"source": "youtube", "ref": "SONGSONGSON", "title": "S"})
+            assert calls[0][1] == {"videos": ["SONGSONGSON"], "client": "YTMUSIC"}
+        finally:
+            m._yt_alternative = orig
+
+    # the household switch exists
+    from app.household import FEATURES
+    assert "video" in FEATURES
+
+
 if __name__ == "__main__":
     asyncio.run(_unjoin_s1())
     print("unjoin S1 (2.12.2) ok")
@@ -1765,4 +1867,6 @@ if __name__ == "__main__":
     asyncio.run(_cookie_keepalive())
     asyncio.run(_yt_google())
     asyncio.run(_queue_preempt())
+    asyncio.run(_videos())
+    print("videos (2.23) ok")
     print("smoke tests OK")
