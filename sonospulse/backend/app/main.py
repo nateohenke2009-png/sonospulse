@@ -358,13 +358,18 @@ def _video_now(who: str) -> list[dict]:
         bridge = ctx.youtube if player == MAIN else getattr(player, "youtube", None)
         st = bridge.state if bridge else None
         here = st is not None and (getattr(st, "extra", {}) or {}).get("videoId") == cur["ref"]
+        playing = bool(here and (st.playing or st.loading))
+        if not playing and not ctx.vstore.paused_recently(who, cur["ref"]):
+            continue  # 2.23.2: paused long ago / removed from the list -> not "Läuft gerade" any more
         out.append({"coord": coord, "room": room_label(coord),
                     "item": {"service": "video", "kind": "video", "id": cur["ref"], "title": cur.get("title", ""),
                              "subtitle": cur.get("subtitle", ""), "cover": cur.get("cover", ""),
                              "duration": cur.get("duration"), "channel_id": cur.get("channel_id")},
                     "pos": round(st.current_position(), 1) if here else None,
-                    "playing": bool(here and (st.playing or st.loading))})
-    return out
+                    "playing": playing})
+    # 2.23.2: after "Hier weiterhören" the same video stands paused in the old room – show it only once
+    on = {n["item"]["id"] for n in out if n["playing"]}
+    return [n for n in out if n["playing"] or n["item"]["id"] not in on]
 
 
 async def _take_video(coord: str, uid: str | None) -> None:

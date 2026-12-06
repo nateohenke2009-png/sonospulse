@@ -1758,6 +1758,14 @@ async def _videos():
         assert st.position("nate", it["id"]) == 0.0
         st.started("dad", it)  # started again: keeps the position
         assert st.position("dad", it["id"]) == 600.0
+        # 2.23.2: a paused video shows under "Läuft gerade" only for a few hours, never for others / removed ones
+        assert st.paused_recently("dad", it["id"]) and not st.paused_recently("nate", it["id"])
+        st.data["dad"]["resume"][0]["at"] -= 5 * 3600
+        st.progress("dad", it["id"], 600.2, 2349.0)  # paused: hardly moves -> the time stays old
+        assert not st.paused_recently("dad", it["id"])
+        st.progress("dad", it["id"], 640.0, 2349.0)  # plays again -> fresh
+        assert st.paused_recently("dad", it["id"])
+        st.progress("dad", it["id"], 600.0, 2349.0)
         st.progress("dad", it["id"], 2330.0, 2349.0)  # < 25 s left -> heard
         assert st.view("dad")["resume"][0]["done"] is True and st.position("dad", it["id"]) == 0.0
         assert st.toggle_saved("dad", ch) is True and st.view("dad")["saved"][0]["id"] == ch["id"]

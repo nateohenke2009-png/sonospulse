@@ -29,6 +29,7 @@ MAX_RESUME = 40
 MAX_SAVED = 200
 DONE_LEFT_S = 25.0  # less than this left (or 97 %) -> counts as heard to the end
 CACHE_S = 600.0
+PAUSED_SHOW_S = 3 * 3600  # 2.23.2: a paused video stays under "Läuft gerade" this long
 
 
 def cover_of(vid: str) -> str:
@@ -257,6 +258,14 @@ class VideoStore:
                 return 0.0 if r.get("done") else float(r.get("pos") or 0)
         return 0.0
 
+    def paused_recently(self, uid: str | None, vid: str, max_age_s: float = PAUSED_SHOW_S) -> bool:
+        """2.23.2: show a PAUSED video under "Läuft gerade" only while it is still in this person's list,
+        not heard to the end and paused for less than a few hours (else it stood there for days)."""
+        for r in (self.data.get(uid or "") or {}).get("resume") or []:
+            if r.get("id") == vid:
+                return not r.get("done") and time.time() - float(r.get("at") or 0) < max_age_s
+        return False
+
     # ------------------------------------------------------------------ write
     def started(self, uid: str, item: dict) -> None:
         """A video was started: to the top of this person's list (position stays)."""
@@ -287,10 +296,12 @@ class VideoStore:
             if dur:
                 r["duration"] = dur
             done = bool(dur) and (pos >= dur - DONE_LEFT_S or pos >= dur * 0.97)
-            changed = abs(float(r.get("pos") or 0) - pos) >= 4 or bool(r.get("done")) != done
+            moved = abs(float(r.get("pos") or 0) - pos)
+            changed = moved >= 4 or bool(r.get("done")) != done
             r["pos"] = round(pos, 1)
             r["done"] = done
-            r["at"] = int(time.time())
+            if moved >= 1:  # 2.23.2: "at" = when it last really played (a paused video keeps its time)
+                r["at"] = int(time.time())
             if changed:
                 self.save()
             return

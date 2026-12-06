@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.23.2 – „Läuft gerade“ räumt sich auf
+- Ein **pausiertes** YouTube-Video steht nur noch ein paar Stunden unter „Läuft gerade“ – vorher blieb es dort,
+  bis im Raum etwas anderes lief, auch Tage später.
+- Nach **„Hier weiterhören“** steht das Video nur noch einmal da (nicht zusätzlich pausiert im alten Raum).
+- Aus dem Verlauf entfernte oder fertig gehörte Videos erscheinen nicht mehr unter „Läuft gerade“.
+
 ## 2.23.1 – YouTube: Bibliothek, Verlauf und „Hier weiterhören“
 - **Die YouTube-Seite ist nie mehr leer:** großes Suchfeld direkt auf der Seite und Themen zum Antippen
   (Hörbücher, Hörspiele, Gute-Nacht-Geschichten, Krimi-Hörspiele, Märchen, Podcasts). Beim ersten Besuch stehen
