@@ -358,23 +358,76 @@ function NowCard({ n, here, busy, onTake, onOpenPlayer }) {
 }
 
 /** 2.23.1: everything this person heard, newest first (incl. finished ones). */
-function History({ items, np, act, onMenu }) {
+/** 2.23.3: the person's real YouTube watch history (as in the YouTube app), grouped by day like there. */
+function useYtHistory(user) {
+  const [hist, setHist] = useState(null);
+  useEffect(() => {
+    if (!user) { setHist(null); return undefined; }
+    let alive = true;
+    setHist(null);
+    apiGet(`video/history?user=${encodeURIComponent(user.id)}`).then((r) => alive && setHist(r))
+      .catch(() => alive && setHist({ linked: true, sections: [], error: 'YouTube-Verlauf gerade nicht ladbar' }));
+    return () => { alive = false; };
+  }, [user?.id]);
+  return hist;
+}
+
+/** "Verlauf": YouTube (the account's history, as in the app) or "In SonosPulse" (heard here, with the spot). */
+function History({ items, yt, np, act, onMenu }) {
   const [all, setAll] = useState(false);
-  if (!items.length) return null;
-  const shown = all ? items : items.slice(0, 6);
+  const linked = Boolean(yt?.linked);
+  const [mode, setMode] = useState(null);
+  const view = mode ?? (linked ? 'yt' : 'here');
+  const own = Object.fromEntries(items.map((r) => [r.id, r]));
+  if (!linked && !items.length) return null;
+
+  // one flat list with the day headings in between – "Alle anzeigen" cuts it after 8 videos
+  let rows = [];
+  if (view === 'yt') {
+    for (const sec of yt?.sections ?? []) {
+      if (sec.title) rows.push({ head: sec.title });
+      for (const it of sec.items) rows.push({ it });
+    }
+  } else {
+    rows = items.map((r) => ({ it: { ...r, service: 'video', kind: 'video' } }));
+  }
+  const total = rows.filter((r) => r.it).length;
+  let shown = rows;
+  if (!all) {
+    let n = 0;
+    shown = rows.filter((r) => (r.it ? ++n <= 8 : n < 8));
+  }
+  const posOf = (it) => {
+    const mine = own[it.id];
+    if (mine) return mine.done ? 0 : mine.pos;
+    return it.yt_pct && it.duration ? (it.duration * it.yt_pct) / 100 : 0; // like the red bar in the YouTube app
+  };
+  const tab = (key, label) => (
+    <button type="button" onClick={() => { setMode(key); setAll(false); }} aria-pressed={view === key}
+      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${view === key ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}>{label}</button>
+  );
   return (
     <section className="mb-6">
-      <SectionTitle>Verlauf</SectionTitle>
+      <SectionTitle right={linked && <div className="flex gap-0.5 rounded-xl bg-white/[0.06] p-0.5 ring-1 ring-white/10">{tab('yt', 'YouTube')}{tab('here', 'In SonosPulse')}</div>}>Verlauf</SectionTitle>
+      {view === 'yt' && !yt?.sections?.length && (
+        yt?.error ? <div className="rounded-2xl bg-amber-500/15 px-3 py-2.5 text-xs text-amber-100">{yt.error}</div>
+          : yt?.message ? <div className="rounded-2xl bg-white/[0.05] px-3 py-2.5 text-xs text-white/60 ring-1 ring-white/10">{yt.message}</div>
+            : yt ? <div className="px-1 text-sm text-white/55">Auf YouTube ist noch nichts im Verlauf.</div>
+              : <ListSkeleton n={3} size="aspect-video w-32" />
+      )}
+      {view === 'here' && !items.length && <div className="px-1 text-sm text-white/55">In SonosPulse noch nichts gehört.</div>}
       <div className="space-y-0.5">
-        {shown.map((r) => (
-          <VideoRow key={`h${r.id}`} item={{ ...r, service: 'video', kind: 'video' }} np={np} busy={act.busy === `h${r.id}`}
-            pos={r.done ? 0 : r.pos} onMenu={(it) => onMenu({ ...it, pos: r.pos, done: r.done })}
-            onPlay={(it) => act.play(it, { key: `h${r.id}` })} />
-        ))}
+        {shown.map((r, i) => (r.head
+          ? <div key={`d${i}`} className="px-1.5 pb-1 pt-3 text-xs font-semibold text-white/55 first:pt-0">{r.head}</div>
+          : (
+            <VideoRow key={`${view}${r.it.id}`} item={r.it} np={np} busy={act.busy === `h${r.it.id}`} pos={posOf(r.it)}
+              onMenu={(it) => onMenu(own[it.id] ? { ...it, pos: own[it.id].pos, done: own[it.id].done } : it)}
+              onPlay={(it) => act.play(it, { key: `h${it.id}` })} />
+          )))}
       </div>
-      {items.length > 6 && (
+      {total > 8 && (
         <button type="button" onClick={() => setAll((v) => !v)} className="mt-1 px-2 py-1 text-sm font-semibold text-white/60 hover:text-white">
-          {all ? 'Weniger anzeigen' : `Alle ${items.length} anzeigen`}
+          {all ? 'Weniger anzeigen' : `Alle ${total} anzeigen`}
         </button>
       )}
     </section>
@@ -412,6 +465,7 @@ export function VideoHome({ users, np, deviceGroup, onOpen, onSearch, onPlayed, 
   const listener = useVideoUser(users);
   const me = useVideoMe(listener.user);
   const lib = useVideoLibrary(listener.user);
+  const yt = useYtHistory(listener.user);
   const act = useVideoActions({ user: listener.user, onPlayed, onError, onNotice });
   const [menu, setMenu] = useState(null);
   const all = me?.resume ?? [];
@@ -421,7 +475,7 @@ export function VideoHome({ users, np, deviceGroup, onOpen, onSearch, onPlayed, 
   const channels = saved.filter((s) => s.kind === 'channel');
   const kept = saved.filter((s) => s.kind !== 'channel');
   const ownLists = lib?.playlists ?? [];
-  const empty = !listener.user || (me && lib && !all.length && !saved.length && !ownLists.length && !now.length);
+  const empty = !listener.user || (me && lib && !all.length && !saved.length && !ownLists.length && !now.length && !(yt?.sections?.length));
 
   return (
     <div>
@@ -484,7 +538,7 @@ export function VideoHome({ users, np, deviceGroup, onOpen, onSearch, onPlayed, 
         </section>
       )}
 
-      <History items={all} np={np} act={act} onMenu={setMenu} />
+      <History items={all} yt={yt} np={np} act={act} onMenu={setMenu} />
       {empty && listener.user && <Suggestions onOpen={onOpen} act={act} np={np} onMenu={setMenu} />}
 
       <VideoMenu item={menu} me={me} act={act} onOpen={onOpen} onClose={() => setMenu(null)}

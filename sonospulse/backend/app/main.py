@@ -291,6 +291,8 @@ def _video_items(videos: list[dict], who: str | None, resume: bool) -> list[dict
         if v.get("service") != "video" or v.get("kind", "video") != "video" or not v.get("id"):
             continue
         start = ctx.vstore.position(who, v["id"]) if resume and i == 0 else 0.0
+        if resume and i == 0 and not start and v.get("yt_pct") and v.get("duration") and 0 < v["yt_pct"] < 95                 and not ctx.vstore.known(who, v["id"]):
+            start = v["duration"] * v["yt_pct"] / 100  # 2.23.3: from the YouTube history -> where the app stopped
         out.append(video_queue_item(v, who, start))
     return out
 
@@ -386,6 +388,26 @@ async def _take_video(coord: str, uid: str | None) -> None:
         await _dispatch("transport", {"action": "pause", "uid": coord, "position": None})
     except Exception as exc:  # noqa: BLE001
         log.info("take-over: pausing %s failed: %s", coord, exc)
+
+
+@app.get("/api/video/history")
+async def api_video_history(request: Request, user: str = ""):
+    """2.23.3: the person's YouTube watch history, as in the YouTube app (needs a linked YouTube Music profile)."""
+    _video_on()
+    who = _listener(request, {"user": user})
+    ytm = await _ytm_of(who)
+    if ytm is None:
+        return {"linked": False, "sections": []}
+    try:
+        out = await ctx.videos.account_history(ytm)
+    except Exception as exc:  # noqa: BLE001 – the tab must not break because of it
+        log.info("youtube history for %s failed: %s", who, exc)
+        msg = str(exc) if isinstance(exc, RuntimeError) else "YouTube-Verlauf gerade nicht ladbar"
+        return {"linked": True, "sections": [], "error": msg}
+    if out.get("signed_out"):
+        return {"linked": True, "sections": [],
+                    "error": "YouTube hat die Anmeldung nicht angenommen – Profil unter ⚙ neu anmelden"}
+    return {"linked": True, **out}
 
 
 @app.get("/api/video/library")

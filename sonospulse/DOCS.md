@@ -168,7 +168,9 @@ Keine Anmeldung nötig.
   Die Themen-Knöpfe (Hörbücher, Hörspiele, …) starten eine Suche mit einem Tipp.
 - **Weiterhören:** Wo du in einem Video aufgehört hast, wird alle paar Sekunden gespeichert. Tippen = es geht genau
   dort weiter. ⋯ → „Von vorn abspielen“ / „Aus dem Verlauf entfernen“. Fast zu Ende gehört = „Gehört“.
-- **Verlauf (ab 2.23.1):** alles Gehörte, neueste zuerst, auch fertig Gehörtes.
+- **Verlauf:** „YouTube“ (ab 2.23.3) = der echte YouTube-Verlauf des Kontos wie in der App, nach Tagen, mit rotem
+  Fortschrittsbalken; startet an der Stelle aus der App. „In SonosPulse“ = was hier gehört wurde (ab 2.23.1).
+  Ist der Verlauf im Google-Konto pausiert, steht dort YouTubes Hinweis.
 - **Deine YouTube-Playlists (ab 2.23.1):** kommen aus dem eigenen Konto, wenn die Person unter ⚙ → Personen ein
   YouTube-Music-Profil verknüpft hat (gleiches Google-Konto = gleiche Playlists). Private Playlists gehen auch.
 - **Läuft gerade (ab 2.23.1):** Läuft ein Video dieser Person in einem anderen Raum, steht es oben.

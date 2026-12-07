@@ -1903,5 +1903,66 @@ if __name__ == "__main__":
     asyncio.run(_yt_google())
     asyncio.run(_queue_preempt())
     asyncio.run(_videos())
+    async def _video_history():
+        from app import video as v
+        # 2.23.3: the account's YouTube watch history (YouTube's own page, both layouts, day headings)
+        def lockup(vid, title, ch, cid, dur, pct=None):
+            ov = [{"thumbnailBottomOverlayViewModel": {"badges": [{"thumbnailBadgeViewModel": {"text": dur}}]}}]
+            if pct is not None:
+                ov.append({"thumbnailBottomOverlayViewModel": {"progressBar": {"thumbnailOverlayProgressBarViewModel": {"startPercent": pct}}}})
+            return {"lockupViewModel": {"contentId": vid, "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+                    "contentImage": {"thumbnailViewModel": {"overlays": ov}},
+                    "metadata": {"lockupMetadataViewModel": {"title": {"content": title}, "metadata": {"contentMetadataViewModel": {
+                        "metadataRows": [{"metadataParts": [{"text": {"content": ch, "commandRuns": [{"onTap": {"innertubeCommand": {
+                            "browseEndpoint": {"browseId": cid}}}}]}}]}]}}}}}}
+        page = {"contents": {"twoColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [
+            {"itemSectionRenderer": {"header": {"itemSectionHeaderRenderer": {"title": {"runs": [{"text": "Heute"}]}}},
+             "contents": [lockup("9JkypvA1LxQ", "Hörbuch 1", "Audio-To-Go", "UCBfZbDe2IqU689v-frx8EEw", "1:02:03", 40),
+                          {"lockupViewModel": {"contentId": "PLx", "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST"}},
+                          {"reelShelfRenderer": {"items": []}}]}},
+            {"itemSectionRenderer": {"header": {"itemSectionHeaderRenderer": {"title": {"simpleText": "Gestern"}}},
+             "contents": [{"videoRenderer": {"videoId": "USRMcqRTeGU", "title": {"runs": [{"text": "Alt"}]},
+                           "ownerText": {"runs": [{"text": "BB TV", "navigationEndpoint": {"browseEndpoint": {"browseId": "UCipkyIec7OUCZuh79AJnJiQ"}}}]},
+                           "lengthText": {"simpleText": "12:30"},
+                           "thumbnailOverlays": [{"thumbnailOverlayResumePlaybackRenderer": {"percentDurationWatched": 100}}]}},
+                          lockup("9JkypvA1LxQ", "Hörbuch 1", "Audio-To-Go", "UCBfZbDe2IqU689v-frx8EEw", "1:02:03")]}}]}}}}]}}}
+        h = v.history_sections(page)
+        assert [x["title"] for x in h["sections"]] == ["Heute", "Gestern"], h
+        first = h["sections"][0]["items"]
+        assert len(first) == 1 and first[0] == {"service": "video", "kind": "video", "id": "9JkypvA1LxQ", "title": "Hörbuch 1",
+            "subtitle": "Audio-To-Go", "cover": v.cover_of("9JkypvA1LxQ"), "channel_id": "UCBfZbDe2IqU689v-frx8EEw",
+            "duration": 3723.0, "yt_pct": 40}, first
+        old = h["sections"][1]["items"]
+        assert [x["id"] for x in old] == ["USRMcqRTeGU"] and old[0]["yt_pct"] == 100 and old[0]["duration"] == 750.0  # no repeat
+        assert old[0]["channel_id"] == "UCipkyIec7OUCZuh79AJnJiQ" and old[0]["subtitle"] == "BB TV"
+        out = v.history_sections({"contents": [{"messageRenderer": {"text": {"runs": [{"text": "Dein Wiedergabeverlauf"}]},
+            "button": {"buttonRenderer": {"icon": {"iconType": "AVATAR_LOGGED_OUT"}}}}}]})
+        assert out["sections"] == [] and out["signed_out"] and out["message"] == "Dein Wiedergabeverlauf"
+        off = v.history_sections({"contents": [{"messageRenderer": {"text": {"simpleText": "Der Wiedergabeverlauf ist pausiert."}}}]})
+        assert off == {"sections": [], "message": "Der Wiedergabeverlauf ist pausiert."}
+
+        class Resp:
+            status_code = 200
+            def raise_for_status(self): pass
+            def json(self): return page
+        class Sess:
+            def post(self, url, json=None, headers=None, proxies=None, timeout=None):
+                Sess.call = (url, json, headers)
+                return Resp()
+        class Hy:  # a browser-login ytmusicapi client
+            base_headers = {"Cookie": "SAPISID=abc; __Secure-3PAPISID=abc", "X-Goog-AuthUser": "1", "origin": "https://music.youtube.com"}
+            sapisid = "abc"
+            context = {"context": {"user": {"onBehalfOfUser": "123"}}}
+            proxies = None
+            _session = Sess()
+        got = await v.VideoLibrary().account_history(Hy())
+        url, body, hdr = Sess.call
+        assert url.startswith("https://www.youtube.com/youtubei/v1/browse") and body["browseId"] == "FEhistory"
+        assert body["context"]["user"] == {"onBehalfOfUser": "123"} and body["context"]["client"]["clientName"] == "WEB"
+        assert hdr["Cookie"].startswith("SAPISID") and hdr["X-Goog-AuthUser"] == "1" and hdr["origin"] == "https://www.youtube.com"
+        assert hdr["authorization"].startswith("SAPISIDHASH ")
+        assert got["sections"][0]["title"] == "Heute"
+
+    asyncio.run(_video_history())
     print("videos (2.23) ok")
     print("smoke tests OK")

@@ -87,6 +87,139 @@ def playlist_item(e: dict, channel: str = "") -> dict | None:
             "subtitle": sub or "Playlist", "cover": cover_of(m.group(1)) if m else ""}
 
 
+# ---------------------------------------------------------------- 2.23.3: the account's YouTube watch history
+YT_WEB = "https://www.youtube.com"
+YT_WEB_VERSION = "2.20251201.01.00"
+HISTORY_CACHE_S = 60.0
+DURATION = re.compile(r"^\d{1,2}(:\d{2}){1,2}$")
+
+
+def _text(t) -> str:
+    if not isinstance(t, dict):
+        return ""
+    if "simpleText" in t:
+        return str(t["simpleText"])
+    if "content" in t:
+        return str(t["content"])
+    return "".join(str(r.get("text", "")) for r in t.get("runs") or [] if isinstance(r, dict))
+
+
+def _secs(txt: str) -> float | None:
+    if not DURATION.match(txt or ""):
+        return None
+    out = 0
+    for part in txt.split(":"):
+        out = out * 60 + int(part)
+    return float(out)
+
+
+def _find(o, key: str):
+    """Every value stored under `key` anywhere inside o (depth first, in order)."""
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k == key:
+                yield v
+            yield from _find(v, key)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _find(v, key)
+
+
+def _first_channel(o) -> str:
+    for be in _find(o, "browseEndpoint"):
+        bid = str((be or {}).get("browseId") or "")
+        if CHANNEL_ID.match(bid):
+            return bid
+    return ""
+
+
+def _from_lockup(lv: dict) -> dict | None:
+    """New YouTube layout (2025+): lockupViewModel."""
+    vid = str(lv.get("contentId") or "")
+    if lv.get("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO" or not VIDEO_ID.match(vid):
+        return None
+    meta = (lv.get("metadata") or {}).get("lockupMetadataViewModel") or {}
+    rows = next(_find(meta, "metadataRows"), []) or []
+    channel = ""
+    if rows:
+        parts = rows[0].get("metadataParts") or []
+        channel = _text((parts[0] or {}).get("text")) if parts else ""
+    dur = next((d for d in (_secs(str((b or {}).get("text") or "")) for b in _find(lv, "thumbnailBadgeViewModel")) if d), None)
+    pct = next((p for p in _find(lv, "startPercent") if isinstance(p, (int, float))), None)
+    return _hist_item(vid, _text(meta.get("title")), channel, _first_channel(meta) or _first_channel(lv), dur, pct)
+
+
+def _from_renderer(vr: dict) -> dict | None:
+    """Older YouTube layout: videoRenderer."""
+    vid = str(vr.get("videoId") or "")
+    if not VIDEO_ID.match(vid):
+        return None
+    owner = vr.get("ownerText") or vr.get("longBylineText") or vr.get("shortBylineText") or {}
+    pct = next((p for p in _find(vr.get("thumbnailOverlays") or [], "percentDurationWatched") if isinstance(p, (int, float))), None)
+    return _hist_item(vid, _text(vr.get("title")), _text(owner), _first_channel(owner), _secs(_text(vr.get("lengthText"))), pct)
+
+
+def _hist_item(vid: str, title: str, channel: str, cid: str, dur: float | None, pct) -> dict:
+    item = {"service": "video", "kind": "video", "id": vid, "title": title, "subtitle": channel, "cover": cover_of(vid)}
+    if cid:
+        item["channel_id"] = cid
+    if dur:
+        item["duration"] = dur
+    if pct:
+        item["yt_pct"] = max(0, min(100, int(pct)))  # how far it was watched in the YouTube app
+    return item
+
+
+def _entries(o) -> list[dict]:
+    """Videos in document order (lockups and old renderers mixed), no Shorts / playlists."""
+    out = []
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k == "lockupViewModel" and isinstance(v, dict):
+                    it = _from_lockup(v)
+                    if it:
+                        out.append(it)
+                elif k == "videoRenderer" and isinstance(v, dict):
+                    it = _from_renderer(v)
+                    if it:
+                        out.append(it)
+                else:
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(o)
+    return out
+
+
+def history_sections(data: dict) -> dict:
+    """The answer of YouTube's FEhistory page -> {"sections": [{"title": "Heute", "items": [...]}], "message"}.
+    Sections follow YouTube's own day headings; a video only shows once (its newest time)."""
+    seen: set[str] = set()
+    sections = []
+    for sec in _find(data, "itemSectionRenderer"):
+        if not isinstance(sec, dict):
+            continue
+        title = _text(next(_find(sec.get("header") or {}, "title"), {}))
+        items = [i for i in _entries(sec.get("contents") or []) if i["id"] not in seen]
+        seen.update(i["id"] for i in items)
+        if items:
+            sections.append({"title": title, "items": items})
+    if not sections:
+        items = [i for i in _entries(data) if not (i["id"] in seen or seen.add(i["id"]))]
+        if items:
+            sections.append({"title": "", "items": items})
+    out: dict = {"sections": sections}
+    if not sections and any(i == "AVATAR_LOGGED_OUT" for i in _find(data, "iconType")):
+        out["signed_out"] = True  # YouTube did not take the login (it shows "Anmelden")
+    if not sections:
+        msg = next((_text(m.get("text")) for m in _find(data, "messageRenderer") if isinstance(m, dict)), "")
+        if msg:
+            out["message"] = msg
+    return out
+
+
 class VideoLibrary:
     """yt-dlp lookups (blocking -> threads) with a short cache."""
 
@@ -216,6 +349,43 @@ class VideoLibrary:
                         "cover": cover_of(m.group(1)) if m else cover, "own": True})
         return out
 
+    async def account_history(self, ytm) -> dict:
+        """2.23.3: the person's real YouTube watch history (as in the YouTube app), with the same login
+        as their YouTube Music profile – one Google account, music.youtube.com and www.youtube.com."""
+        key = f"history:{id(ytm)}"
+        hit = self._cache.get(key)
+        if hit and time.monotonic() - hit[0] < HISTORY_CACHE_S:
+            return hit[1]
+        out = history_sections(await asyncio.to_thread(_fetch_history, ytm))
+        self._cache[key] = (time.monotonic(), out)
+        return out
+
+
+def _fetch_history(ytm) -> dict:
+    from ytmusicapi.helpers import get_authorization
+    base = ytm.base_headers
+    headers = {k: v for k, v in base.items()
+               if k.lower() in ("cookie", "user-agent", "accept-language", "x-goog-authuser", "x-goog-visitor-id")}
+    if getattr(ytm, "sapisid", None):  # browser login: the hash is bound to the origin -> new one for youtube.com
+        headers["authorization"] = get_authorization(ytm.sapisid + " " + YT_WEB)
+    else:
+        auth = ytm.headers.get("authorization")
+        if auth:
+            headers["authorization"] = auth
+    headers.update({"origin": YT_WEB, "x-origin": YT_WEB, "referer": YT_WEB + "/feed/history",
+                    "x-youtube-client-name": "1", "x-youtube-client-version": YT_WEB_VERSION,
+                    "content-type": "application/json"})
+    context = {"client": {"clientName": "WEB", "clientVersion": YT_WEB_VERSION, "hl": "de", "gl": "DE"}}
+    user = ((getattr(ytm, "context", None) or {}).get("context") or {}).get("user") or {}
+    if user.get("onBehalfOfUser"):  # brand account picked in the profile
+        context["user"] = {"onBehalfOfUser": user["onBehalfOfUser"]}
+    r = ytm._session.post(f"{YT_WEB}/youtubei/v1/browse?prettyPrint=false", json={"context": context, "browseId": "FEhistory"},
+                          headers=headers, proxies=ytm.proxies, timeout=20)
+    if r.status_code in (401, 403):
+        raise RuntimeError("YouTube lässt den Verlauf nicht lesen – Profil unter ⚙ neu anmelden")
+    r.raise_for_status()
+    return r.json()
+
 
 class VideoStore:
     """Per-user "Weiterhören" (with position) and saved channels / playlists / videos."""
@@ -257,6 +427,10 @@ class VideoStore:
             if r.get("id") == vid:
                 return 0.0 if r.get("done") else float(r.get("pos") or 0)
         return 0.0
+
+    def known(self, uid: str | None, vid: str) -> bool:
+        """2.23.3: SonosPulse has an own position for it (then that one counts, not YouTube's)."""
+        return any(r.get("id") == vid for r in (self.data.get(uid or "") or {}).get("resume") or [])
 
     def paused_recently(self, uid: str | None, vid: str, max_age_s: float = PAUSED_SHOW_S) -> bool:
         """2.23.2: show a PAUSED video under "Läuft gerade" only while it is still in this person's list,

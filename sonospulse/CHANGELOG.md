@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.23.3 – Dein YouTube-Verlauf wie in der App
+- **Verlauf im YouTube-Reiter:** zeigt jetzt deinen echten YouTube-Verlauf – alles, was du in der YouTube-App oder
+  am PC angeschaut hast, nach Tagen sortiert („Heute“, „Gestern“ …) mit dem roten Balken, wie weit du gekommen bist.
+  Umschalter „YouTube“ / „In SonosPulse“ (was hier auf den Sonos lief).
+- **Weiter, wo die App aufgehört hat:** Ein Video aus dem YouTube-Verlauf startet an der Stelle, bis zu der du es
+  in der App geschaut hast (außer SonosPulse kennt schon eine eigene Stelle).
+- Braucht das verknüpfte YouTube-Music-Profil der Person (gleiches Google-Konto) – jeder sieht nur seinen eigenen Verlauf.
+
 ## 2.23.2 – „Läuft gerade“ räumt sich auf
 - Ein **pausiertes** YouTube-Video steht nur noch ein paar Stunden unter „Läuft gerade“ – vorher blieb es dort,
   bis im Raum etwas anderes lief, auch Tage später.
