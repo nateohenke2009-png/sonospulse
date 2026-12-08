@@ -21,16 +21,21 @@ ends and needs seconds to reconnect. So the stream never ends:
 * Control endpoints (localhost only):
     POST /control  {"source": "spotify"|"youtube"|null, "playing": bool}
     POST /flush    {"source": "youtube", "window_ms": 150}
+    POST /clicks   {"zone": "default", "seconds": 20}   (2.24: echo test – a tick every second)
     GET  /status
+* 2.24: `?delay=<ms>` on a stream URL hands that listener an older start point (up to 8 s back), so it
+  plays later than the others – a Google Cast speaker in a Verbund lines up with its Sonos this way.
 """
 from __future__ import annotations
 
 import argparse
+import array
 import asyncio
 import collections
 import contextlib
 import json
 import logging
+import math
 import os
 import re
 import signal
@@ -46,10 +51,53 @@ CHUNK_BYTES = FRAMES_PER_TICK * BYTES_PER_FRAME  # 3528
 SILENCE = bytes(CHUNK_BYTES)
 BITRATE_K = 320
 BURST_SECONDS = 1.0
+MAX_DELAY_S = 8.0  # 2.24: longest extra delay a listener can ask for (?delay=<ms>)
+FRAME_S = 1152 / SAMPLE_RATE  # one MPEG-1 Layer III frame
+CLICK_EVERY_TICKS = 50  # 2.24 echo test: a tick every 1.0 s
 CLIENT_QUEUE_CHUNKS = 600  # ~60 s of 4 KiB MP3 chunks before a client counts as dead
 MAX_HEADER_BYTES = 16384
 
 log = logging.getLogger("sonospulse.muxer")
+
+_MP3_BITRATES = {32: 1, 40: 2, 48: 3, 56: 4, 64: 5, 80: 6, 96: 7, 112: 8, 128: 9, 160: 10,
+                 192: 11, 224: 12, 256: 13, 320: 14}
+
+
+def silent_frame(bitrate_k: int) -> bytes:
+    """2.24: one valid MPEG-1 Layer III frame (44.1 kHz, stereo) that decodes to silence.
+
+    All side info zero -> no spectral data -> silence. Pads a delayed listener when the stream
+    has not run long enough to hand it the whole delay from history."""
+    kbps = bitrate_k if bitrate_k in _MP3_BITRATES else 320
+    size = 144000 * kbps // SAMPLE_RATE
+    return bytes((0xFF, 0xFB, _MP3_BITRATES[kbps] << 4, 0x00)) + bytes(size - 4)
+
+
+def _click_samples() -> array.array:
+    """10 ms 1 kHz tick, stereo interleaved s16 – short and sharp, easy to hear twice."""
+    out = array.array("h")
+    n = SAMPLE_RATE // 100
+    for i in range(n):
+        v = int(22000 * (1.0 - i / n) * math.sin(2 * math.pi * 1000 * i / SAMPLE_RATE))
+        out.append(v)
+        out.append(v)
+    return out
+
+
+CLICK = _click_samples()
+
+
+def with_click(pcm: bytes, tick: bool) -> bytes:
+    """Echo test: the music 12 dB quieter, a tick on top once a second."""
+    a = array.array("h")
+    a.frombytes(pcm)
+    if any(pcm):
+        for i in range(len(a)):
+            a[i] >>= 2
+    if tick:
+        for i, v in enumerate(CLICK):
+            a[i] = max(-32768, min(32767, a[i] + v))
+    return a.tobytes()
 
 
 # --------------------------------------------------------------------------- FIFO
@@ -151,17 +199,21 @@ class Client:
 
 
 class Broadcaster:
-    def __init__(self) -> None:
+    def __init__(self, bitrate_k: int = BITRATE_K) -> None:
         self.clients: set[Client] = set()
+        self.bitrate_k = bitrate_k
+        self.bytes_per_s = bitrate_k * 1000 / 8
+        # 2.24: history longer than the 1 s burst – a delayed listener (?delay=) starts further back
         self.burst: collections.deque[bytes] = collections.deque()
         self.burst_bytes = 0
-        self.burst_limit = int(BITRATE_K * 1000 / 8 * BURST_SECONDS)
+        self.burst_limit = int(self.bytes_per_s * BURST_SECONDS)
+        self.history_limit = int(self.bytes_per_s * (BURST_SECONDS + MAX_DELAY_S))
         self.bytes_out = 0
 
     def publish(self, chunk: bytes) -> None:
         self.burst.append(chunk)
         self.burst_bytes += len(chunk)
-        while self.burst_bytes > self.burst_limit and len(self.burst) > 1:
+        while self.burst_bytes > self.history_limit and len(self.burst) > 1:
             self.burst_bytes -= len(self.burst.popleft())
         for client in list(self.clients):
             try:
@@ -176,21 +228,38 @@ class Broadcaster:
             client.queue.get_nowait()
         client.queue.put_nowait(None)
 
-    def subscribe(self, peer: str) -> Client:
-        client = Client(peer)
-        burst = b"".join(self.burst)
-        # start the burst on an MPEG-1 Layer III frame sync so the decoder locks immediately
+    def start_bytes(self, delay_s: float = 0.0) -> bytes:
+        """What a new listener gets at once: the last second (+ `delay_s` more for a delayed one),
+        starting on an MPEG-1 Layer III frame sync so the decoder locks immediately."""
+        delay_s = max(0.0, min(MAX_DELAY_S, delay_s))
+        want = self.burst_limit + int(self.bytes_per_s * delay_s)
+        data = b"".join(self.burst)
+        if len(data) > want:
+            data = data[-want:]
         idx = -1
         for sync in (b"\xff\xfb", b"\xff\xfa"):
-            pos = burst.find(sync)
+            pos = data.find(sync)
             if pos != -1 and (idx == -1 or pos < idx):
                 idx = pos
-        if idx >= 0:
-            burst = burst[idx:]
-            for i in range(0, len(burst), 4096):
-                client.queue.put_nowait(burst[i:i + 4096])
+        data = data[idx:] if idx >= 0 else b""
+        if delay_s > 0:
+            # the stream only just started: not enough history -> silence makes up the rest of the delay
+            missing = BURST_SECONDS + delay_s - len(data) / self.bytes_per_s
+            frames = int(missing / FRAME_S) if missing > FRAME_S else 0
+            if frames:
+                data = silent_frame(self.bitrate_k) * frames + data
+        return data
+
+    def subscribe(self, peer: str, delay_s: float = 0.0) -> Client:
+        client = Client(peer)
+        burst = self.start_bytes(delay_s)
+        for i in range(0, len(burst), 4096):
+            client.queue.put_nowait(burst[i:i + 4096])
         self.clients.add(client)
-        log.info("stream client connected: %s (total %d)", peer, len(self.clients))
+        if delay_s > 0:
+            log.info("stream client connected: %s, %.0f ms later (total %d)", peer, delay_s * 1000, len(self.clients))
+        else:
+            log.info("stream client connected: %s (total %d)", peer, len(self.clients))
         return client
 
     def unsubscribe(self, client: Client) -> None:
@@ -325,8 +394,9 @@ class Zone:
         self.id = zone_id
         self.always_on = always_on
         self.sources = {name: FifoSource(name, path) for name, path in fifos.items()}
-        self.broadcaster = Broadcaster()
+        self.broadcaster = Broadcaster(bitrate_k)
         self.encoder = Encoder(self.broadcaster, bitrate_k)
+        self.clicks_until = 0.0  # 2.24: echo test runs until (monotonic)
         self.active: str | None = None
         self.playing = False
         self.underruns = 0
@@ -383,6 +453,12 @@ class Zone:
             self.last_activity = time.monotonic()
 
     def produce(self, now: float) -> bytes:
+        pcm = self._produce(now)
+        if now < self.clicks_until:
+            return with_click(pcm, self.ticks % CLICK_EVERY_TICKS == 0)
+        return pcm
+
+    def _produce(self, now: float) -> bytes:
         if self.active and self.playing:
             data = self.sources[self.active].take(CHUNK_BYTES, now)
             if len(data) < CHUNK_BYTES:
@@ -426,6 +502,7 @@ class Zone:
             "bytes_out": self.broadcaster.bytes_out,
             "uptime": round(time.time() - self.started, 1),
             "bitrate_k": self.encoder.bitrate_k,
+            "clicks": max(0.0, round(self.clicks_until - time.monotonic(), 1)),
         }
 
 
@@ -516,7 +593,7 @@ class HttpServer:
             if ":" in line:
                 k, v = line.split(":", 1)
                 headers[k.strip().lower()] = v.strip()
-        path = target.split("?", 1)[0]
+        path, _, query = target.partition("?")
 
         zone_id = self._zone_for_path(path)
         if zone_id and method in ("GET", "HEAD"):
@@ -524,12 +601,12 @@ class HttpServer:
             if not zone:
                 await self._respond(writer, 404, b"unknown zone")
                 return
-            await self._stream(writer, peer, zone, method == "HEAD")
+            await self._stream(writer, peer, zone, method == "HEAD", self.delay_of(query))
             return
         if path == "/status" and method == "GET":
             await self._json(writer, 200, self.muxer.status())
             return
-        if path in ("/control", "/flush", "/zones", "/zones/remove") and method == "POST":
+        if path in ("/control", "/flush", "/zones", "/zones/remove", "/clicks") and method == "POST":
             if not self._is_local(peer):
                 await self._json(writer, 403, {"error": "control is localhost-only"})
                 return
@@ -549,6 +626,13 @@ class HttpServer:
                     zone = self.muxer.zone(payload.get("zone"))
                     dropped = zone.sources[payload["source"]].flush(float(payload.get("window_ms", 150)) / 1000.0)
                     await self._json(writer, 200, {"dropped": dropped})
+                elif path == "/clicks":
+                    zone = self.muxer.zone(payload.get("zone"))
+                    seconds = max(0.0, min(120.0, float(payload.get("seconds", 20))))
+                    zone.clicks_until = time.monotonic() + seconds
+                    if seconds:
+                        await zone.ensure_running()
+                    await self._json(writer, 200, zone.status())
                 elif path == "/zones":
                     zone = await self.muxer.add_zone(str(payload["id"]))
                     await self._json(writer, 200, {"id": zone.id, "fifos": zone_fifos(zone.id)})
@@ -559,7 +643,20 @@ class HttpServer:
             return
         await self._respond(writer, 404, b"not found")
 
-    async def _stream(self, writer: asyncio.StreamWriter, peer: str, zone: Zone, head_only: bool) -> None:
+    @staticmethod
+    def delay_of(query: str) -> float:
+        """2.24: ?delay=<ms> -> seconds (0 … MAX_DELAY_S); anything odd -> 0."""
+        for part in query.split("&"):
+            key, _, value = part.partition("=")
+            if key == "delay":
+                try:
+                    return max(0.0, min(MAX_DELAY_S, float(value) / 1000.0))
+                except ValueError:
+                    return 0.0
+        return 0.0
+
+    async def _stream(self, writer: asyncio.StreamWriter, peer: str, zone: Zone, head_only: bool,
+                      delay_s: float = 0.0) -> None:
         hdr = (
             "HTTP/1.0 200 OK\r\n"
             "Content-Type: audio/mpeg\r\n"
@@ -583,7 +680,7 @@ class HttpServer:
             import socket as _s
             with contextlib.suppress(OSError):
                 sock.setsockopt(_s.IPPROTO_TCP, _s.TCP_NODELAY, 1)
-        client = zone.broadcaster.subscribe(peer)
+        client = zone.broadcaster.subscribe(peer, delay_s)
         try:
             await writer.drain()
             while True:

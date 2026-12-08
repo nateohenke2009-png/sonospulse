@@ -24,6 +24,7 @@ from soco.exceptions import SoCoException
 
 from .art import ArtProxy
 from .bridges import MuxerClient, SpotifyBridge, YouTubeBridge
+from .cast import CastSpeakers
 from .config import load_settings, setup_logging
 from .hub import Hub
 from .router import PlaybackRouter
@@ -68,6 +69,7 @@ class Ctx:
     party: Party
     videos: VideoLibrary
     vstore: VideoStore
+    casts: CastSpeakers
 
 
 ctx = Ctx()
@@ -93,6 +95,7 @@ def video_progress() -> None:
 async def lifespan(_app: FastAPI):
     def on_sonos_change() -> None:
         ctx.router.on_sonos_change()
+        ctx.casts.kick()  # 2.24: a Cast speaker in a Verbund follows its Sonos right away
         ctx.hub.notify()
 
     async def on_bridge_event(source: str, event: str) -> None:
@@ -124,6 +127,7 @@ async def lifespan(_app: FastAPI):
         data["users"] = ctx.users.list()  # 2.18: any number of people, live on every device
         data["features"] = ctx.features.state()  # 2.18: switched-off extras disappear everywhere
         data["accounts"] = {"youtube": ctx.music.profiles.login_states()}  # 2.20: for Home Assistant sensors
+        data["casts"] = ctx.casts.snapshot()  # 2.24: Google Cast speakers (Nest Mini) for Verbünde
         data["listening"] = group_listening(data)  # 2.21: what really plays per group (HA event, diary)
         p = ctx.party.snapshot(host=True)  # 2.21: no token in the broadcast – the QR comes from GET /api/party
         data["party"] = {k: p[k] for k in ("active", "uid", "approve", "max_wishes", "pending") if k in p}
@@ -143,6 +147,8 @@ async def lifespan(_app: FastAPI):
     ctx.router.zone_transport = ctx.zones.transport
     ctx.router.zone_release = ctx.zones.release
     ctx.router.zone_joins = ctx.zones.room_joins
+    ctx.casts = CastSpeakers(settings, ctx.sonos, ctx.router, ctx.hub.notify)  # 2.24
+    ctx.sonos.stream_delay = ctx.casts.sonos_delay
     ctx.art = ArtProxy(lambda: {sp.ip for sp in ctx.sonos.speakers.values()})
     ctx.music = MusicService(settings, ctx.router)
     ctx.lyrics = Lyrics()
@@ -172,6 +178,7 @@ async def lifespan(_app: FastAPI):
     ctx.youtube.start()
     ctx.router.start()
     ctx.zones.start()
+    ctx.casts.start()
     keepalive = asyncio.create_task(ctx.music.profiles.keepalive_loop(ctx.music.http))  # 2.5
 
     async def diary_loop() -> None:
@@ -209,6 +216,7 @@ async def lifespan(_app: FastAPI):
     except Exception:  # noqa: BLE001
         pass
     ctx.diary.flush_all()
+    await ctx.casts.stop()
     await ctx.zones.stop()
     await ctx.sonos.stop()
 
@@ -570,6 +578,18 @@ async def _dispatch(action: str, args: dict[str, Any]) -> Any:
         return await r.attach_scene(args["id"], args.get("uid"))
     if action == "detach_scene":
         return await r.detach_scene(args["id"])
+    # 2.24: Google Cast speakers (Nest Mini) in a Verbund
+    if action == "cast_volume":
+        return await ctx.casts.set_volume(args["entity"], int(args["volume"]))
+    if action == "cast_offset":
+        return await ctx.casts.set_offset(args["entity"], int(args["offset_ms"]))
+    if action == "cast_test":
+        v = r.scenes.get(args["id"])
+        zone = ctx.casts.test_zone(v)
+        await ctx.muxer.clicks(zone, float(args.get("seconds", 20)))
+        return {"zone": zone, "seconds": float(args.get("seconds", 20))}
+    if action == "cast_refresh":
+        return await ctx.casts.refresh()
     raise ValueError(f"unknown command {action}")
 
 

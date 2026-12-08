@@ -59,6 +59,12 @@ class MuxerClient:
         except httpx.HTTPError as exc:
             log.debug("muxer remove zone failed: %s", exc)
 
+    async def clicks(self, zone: str, seconds: float = 20) -> dict:
+        """2.24: echo test – a tick every second on top of this zone's music for `seconds`."""
+        r = await self.http.post(f"{self.base}/clicks", json={"zone": zone, "seconds": seconds})
+        r.raise_for_status()
+        return r.json()
+
     async def status(self) -> dict | None:
         try:
             r = await self.http.get(f"{self.base}/status")

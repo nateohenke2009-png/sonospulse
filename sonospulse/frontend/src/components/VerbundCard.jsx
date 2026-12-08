@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, Chevron, Muted, Plus, Target, Volume } from './Icons.jsx';
+import CastMember from './CastMember.jsx';
 import RoomCard from './RoomCard.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
@@ -30,8 +31,13 @@ export default function VerbundCard({ verbund, speakers, groups, active, state, 
     try { await command(action, { id: verbund.id }); } catch (e) { onError(e); } finally { setBusy(false); }
   };
 
+  // 2.24: Google Cast speakers (Nest Mini) playing along in this Verbund
+  const casts = (state?.casts?.devices ?? []).filter((d) => d.verbund === verbund.id);
+  const mainName = main?.name ?? 'Sonos';
+
   // 2.16: plain words – an idle Verbund that is not joined yet is normal (it joins when music starts)
   let status = together ? `${members.length} Räume verbunden` : `${members.length} Räume · verbinden sich beim Abspielen`;
+  if (casts.length) status = [...members.map((m) => m.name), ...casts.map((c) => c.name)].join(' + ');
   if (away.length) status = `${away.map((m) => m.name).join(', ')} ${away.length > 1 ? 'spielen' : 'spielt'} gerade woanders mit`;
   if (isOwn) status = 'Dein Raum';
   else if (inActive) status = `Spielt mit in „${active?.name}“`;
@@ -84,7 +90,7 @@ export default function VerbundCard({ verbund, speakers, groups, active, state, 
         ) : <span />}
         <button type="button" onClick={() => setOpen((o) => !o)}
           className="inline-flex items-center gap-1 text-xs font-medium text-white/45 transition hover:text-white/80">
-          Einzelne Räume <Chevron size={14} className={`transition ${open ? 'rotate-180' : ''}`} />
+          {casts.length ? 'Lautsprecher & Gleichlauf' : 'Einzelne Räume'} <Chevron size={14} className={`transition ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>
 
@@ -96,6 +102,10 @@ export default function VerbundCard({ verbund, speakers, groups, active, state, 
               inActive={activeMembers.has(sp.uid)} activeGroupId={active?.id}
               soloActive={(active?.members.length ?? 0) <= 1}
               command={command} onError={onError} onSettings={onSettings} />
+          ))}
+          {casts.map((d) => (
+            <CastMember key={d.entity} device={d} verbund={verbund} sonosName={mainName}
+              command={command} onError={onError} />
           ))}
         </div>
       )}

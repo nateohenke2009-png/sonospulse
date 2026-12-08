@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.24.0 – Nest Mini spielt im Verbund mit
+- **Google-Lautsprecher im Verbund:** Ein Nest Mini (oder ein anderer Google-Cast-Lautsprecher aus Home Assistant)
+  lässt sich jetzt wie ein Sonos in einen Verbund aufnehmen – z. B. „Bedroom Nate“ = Play:5 + Nest Mini.
+  Verbund bearbeiten → unter „Google-Lautsprecher“ anhaken.
+- Läuft im Verbund SonosPulse-Musik (Spotify, YouTube, YouTube Music, Warteschlange), spielt der Nest mit;
+  hört die Musik auf, hört er auch auf. Sonos-Favoriten und Sonos-Radio bleiben auf den Sonos.
+- **Lautstärke wie ein Sonos:** Verbund-Regler, Stumm, Schlaf-Timer und Home Assistant wirken auf beide; der Nest
+  behält sein Lautstärke-Verhältnis. Eigener Regler unter „Lautsprecher & Gleichlauf“.
+- **Gleichlauf ohne Hall:** Hall-Test (ein Tick pro Sekunde) und Knöpfe −100 / −10 / +10 / +100 ms, bis beide
+  genau gleichzeitig spielen. Der Wert wird gespeichert.
+- Lässt jemand bewusst etwas anderes auf dem Nest laufen, bleibt es dort, bis im Verbund neue Musik startet.
+
 ## 2.23.3 – Dein YouTube-Verlauf wie in der App
 - **Verlauf im YouTube-Reiter:** zeigt jetzt deinen echten YouTube-Verlauf – alles, was du in der YouTube-App oder
   am PC angeschaut hast, nach Tagen sortiert („Heute“, „Gestern“ …) mit dem roten Balken, wie weit du gekommen bist.

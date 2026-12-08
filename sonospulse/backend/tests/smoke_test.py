@@ -1965,4 +1965,200 @@ if __name__ == "__main__":
 
     asyncio.run(_video_history())
     print("videos (2.23) ok")
+
+    # ---------------------------------------------------------------- 2.24: Nest Mini (Google Cast) in a Verbund
+    import time as _time
+    import audio_streamer as mux
+    from app.cast import CastSpeakers
+
+    b = mux.Broadcaster(320)
+    frame = mux.silent_frame(320)
+    assert len(frame) == 1044 and frame[:2] == b"\xff\xfb"
+    assert b.start_bytes(0) == b""  # nothing streamed yet: a normal listener gets nothing extra
+    assert abs(len(b.start_bytes(2.0)) / b.bytes_per_s - 3.0) < 0.05  # a delayed one: silence up to 1 s + 2 s
+    for _ in range(300):  # ~7.8 s of stream
+        b.publish(frame)
+    normal, later = b.start_bytes(0), b.start_bytes(1.5)
+    assert abs(len(normal) / b.bytes_per_s - 1.0) < 0.05
+    assert abs((len(later) - len(normal)) / b.bytes_per_s - 1.5) < 0.05
+    assert len(b.start_bytes(30)) <= b.history_limit
+    assert mux.HttpServer.delay_of("delay=1500&x=1") == 1.5 and mux.HttpServer.delay_of("x=1") == 0.0
+    assert mux.HttpServer.delay_of("delay=-5") == 0.0 and mux.HttpServer.delay_of("delay=abc") == 0.0
+    assert mux.HttpServer.delay_of("delay=99999") == mux.MAX_DELAY_S
+    z = mux.Zone("t", 320, {}, False)
+    z.clicks_until = _time.monotonic() + 5
+    z.ticks = 0
+    assert z.produce(_time.monotonic()) != mux.SILENCE  # a tick on the full second
+    z.ticks = 1
+    assert z.produce(_time.monotonic()) == mux.SILENCE  # silence stays silence between ticks
+    z.clicks_until = 0
+    z.ticks = 0
+    assert z.produce(_time.monotonic()) == mux.SILENCE  # test over -> no ticks
+    assert SonosManager.with_delay("x-rincon-mp3radio://1.2.3.4:8090/stream.mp3", 500) == \
+        "x-rincon-mp3radio://1.2.3.4:8090/stream.mp3?delay=500"
+    assert SonosManager.with_delay("x-rincon-mp3radio://1.2.3.4:8090/stream.mp3?delay=500", 0) == \
+        "x-rincon-mp3radio://1.2.3.4:8090/stream.mp3"
+
+    NEST = "media_player.nest_mini"
+    ZONE_URI = "x-rincon-mp3radio://192.168.1.5:8090/zone/v-abc.mp3"
+
+    class FakeHA:
+        available = True
+
+        def __init__(self):
+            self.calls = []
+            self.st = {NEST: {"entity_id": NEST, "state": "idle", "attributes": {"friendly_name": "Nest Mini", "volume_level": 0.5}},
+                       "media_player.tv": {"entity_id": "media_player.tv", "state": "off", "attributes": {"friendly_name": "TV"}}}
+
+        async def states(self):
+            return list(self.st.values())
+
+        async def state(self, entity):
+            return self.st.get(entity)
+
+        async def template(self, _tpl):
+            return f"{NEST},media_player.tv"
+
+        async def call(self, _domain, service, data):
+            self.calls.append((service, data))
+            st = self.st[data["entity_id"]]
+            if service == "play_media":
+                st["state"] = "playing"
+                st["attributes"]["media_content_id"] = data["media_content_id"]
+            elif service == "media_stop":
+                st["state"] = "idle"
+            elif service == "volume_set":
+                st["attributes"]["volume_level"] = data["volume_level"]
+            elif service == "volume_mute":
+                st["attributes"]["is_volume_muted"] = data["is_volume_muted"]
+
+        def took(self, service):
+            out = [d for s, d in self.calls if s == service]
+            self.calls = [c for c in self.calls if c[0] != service]
+            return out
+
+    class CastSonos:
+        def __init__(self):
+            self.speakers = {"P5": SpeakerState("P5", "Bedroom Nate", "1.2.3.4", volume=30, group="P5")}
+            self.groups = {"P5": GroupState("P5", ["P5"], "PLAYING", {}, ZONE_URI)}
+            self.restreamed = []
+
+        async def restream(self, coord, marker, delay):
+            self.restreamed.append((coord, marker, delay))
+
+    async def _cast():
+        with tempfile.TemporaryDirectory() as d:
+            class R:
+                lan_ip = "192.168.1.5"
+                scenes = SceneStore(d)
+            ha, son = FakeHA(), CastSonos()
+            v = R.scenes.create({"name": "Bedroom Nate", "verbund": True, "members": ["P5"], "casts": [NEST, NEST, "bad"]})
+            assert v["casts"] == [{"entity": NEST, "offset_ms": 0, "ratio": 1.0}]  # duplicates / junk dropped
+            assert R.scenes.create({"name": "Szene", "members": ["P5"], "casts": [NEST]})["casts"] == []  # only Verbünde
+            try:
+                R.scenes.create({"name": "Zwei", "verbund": True, "members": ["X"], "casts": [NEST]})
+                raise AssertionError("a Cast speaker can only be in one Verbund")
+            except ValueError:
+                pass
+            cs = CastSpeakers(Settings(), son, R, lambda: None, ha)
+            await cs.tick()
+            assert [x["entity"] for x in cs.snapshot()["devices"]] == [NEST, "media_player.tv"]
+            play = ha.took("play_media")
+            assert len(play) == 1 and play[0]["media_content_id"] == "http://192.168.1.5:8090/zone/v-abc.mp3", play
+            assert play[0]["extra"]["stream_type"] == "LIVE"
+            assert ha.took("volume_set")[0]["volume_level"] == 0.3  # started at the Play:5's volume, not 50 %
+            await cs.tick()
+            assert ha.took("play_media") == [] and cs.status_of(NEST) == "playing"
+            # the Verbund gets louder (slider, Home Assistant, sleep timer fade) -> the Nest follows
+            son.speakers["P5"].volume = 40
+            await cs.tick()
+            assert ha.took("volume_set")[-1]["volume_level"] == 0.4
+            # turned up on the Nest itself -> new balance 60 / 40
+            ha.st[NEST]["attributes"]["volume_level"] = 0.6
+            cs._sent_volume[NEST] = (40, _time.monotonic() - 10)
+            await cs.tick()
+            assert R.scenes.get(v["id"])["casts"][0]["ratio"] == 1.5 and ha.took("volume_set") == []
+            son.speakers["P5"].volume = 20
+            await cs.tick()
+            assert ha.took("volume_set")[-1]["volume_level"] == 0.3
+            # own slider: 10 at Play:5 20 -> ratio 0.5
+            await cs.set_volume(NEST, 10)
+            assert R.scenes.get(v["id"])["casts"][0]["ratio"] == 0.5
+            ha.calls.clear()
+            # muted Play:5 -> muted Nest, and back
+            son.speakers["P5"].muted = True
+            await cs.tick()
+            assert ha.took("volume_mute") == [{"entity_id": NEST, "is_volume_muted": True}]
+            son.speakers["P5"].muted = False
+            await cs.tick()
+            assert ha.took("volume_mute") == [{"entity_id": NEST, "is_volume_muted": False}]
+            # echo tuning: the Nest is early -> it gets the stream 300 ms later
+            await cs.set_offset(NEST, 300)
+            await cs.tick()
+            assert ha.took("play_media")[0]["media_content_id"] == "http://192.168.1.5:8090/zone/v-abc.mp3?delay=300"
+            assert cs.sonos_delay("P5") == 0
+            # the Nest is late -> the Sonos side gets the delay instead
+            await cs.set_offset(NEST, -450)
+            assert cs.sonos_delay("P5") == 450 and son.restreamed[-1] == ("P5", ":8090/", 450)
+            await cs.tick()
+            assert ha.took("play_media")[0]["media_content_id"] == "http://192.168.1.5:8090/zone/v-abc.mp3"
+            # someone casts Spotify to the Nest on purpose -> left alone while the Verbund keeps playing
+            ha.calls.clear()
+            ha.st[NEST]["attributes"]["media_content_id"] = "spotify:track:1"
+            son.speakers["P5"].volume = 35  # ... and its volume is not ours to change then
+            await cs.tick()
+            await cs.tick()
+            assert ha.took("play_media") == [] and cs.status_of(NEST) == "busy"
+            assert ha.took("volume_set") == [] and ha.took("volume_mute") == []
+            # ... the Verbund starts again (new music) -> the Nest plays along again
+            son.groups["P5"].transport = "STOPPED"
+            await cs.tick()
+            assert ha.took("media_stop") == []  # foreign music is never stopped
+            son.groups["P5"].transport = "PLAYING"
+            await cs.tick()
+            assert len(ha.took("play_media")) == 1
+            await cs.tick()  # Home Assistant reports the new state on the next look
+            assert ha.took("play_media") == [] and cs.status_of(NEST) == "playing"
+            # our music ends on the Sonos -> the Nest stops a few seconds later (not on a short blip)
+            son.groups["P5"].transport = "STOPPED"
+            await cs.tick()
+            assert ha.took("media_stop") == []
+            cs._lost_since[NEST] -= 10
+            await cs.tick()
+            assert len(ha.took("media_stop")) == 1 and cs.status_of(NEST) == "ready"
+            # native Sonos favorite (no SonosPulse stream) -> the Nest stays quiet
+            son.groups["P5"].transport, son.groups["P5"].uri = "PLAYING", "x-sonos-http:abc.mp3"
+            await cs.tick()
+            assert ha.took("play_media") == []
+            # taken out of the Verbund while it plays along -> stops
+            son.groups["P5"].uri = ZONE_URI
+            await cs.tick()
+            assert len(ha.took("play_media")) == 1
+            R.scenes.update(v["id"], {"casts": []})
+            await cs.tick()
+            assert len(ha.took("media_stop")) == 1
+            # the editor sends entity ids: offset and balance of members that stay are kept
+            R.scenes.update(v["id"], {"casts": [{"entity": NEST, "offset_ms": 120, "ratio": 0.8}]})
+            R.scenes.update(v["id"], {"casts": [NEST], "name": "Schlafzimmer"})
+            assert R.scenes.get(v["id"])["casts"] == [{"entity": NEST, "offset_ms": 120, "ratio": 0.8}]
+            # echo test needs our music in the Verbund
+            assert cs.test_zone(R.scenes.get(v["id"])) == "v-abc"
+            son.groups["P5"].uri = "x-rincon-mp3radio://192.168.1.5:8090/stream.mp3?delay=450"
+            assert cs.test_zone(R.scenes.get(v["id"])) == "default"
+            son.groups["P5"].transport = "STOPPED"
+            try:
+                cs.test_zone(R.scenes.get(v["id"]))
+                raise AssertionError("echo test without music must explain itself")
+            except ValueError:
+                pass
+            # outside Home Assistant the feature is simply not offered
+            class NoHA(FakeHA):
+                available = False
+            off = CastSpeakers(Settings(), son, R, lambda: None, NoHA())
+            assert off.snapshot()["available"] is False
+            off.start()
+            assert off._task is None
+
+    asyncio.run(_cast())
+    print("cast speakers (2.24) ok")
     print("smoke tests OK")

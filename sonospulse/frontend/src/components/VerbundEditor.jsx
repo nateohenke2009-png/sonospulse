@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { bondChips, Sheet, Toggle } from './Controls.jsx';
-import { Check } from './Icons.jsx';
+import { Cast, Check } from './Icons.jsx';
 
 // Create / edit a Verbund (fixed room made of several Sonos rooms).
 // 2.15: `preset` = a suggestion ({name, members, coordinator}) filled in, still editable before saving.
-export default function VerbundEditor({ open, onClose, verbund, preset, speakers, scenes, command, onError }) {
+export default function VerbundEditor({ open, onClose, verbund, preset, speakers, scenes, casts, command, onError }) {
   const [name, setName] = useState('');
   const [members, setMembers] = useState([]);
+  const [castMembers, setCastMembers] = useState([]); // 2.24: Google Cast speakers (Nest Mini)
   const [coordinator, setCoordinator] = useState('');
   const [keep, setKeep] = useState(true);
   const [nameOnly, setNameOnly] = useState(false); // 2.17
@@ -16,6 +17,7 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
     if (!open) return;
     setName(preset?.name ?? verbund?.name ?? 'Wohnzimmer');
     setMembers(preset?.members ?? verbund?.members ?? []);
+    setCastMembers((verbund?.casts ?? []).map((c) => c.entity));
     setCoordinator(preset?.coordinator ?? verbund?.coordinator ?? '');
     setKeep(verbund?.keep_together ?? true);
     setNameOnly(verbund?.plan_name_only ?? false);
@@ -27,10 +29,14 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
   );
   const toggle = (uid) => setMembers((m) => (m.includes(uid) ? m.filter((u) => u !== uid) : [...m, uid]));
   const coord = members.includes(coordinator) ? coordinator : members[0] ?? '';
+  // 2.24: Cast speakers Home Assistant knows; one already playing along in another Verbund cannot be picked
+  const castDevices = casts?.available ? casts.devices ?? [] : [];
+  const toggleCast = (e) => setCastMembers((m) => (m.includes(e) ? m.filter((x) => x !== e) : [...m, e]));
 
   const save = async () => {
     setBusy(true);
-    const data = { name: name.trim(), members, coordinator: coord, verbund: true, keep_together: keep, plan_name_only: nameOnly };
+    const data = { name: name.trim(), members, coordinator: coord, verbund: true, keep_together: keep, plan_name_only: nameOnly,
+      casts: castMembers };
     try {
       if (verbund) await command('update_scene', { id: verbund.id, data: { ...data, capture_volumes: true } });
       else await command('save_scene', { data: { ...data, with_volumes: true } });
@@ -83,6 +89,36 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
           );
         })}
       </div>
+
+      {castDevices.length > 0 && (
+        <>
+          <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/45">Google-Lautsprecher (z. B. Nest Mini)</div>
+          <div className="mb-2 flex flex-col gap-1.5">
+            {castDevices.map((d) => {
+              const on = castMembers.includes(d.entity);
+              const blocked = !!d.verbund && d.verbund !== verbund?.id;
+              return (
+                <button key={d.entity} type="button" disabled={blocked} onClick={() => toggleCast(d.entity)}
+                  className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-left ring-1 transition disabled:opacity-35 ${
+                    on ? 'bg-accent/15 ring-accent/50' : 'bg-white/5 ring-white/10'}`}>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Cast size={16} className="shrink-0 text-white/60" />
+                    <span className="truncate font-medium">{d.name}</span>
+                    <span className="shrink-0 text-xs text-white/45">{d.available ? 'Google Cast' : 'nicht erreichbar'}</span>
+                  </span>
+                  <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${on ? 'bg-accent text-black' : 'bg-white/10'}`}>
+                    {on && <Check size={14} />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mb-5 text-xs text-white/40">
+            Spielt mit, sobald im Verbund SonosPulse-Musik läuft (Spotify, YouTube, Warteschlange) – nicht bei Sonos-Favoriten
+            oder Sonos-Radio. Den Gleichlauf stellst du danach in der Verbund-Karte ein.
+          </p>
+        </>
+      )}
 
       {members.length > 1 && (
         <>

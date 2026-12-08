@@ -239,7 +239,7 @@ Den Cookie nirgends sonst einfügen oder verschicken – er ist wie ein Schlüss
 |---|---|---|
 | **Raum** | ein Sonos-Raum (auch ein Stereopaar oder Raum mit Sub) | Raum-Karte |
 | **Gruppe** | mehrere Räume spielen dasselbe, perfekt synchron | **Dazuschalten** / **Dabei** auf der Raum-Karte |
-| **Verbund** | mehrere Räume als **ein fester Raum**, z. B. 2 Stereopaare + 2 Amps = Wohnzimmer | **Vorschlag** annehmen oder **Verbund erstellen** unten im Räume-Bereich |
+| **Verbund** | mehrere Räume als **ein fester Raum**, z. B. 2 Stereopaare + 2 Amps = Wohnzimmer – ab 2.24 auch mit Google-Lautsprecher (Nest Mini) | **Vorschlag** annehmen oder **Verbund erstellen** unten im Räume-Bereich |
 | **Szene** | eine gespeicherte Zusammenstellung, z. B. „Party“ | **Aktuelle Gruppe speichern** |
 
 Die Räume-Liste findest du unter **Haus** – am Handy unter dem Grundriss, am PC rechts daneben.
@@ -255,6 +255,25 @@ Passt ein Raum zu einem schon angelegten Verbund, heißt der Vorschlag **Dazuneh
 - Mit **„Automatisch zusammenhalten“** holt SonosPulse ein Gerät zurück, das während der Wiedergabe
   herausfällt. Nimmst du selbst einen Raum heraus, bleibt er 10 Minuten draußen.
 - Die Lautstärke-Verhältnisse der Räume werden beim Speichern gemerkt.
+
+**Google-Lautsprecher im Verbund (ab 2.24)** – z. B. ein Nest Mini neben dem Sonos im Schlafzimmer
+- Voraussetzung: Der Lautsprecher ist in Home Assistant über die Integration **Google Cast** eingebunden
+  (passiert meist von selbst). SonosPulse steuert ihn über Home Assistant – ohne Home Assistant gibt es die Funktion nicht.
+- **Verbund bearbeiten** (oder neu erstellen) → unter **Google-Lautsprecher** den Nest Mini anhaken → Speichern.
+  Ein Verbund darf auch aus nur einem Sonos plus Nest Mini bestehen.
+- Läuft im Verbund **SonosPulse-Musik** (Spotify, YouTube, YouTube Music, Warteschlange), spielt der Nest Mini
+  nach 2–3 Sekunden mit. Hört die Musik auf, hört er auch auf. **Sonos-Favoriten und Sonos-Radio** spielen nur auf Sonos.
+- **Lautstärke:** Der Nest Mini hält sein Verhältnis zum Sonos – Verbund-Regler, Schlaf-Timer (sanft leiser),
+  Home Assistant und Stumm wirken auf beide. Stellst du den Nest selbst lauter/leiser (eigener Regler unter
+  **Lautsprecher & Gleichlauf** oder am Gerät), merkt sich SonosPulse das neue Verhältnis.
+- **Gleichlauf (Hall wegmachen):** Google und Sonos puffern die Musik unterschiedlich lang. Unter
+  **Lautsprecher & Gleichlauf** → **Hall-Test**: 20 Sekunden lang tickt es einmal pro Sekunde. Hörst du zwei Ticks,
+  mit **+** (Nest später) oder **−** (Nest früher) verschieben, bis es nur noch ein Tick ist. Beim Verstellen
+  setzt der Nest kurz aus – das ist normal. Der Wert wird gespeichert.
+- Lässt jemand bewusst etwas anderes auf dem Nest laufen (z. B. „Hey Google, spiel …“ oder Cast vom Handy),
+  lässt SonosPulse ihn in Ruhe, bis im Verbund wieder neue Musik startet.
+- **Home Assistant:** Der Verbund ist dort wie jeder Verbund ein SonosPulse-Player – Abspielen, Lautstärke und
+  Schlaf-Timer gelten für Sonos und Nest zusammen.
 
 **Klang & Name:** Tippe auf den **Raumnamen** (⚙). Dort stellst du Bass, Höhen, Loudness und –
 falls vorhanden – Sub und Soundbar-Funktionen ein. Der neue Name gilt im ganzen Sonos-System.

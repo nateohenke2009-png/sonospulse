@@ -126,7 +126,7 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
         verbund={editor?.suggestion ? editor.suggestion.verbund : editor && editor !== 'new' ? editor : null}
         preset={editor?.suggestion ?? null}
         onClose={() => setEditor(null)} speakers={[...speakers].sort((a, b) => a.name.localeCompare(b.name, 'de'))}
-        scenes={scenes} command={command} onError={onError} />
+        scenes={scenes} casts={state?.casts} command={command} onError={onError} />
     </div>
   );
 }

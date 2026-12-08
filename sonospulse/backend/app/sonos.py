@@ -240,8 +240,15 @@ class SonosManager:
         self.last_poll_ok = 0.0
         self._poll_now = asyncio.Event()
         self._task: asyncio.Task | None = None
+        # 2.24: extra delay (ms) for a group's SonosPulse stream – a Google Cast speaker in its Verbund
+        # that lags behind needs the Sonos side later (set by CastSpeakers)
+        self.stream_delay: Callable[[str], int] = lambda _coord: 0
 
     # ------------------------------------------------------------------ helpers
+    @staticmethod
+    def with_delay(stream_uri: str, delay_ms: int) -> str:
+        base = stream_uri.split("?", 1)[0]
+        return f"{base}?delay={int(delay_ms)}" if delay_ms > 0 else base
     async def call(self, fn: Callable, *args, **kwargs):
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(self.executor, partial(fn, *args, **kwargs))
@@ -603,6 +610,10 @@ class SonosManager:
     async def play_stream(self, coord_uid: str, stream_uri: str, marker: str) -> str:
         """Start our MP3 stream on the coordinator unless it is already playing it."""
         z = self.zone(coord_uid)
+        try:
+            stream_uri = self.with_delay(stream_uri, self.stream_delay(coord_uid))
+        except Exception as exc:  # noqa: BLE001 – a delay hook must never stop the music
+            log.debug("stream delay hook failed: %s", exc)
 
         def _do() -> str:
             ti = z.get_current_track_info()
@@ -620,6 +631,29 @@ class SonosManager:
         log.info("stream on %s: %s", self.speakers.get(coord_uid, SpeakerState(coord_uid, coord_uid, "")).name, result)
         self.request_poll()
         return result
+
+    async def restream(self, coord_uid: str, marker: str, delay_ms: int) -> bool:
+        """2.24: the group plays our stream with another delay than it should -> start it again with the
+        right one (a short gap). Nothing happens if it plays something else or the delay is right."""
+        if coord_uid not in self.zones:
+            return False
+        z = self.zone(coord_uid)
+
+        def _do() -> bool:
+            uri = z.get_current_track_info().get("uri") or z.get_current_media_info().get("uri") or ""
+            if marker not in uri:
+                return False
+            want = self.with_delay(uri, delay_ms)
+            if want == uri:
+                return False
+            z.play_uri(want, title="SonosPulse")
+            return True
+
+        changed = await self.call(_do)
+        if changed:
+            log.info("stream on %s restarted with %d ms delay", coord_uid, delay_ms)
+            self.request_poll()
+        return changed
 
     async def stop_if_uri(self, coord_uid: str, marker: str) -> bool:
         z = self.zone(coord_uid)
