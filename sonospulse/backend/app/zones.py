@@ -519,6 +519,12 @@ class ZoneManager:
             if zone.active and zone.coordinator == uid and zone.coordinator != coord:
                 await self.end(zone, f"room joined {coord}")
 
+    def rechef(self, old: str, new: str) -> None:
+        """2.26: the group a zone plays in got a new Chef (👑 moved or the Chef left) – the zone follows it."""
+        for zone in self.zones.values():
+            if zone.active and zone.coordinator == old:
+                zone.coordinator = new
+
     async def _borrow(self, zone: ExtraZone, rooms: list[str], coord: str) -> None:
         sonos, router = self.sonos, self.router
         # 1) remember the group every room came from (a room that stays there identifies it)

@@ -138,7 +138,7 @@ export function SearchFilters({ merged, filter, onFilter, wide }) {
   const have = FILTERS.filter(([id]) => id === 'all' || merged[id]?.length || id === filter);
   if (have.length < 3) return null; // "Alle" + one kind: nothing to filter
   return (
-    <div className={`flex gap-1.5 ${wide ? 'shrink-0 flex-wrap' : 'scroll-thin -mx-1 overflow-x-auto px-1'}`} role="tablist" aria-label="Ergebnisse filtern">
+    <div className={`flex gap-1.5 ${wide ? 'shrink-0 flex-wrap' : 'scroll-row -mx-1 overflow-x-auto px-1'}`} role="tablist" aria-label="Ergebnisse filtern">
       {have.map(([id, label]) => (
         <button key={id} type="button" role="tab" aria-selected={filter === id} onClick={() => onFilter(id)}
           className={`chip shrink-0 whitespace-nowrap px-3.5 py-2 text-sm transition duration-300 ${filter === id ? 'bg-accent text-black shadow-md shadow-pure-black/25' : 'bg-white/[0.07] text-white/70 ring-1 ring-white/10 hover:text-white'}`}>
@@ -275,7 +275,7 @@ function Shelf({ title, items, onAll, onAction, busy }) {
   return (
     <section className="mb-6">
       <Head title={title} onAll={items.length > 6 ? onAll : null} />
-      <div className="scroll-thin -mx-3 flex gap-4 overflow-x-auto px-3 pb-2 pt-1">
+      <div className="scroll-row -mx-3 flex gap-4 overflow-x-auto px-3 pb-2 pt-1">
         {items.slice(0, 12).map((it) => <Card key={`${it.service}:${it.id}`} item={it} onAction={onAction} busy={busy === it.id} />)}
       </div>
     </section>

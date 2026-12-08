@@ -7,6 +7,7 @@ All routes are relative to the app root so they work behind Home Assistant ingre
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import random
 import re
@@ -147,7 +148,9 @@ async def lifespan(_app: FastAPI):
     ctx.router.zone_transport = ctx.zones.transport
     ctx.router.zone_release = ctx.zones.release
     ctx.router.zone_joins = ctx.zones.room_joins
+    ctx.router.zone_rechef = ctx.zones.rechef  # 2.26: 👑 moved -> the zone follows
     ctx.casts = CastSpeakers(settings, ctx.sonos, ctx.router, ctx.hub.notify)  # 2.24
+    ctx.casts.muxer = ctx.muxer  # 2.26: echo test without music
     ctx.sonos.stream_delay = ctx.casts.sonos_delay
     # 2.24.2: real music in the group (not the silent stream SonosPulse holds after a pause)
     ctx.casts.music_on = lambda coord: any(p["coord"] == coord for p in build_state()["listening"])
@@ -218,6 +221,8 @@ async def lifespan(_app: FastAPI):
     except Exception:  # noqa: BLE001
         pass
     ctx.diary.flush_all()
+    with contextlib.suppress(Exception):
+        await ctx.casts.echo_stop()  # 2.26: an echo test cut off by an update -> rooms unmuted, music back
     await ctx.casts.stop()
     await ctx.zones.stop()
     await ctx.sonos.stop()
@@ -530,6 +535,11 @@ async def _dispatch(action: str, args: dict[str, Any]) -> Any:
         return await r.group_mute(args["coordinator"], args.get("mute"))
     if action == "set_member":
         return await r.set_member(args["coordinator"], args["uid"], args.get("member"))
+    # 2.26: 👑 moves to another room / a room (also the Chef, also a Verbund) leaves its group
+    if action == "make_chef":
+        return await r.make_chef(args["uid"])
+    if action == "leave_group":
+        return await r.detach_unit(args["uid"])
     if action == "activate_group":
         return await r.activate_group(args["uid"])
     if action == "group_all":
@@ -585,11 +595,8 @@ async def _dispatch(action: str, args: dict[str, Any]) -> Any:
         return await ctx.casts.set_volume(args["entity"], int(args["volume"]))
     if action == "cast_offset":
         return await ctx.casts.set_offset(args["entity"], int(args["offset_ms"]))
-    if action == "cast_test":
-        v = r.scenes.get(args["id"])
-        zone = ctx.casts.test_zone(v)
-        await ctx.muxer.clicks(zone, float(args.get("seconds", 20)))
-        return {"zone": zone, "seconds": float(args.get("seconds", 20))}
+    if action == "cast_test":  # 2.26: also without music; seconds = 0 stops it
+        return await ctx.casts.echo_test(r.scenes.get(args["id"]), float(args.get("seconds", 30)))
     if action == "cast_refresh":
         return await ctx.casts.refresh()
     raise ValueError(f"unknown command {action}")
@@ -685,6 +692,14 @@ async def api_queue(action: str, request: Request, body: dict | None = Body(defa
             items = await ctx.music.expand(item, with_radio=radio)
         if b.get("shuffle"):
             random.shuffle(items)
+        other = ctx.players.other_music(uid, q) if action in ("next", "add") else None
+        if other is not None:
+            # 2.26: a Sonos favorite / the Spotify app / a phone plays here – the songs wait until it ends
+            # (⏭ starts them right away) instead of cutting it off like before
+            q.wait_behind(items, front=action == "next", playing_now=other.get("title") or "")
+            ctx.players.wait(uid, q, other)
+            ctx.hub.notify()
+            return _ok(len(items))
         await {"play": q.play_now, "next": q.play_next, "add": q.add}[action](items)
         if action == "play":
             src = b.get("from") or b.get("item")
@@ -1021,6 +1036,18 @@ async def api_group_mute(coordinator_uid: str, body: dict | None = Body(default=
 async def api_set_member(coordinator_uid: str, uid: str, body: dict | None = Body(default=None)):
     return _ok(await _dispatch("set_member", {"coordinator": coordinator_uid, "uid": uid,
                                               "member": (body or {}).get("member")}))
+
+
+@app.post("/api/speakers/{uid}/chef")
+async def api_make_chef(uid: str):
+    """2.26: this room (its Verbund) leads its group from now on – the music keeps playing."""
+    return _ok(await _dispatch("make_chef", {"uid": uid}))
+
+
+@app.post("/api/speakers/{uid}/leave")
+async def api_leave_group(uid: str):
+    """2.26: this room (its Verbund) leaves its group – if it was the Chef, the next room leads."""
+    return _ok(await _dispatch("leave_group", {"uid": uid}))
 
 
 @app.post("/api/speakers/{uid}/name")

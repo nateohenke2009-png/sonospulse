@@ -149,7 +149,7 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
 
   return (
     <Sheet open={open} onClose={onClose} title="Monatsrückblick">
-      <div className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1">
+      <div className="scroll-row -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1">
         {['', ...people].map((id) => (
           <button key={id || 'house'} type="button" onClick={() => setUser(id)}
             className={`chip shrink-0 px-3.5 py-1.5 text-sm transition ${user === id ? 'bg-accent text-black' : 'bg-white/10 text-white/80 ring-1 ring-white/10'}`}>

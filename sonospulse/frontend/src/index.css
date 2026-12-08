@@ -102,6 +102,24 @@ body {
   border-radius: 9999px;
 }
 
+/* 2.26: sideways rows (tabs, covers) – no scrollbar line under them on touch screens;
+   with a mouse it only shows while the pointer is over the row */
+.scroll-row {
+  scrollbar-width: none;
+}
+.scroll-row::-webkit-scrollbar {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .scroll-row {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .scroll-row:hover {
+    scrollbar-color: var(--scroll) transparent;
+  }
+}
+
 /* "Reduce motion" (OS setting): no fades or slides, everything is shown immediately */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -213,6 +231,10 @@ html.light .text-white\/55 { color: rgb(var(--fg) / 0.7); }
 html.light .text-white\/30,
 html.light .text-white\/35,
 html.light .text-white\/40 { color: rgb(var(--fg) / 0.58); }
+/* 2.26 dark mode readability: the small grey hints (/40, /45) were at ~3.7–4.4:1 on the dark glass – now ~5:1.
+   :where() keeps the specificity of a plain utility, so hover / active colours still win. */
+:where(html:not(.light)) .text-white\/40,
+:where(html:not(.light)) .text-white\/45 { color: rgb(255 255 255 / 0.56); }
 html.light .sheet-scrim { background-color: rgb(20 20 28 / 0.28); }
 html.light .sheet-panel { box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.95), 0 24px 70px -20px rgba(30, 20, 40, 0.45); }
 

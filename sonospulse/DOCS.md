@@ -211,6 +211,10 @@ sein. Mit ↑/↓ verschieben, ✕ entfernen, Tippen springt zum Song; dazu Zufa
 (aus → alle → Song) und Leeren. Spielt jemand vom Handy aus etwas anderes, pausiert die
 Warteschlange – ein Tipp auf einen Song setzt sie fort.
 
+**„Als Nächstes“ während etwas anderes läuft (ab 2.26):** Läuft im Raum ein Sonos-Favorit, die Spotify-App oder
+Musik vom Handy, wird nichts abgeschnitten: Der Song wartet, bis das laufende Lied zu Ende ist, und startet dann.
+In der Warteschlange steht „Startet als Nächstes“; **⏭** oder **Jetzt starten** startet sofort.
+
 **Songtexte:** Gibt es zum Song einen Text, erscheint unter dem Titel **„Songtext“**. Die aktuelle Zeile
 läuft mit. Im Tablet-Modus zeigt der Bilderrahmen die aktuelle und die nächste Zeile.
 
@@ -268,9 +272,11 @@ Passt ein Raum zu einem schon angelegten Verbund, heißt der Vorschlag **Dazuneh
   Home Assistant und Stumm wirken auf beide. Stellst du den Nest selbst lauter/leiser (eigener Regler unter
   **Lautsprecher & Gleichlauf** oder am Gerät), merkt sich SonosPulse das neue Verhältnis.
 - **Gleichlauf (Hall wegmachen):** Google und Sonos puffern die Musik unterschiedlich lang. Unter
-  **Lautsprecher & Gleichlauf** → **Hall-Test**: 20 Sekunden lang tickt es einmal pro Sekunde. Hörst du zwei Ticks,
+  **Lautsprecher & Gleichlauf** → **Hall-Test**: 30 Sekunden lang tickt es einmal pro Sekunde. Hörst du zwei Ticks,
   mit **+** (Nest später) oder **−** (Nest früher) verschieben, bis es nur noch ein Tick ist. Beim Verstellen
-  setzt der Nest kurz aus – das ist normal. Der Wert wird gespeichert.
+  setzt der Nest kurz aus – das ist normal. Der Wert wird gespeichert. Ab 2.26 geht der Test auch ohne Musik:
+  SonosPulse spielt dann nur die Ticks (andere Räume der Gruppe sind solange stumm) und lädt danach wieder, was
+  vorher da war. **Stopp** beendet ihn früher. Läuft gerade ein Sonos-Favorit, erst kurz pausieren.
 - Lässt jemand bewusst etwas anderes auf dem Nest laufen (z. B. „Hey Google, spiel …“ oder Cast vom Handy),
   lässt SonosPulse ihn in Ruhe, bis im Verbund wieder neue Musik startet.
 - **Home Assistant:** Der Verbund ist dort wie jeder Verbund ein SonosPulse-Player – Abspielen, Lautstärke und
@@ -315,6 +321,11 @@ Hauptgerät wie in 1.x.
   wenn seine Musik endet oder 10 Minuten pausiert.
 - **Chef „nur hier“ (ab 2.12.1):** Im Raum-Menü beim Chef **nur hier** wählen → neue Musik spielt nur
   in diesem Raum, die anderen behalten ihre Musik (einer wird neuer Chef). Danach geht er zurück in die Gruppe.
+- **Chef wechseln / herausnehmen (ab 2.26):** In **Deine Gruppe** neben jedem Raum **⋯** → **Zum Chef machen**:
+  Die Musik zieht zum neuen Chef um (gleicher Song, gleiche Sekunde, auch eine Sonos-Warteschlange), jeder Raum
+  ist dabei etwa eine Sekunde still. **Aus der Gruppe nehmen** geht auch beim Chef – die Musik läuft in den anderen
+  Räumen weiter, einer von ihnen wird Chef. Im Haus-Plan: Raum antippen → **Zum Chef**.
+  TV-Ton lässt sich nicht umziehen; dann bleibt der Chef, wie er war.
 - Spielt SonosPulse schon in einem anderen Raum, übernimmt der **eigene Player des Raums** (die Geräte aus
   „Mehrere Räume“ unten). Spotify braucht dafür einmal die Auswahl des Raums in der Spotify-App.
 

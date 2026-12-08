@@ -56,6 +56,7 @@ class PlaybackRouter:
         self.zone_transport = None  # async (coord, action, position) -> None
         self.zone_release = None  # async (coord) -> None; a Sonos favorite ends the zone (2.12)
         self.zone_joins = None  # async (uid, coord) -> None; a zone's room joins another group (2.21.3)
+        self.zone_rechef = None  # (old, new) -> None; a group a zone plays in got a new Chef (2.26)
         self.queue_transport = None  # async (action) -> bool; SonosPulse queue (2.2)
         self.scenes = SceneStore(settings.data_dir)
         self.sleep = SleepTimers(sonos, self.pause_group, notify)
@@ -394,14 +395,39 @@ class PlaybackRouter:
         if lead in unit and self.has_others(uid):
             new = await self.sonos.unjoin(lead, avoid=unit)
             if new:
-                if self._streaming_on == lead:
-                    self._streaming_on = new
+                self._rechef(lead, new)
                 if self.active_speaker in unit:
                     self.active_speaker = new
             await self.sonos.poll()
         await self.sonos.set_group_members(coord, unit, exact=True)
         await self.sonos.poll()
         return coord
+
+    def _rechef(self, old: str, new: str) -> None:
+        """2.26: the group playing under `old` is led by `new` now – everything that followed `old` follows `new`."""
+        if self._streaming_on == old:
+            self._streaming_on = new
+        self.sleep.rechef(old, new)
+        if self.zone_rechef:
+            self.zone_rechef(old, new)
+
+    async def make_chef(self, uid: str) -> str:
+        """2.26 👑 "Zum Chef machen": this room (its Verbund – with its wired Chef-Gerät) leads its group
+        from now on. The music keeps playing (each room is quiet for about a second while it moves)."""
+        if uid not in self.sonos.speakers:
+            raise KeyError(f"unknown speaker {uid}")
+        unit = self.unit_of(uid)
+        v = self.scenes.verbund_of(uid)
+        new = v["coordinator"] if v and v["coordinator"] in unit else uid
+        old = self.group_of(uid)
+        if old in unit:
+            return old  # already the Chef
+        async with self._lock:  # no stream move / bridge routing in between
+            await self.sonos.take_over(old, new)
+            self._rechef(old, new)
+        await self.sonos.poll()
+        self.notify()
+        return new
 
     def group_of(self, uid: str | None) -> str:
         """Coordinator of the group `uid` belongs to (uid=None -> active group)."""
@@ -506,9 +532,8 @@ class PlaybackRouter:
             raise ValueError("a group needs at least one room")
         self._manual_removed[uid] = time.monotonic()
         new_coord = await self.sonos.unjoin(uid)
-        if new_coord:
-            if self._streaming_on == coord:
-                self._streaming_on = new_coord
+        if new_coord:  # 2.26: the Chef left – the next room leads, the music keeps playing there
+            self._rechef(coord, new_coord)
             if self.active_speaker == uid:
                 self.active_speaker = new_coord
 

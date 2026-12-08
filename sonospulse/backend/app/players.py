@@ -15,6 +15,8 @@ Playing from the dashboard (uid = the room this device has marked):
 """
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import time
 from pathlib import Path
@@ -26,6 +28,8 @@ log = logging.getLogger("sonospulse.players")
 
 MAIN = "main"
 STREAM_TITLE = "SonosPulse"
+WAIT_TICK_S = 1.0  # 2.26: how often "Als Nächstes" behind other music checks whether that music ended
+END_SLACK_S = 8.0  # a song stopped this close to its end ran out (not paused by somebody)
 
 
 class Players:
@@ -38,6 +42,8 @@ class Players:
         self.music = music
         self.notify = notify
         self.yt_base = f"http://127.0.0.1:{settings.yt_control_port}"
+        self._waits: dict[int, dict] = {}  # 2.26: id(queue) -> {"q", "uid", "key", "pos", "dur"}
+        self._wait_task: asyncio.Task | None = None
 
     # ------------------------------------------------------------------ who plays where
     def player_of_group(self, coord: str | None) -> Any:
@@ -88,7 +94,14 @@ class Players:
         return player
 
     def view_queue(self, uid: str | None) -> PlayQueue | None:
-        return self.queue_of(self.view_player(uid))
+        q = self.queue_of(self.view_player(uid))
+        if self._waits and uid and not (q is not None and q.active):
+            # 2.26: songs wait behind other music in this room – the list, "Jetzt starten" and more songs act on them
+            with contextlib.suppress(KeyError):
+                w = self.waiting_in(self.router.group_of(uid))
+                if w is not None:
+                    return w["q"]
+        return q
 
     # ------------------------------------------------------------------ start playing in a room
     async def prepare(self, uid: str | None, solo: bool = False) -> PlayQueue:
@@ -135,10 +148,116 @@ class Players:
             return self.main_queue
         raise RuntimeError("Hier läuft schon Musik in einem anderen Raum, und Mehrraum ist ausgeschaltet.")
 
+    # ------------------------------------------------------------------ 2.26: "Als Nächstes" behind other music
+    def room_now(self, uid: str) -> dict:
+        """What really plays in this room's group right now (whoever plays it)."""
+        coord = self.router.group_of(uid)
+        g = self.sonos.groups.get(coord)
+        player = self.player_of_group(coord)
+        if player == MAIN:
+            return self.router.now_playing()
+        if player is not None:
+            return self.zones.zone_now_playing(player) if player.active else self._native(g)
+        if coord == self.router.active_group and self.router.source == "sonos":
+            return self.router.now_playing()  # interpolated position of the Sonos favorite
+        return self._native(g) if g else {}
+
+    @staticmethod
+    def _key(np: dict) -> str:
+        return f"{np.get('source')}|{np.get('title')}|{np.get('artist')}"
+
+    @staticmethod
+    def _position(np: dict) -> float:
+        pos = float(np.get("position") or 0)
+        ts = np.get("position_ts")
+        if np.get("playing") and ts:
+            pos += max(0.0, time.time() - ts / 1000)
+        return pos
+
+    def other_music(self, uid: str | None, q: PlayQueue) -> dict | None:
+        """Music plays in this room that is NOT this queue's (a Sonos favorite or radio, the Spotify app,
+        a phone casting) – then "Als Nächstes" must not cut it off. None = nothing else plays."""
+        if not uid or q.active or uid not in self.sonos.speakers:
+            return None
+        try:
+            np = self.room_now(uid)
+        except KeyError:
+            return None
+        if not np.get("title") or not (np.get("playing") or np.get("loading")):
+            return None
+        return np
+
+    def wait(self, uid: str, q: PlayQueue, np: dict) -> None:
+        """Watch the room until the music `np` ends, then start the waiting songs of `q`."""
+        self._waits[id(q)] = {"q": q, "uid": uid, "key": self._key(np), "pos": self._position(np),
+                              "dur": float(np.get("duration") or 0)}
+        if self._wait_task is None or self._wait_task.done():
+            self._wait_task = asyncio.create_task(self._wait_loop())
+
+    def waiting_in(self, coord: str | None) -> dict | None:
+        """The waiting songs for this group (if any)."""
+        for w in self._waits.values():
+            with contextlib.suppress(KeyError):
+                if w["q"].waiting and self.router.group_of(w["uid"]) == coord:
+                    return w
+        return None
+
+    async def _wait_loop(self) -> None:
+        while self._waits:
+            await asyncio.sleep(WAIT_TICK_S)
+            for key, w in list(self._waits.items()):
+                try:
+                    if await self._wait_step(w):
+                        self._waits.pop(key, None)
+                except Exception:  # noqa: BLE001 – the watch must survive anything
+                    log.exception("waiting songs: check failed")
+                    self._waits.pop(key, None)
+
+    async def _wait_step(self, w: dict) -> bool:
+        """True = done (started or given up)."""
+        q: PlayQueue = w["q"]
+        if not q.waiting or q.active:
+            return True
+        if w["uid"] not in self.sonos.speakers:
+            q.cancel_waiting()
+            return True
+        np = self.room_now(w["uid"])
+        playing = bool(np.get("playing") or np.get("loading"))
+        key = self._key(np)
+        if np.get("title") and key == w["key"]:
+            if playing:
+                w["pos"], w["dur"] = self._position(np), float(np.get("duration") or 0) or w["dur"]
+                return False
+            w["pos"] = max(w["pos"], self._position(np))  # the last look while playing may be a second old
+            ran_out = bool(w["dur"]) and w["pos"] >= w["dur"] - END_SLACK_S
+            if not ran_out:
+                return False  # paused – keep waiting
+        elif np.get("title") and not playing:
+            return False  # something else is loaded but paused – keep waiting
+        # the song ran out, the next one began, or nothing is left -> ours
+        await self.start_waiting(w)
+        return True
+
+    async def start_waiting(self, w: dict) -> None:
+        q: PlayQueue = w["q"]
+        target = await self.prepare(w["uid"])
+        if target is not q:
+            log.info("waiting songs: the room is played by another player now – they stay in the list")
+            q.cancel_waiting()
+            return
+        log.info("waiting songs start in %s", self.sonos.speakers[w["uid"]].name)
+        await q.start_waiting()
+
     async def transport(self, action: str, position: float | None, uid: str | None) -> bool:
         """Next / previous for a room walk the queue of the player playing there. True = handled."""
         if not uid or action not in ("next", "previous"):
             return False
+        if action == "next":  # 2.26: ⏭ behind other music starts the waiting songs right away
+            w = self.waiting_in(self.router.group_of(uid))
+            if w is not None:
+                self._waits.pop(id(w["q"]), None)
+                await self.start_waiting(w)
+                return True
         player = self.player_of_group(self.router.group_of(uid))
         q = self.queue_of(player)
         if q is None:
@@ -186,5 +305,9 @@ class Players:
                 pid = player.id
             else:
                 np, q, pid = self._native(g), None, None
+            w = self.waiting_in(coord) if self._waits else None
+            if w is not None:  # 2.26: ⏭ starts the songs waiting behind this music; the list shows them
+                np = {**np, "can_skip": True}
+                q = q if q is not None and q.get("waiting") else w["q"].snapshot()
             out[coord] = {"player": pid, "now_playing": np, "queue": q}
         return out

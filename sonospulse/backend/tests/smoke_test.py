@@ -1861,7 +1861,295 @@ async def _videos():
     assert "video" in FEATURES
 
 
+async def _wait_behind():
+    """2.26: "Als Nächstes" while a Sonos favorite / the Spotify app plays used to start at once – now the
+    songs wait until that music ends (or ⏭)."""
+    from types import SimpleNamespace
+
+    import app.players as players_mod
+    from app.players import Players
+    from app.playqueue import PlayQueue
+
+    with tempfile.TemporaryDirectory() as d:
+        started = []
+
+        async def start(item):
+            started.append(item["ref"])
+
+        async def pause(_source):
+            pass
+
+        yt = lambda ref: {"source": "youtube", "ref": ref, "title": ref, "duration": 200}  # noqa: E731
+        q = PlayQueue(d, start, pause, notify=lambda: None)
+        # the queue: nothing waits -> "Zur Warteschlange" goes to the end, nothing starts
+        q.wait_behind([yt("A")], front=False, playing_now="Radio")
+        assert started == [] and not q.active and q.waiting["title"] == "Radio"
+        assert [it["ref"] for it in q.items] == ["A"] and q.waiting["qid"] == q.items[0]["qid"]
+        # "Als Nächstes" goes before the songs already waiting, "Zur Warteschlange" behind them
+        q.wait_behind([yt("B")], front=True, playing_now="Radio")
+        q.wait_behind([yt("C")], front=False, playing_now="Radio")
+        assert [it["ref"] for it in q.items] == ["B", "A", "C"] and q.waiting["qid"] == q.items[0]["qid"]
+        assert q.snapshot()["waiting"] == q.waiting
+        # the first waiting song removed -> the next one is first in line
+        q.remove(q.items[0]["qid"])
+        assert q.waiting["qid"] == q.items[0]["qid"] and q.items[0]["ref"] == "A"
+        # the radio ends -> the waiting songs start in order
+        assert await q.start_waiting() and started == ["A"] and q.active and q.waiting is None
+        await q.next()
+        assert started == ["A", "C"]
+        # an old list (played earlier, now a favorite runs): "Als Nächstes" goes right after the old song
+        q.active = False
+        q.wait_behind([yt("D")], front=True, playing_now="Radio")
+        assert [it["ref"] for it in q.items] == ["A", "C", "D"] and q.items[q.index + 1]["ref"] == "D"
+        q.clear()
+        assert q.waiting is None and q.items == []
+
+        # Players watch the room and start the waiting songs at the right moment
+        players_mod.WAIT_TICK_S = 0.01
+        now = {"np": {}}
+        sonos = SimpleNamespace(speakers={"P5": SimpleNamespace(name="Bedroom")}, groups={})
+        router = SimpleNamespace(group_of=lambda _uid: "P5", main_on=lambda: None, active_group=None)
+        zones = SimpleNamespace(zone_for_group=lambda _coord: None)
+        players = Players(Settings(data_dir=d), sonos, router, zones, q, None, lambda: None)
+        players.room_now = lambda _uid: now["np"]
+        target = {"q": q}
+
+        async def prepare(_uid, solo=False):
+            return target["q"]
+
+        players.prepare = prepare
+        radio = {"source": "sonos", "title": "Radio Song", "artist": "X", "playing": True, "position": 100,
+                 "duration": 180}
+
+        async def queue_next(ref, np):
+            other = players.other_music("P5", q)
+            assert other is np
+            q.wait_behind([yt(ref)], front=True, playing_now=other["title"])
+            players.wait("P5", q, other)
+
+        # nothing plays -> no waiting (the normal path starts at once)
+        now["np"] = {**radio, "playing": False}
+        assert players.other_music("P5", q) is None
+        # the song plays on, then is paused -> the new song keeps waiting
+        now["np"] = dict(radio)
+        await queue_next("E", now["np"])
+        await asyncio.sleep(0.05)
+        now["np"] = {**radio, "playing": False, "position": 120}
+        await asyncio.sleep(0.05)
+        assert started == ["A", "C"] and q.waiting and players.waiting_in("P5")
+        assert players.view_queue("P5") is q  # the list, "Jetzt starten" and more songs act on the waiting songs
+        # ... it runs out (stops near its end) -> ours
+        now["np"] = {**radio, "playing": False, "position": 176}
+        await asyncio.sleep(0.05)
+        assert started[-1] == "E" and q.active and q.waiting is None and not players._waits
+        # the next song of the favorite begins -> ours
+        q.active = False
+        now["np"] = dict(radio)
+        await queue_next("F", now["np"])
+        await asyncio.sleep(0.03)
+        now["np"] = {**radio, "title": "Next Radio Song", "position": 1}
+        await asyncio.sleep(0.05)
+        assert started[-1] == "F" and not players._waits
+        # ⏭ starts them right away
+        q.active = False
+        now["np"] = dict(radio)
+        await queue_next("G", now["np"])
+        assert await players.transport("next", None, "P5") and started[-1] == "G" and not players._waits
+        # meanwhile another player took the room -> the songs stay in the list, nothing starts
+        q.active = False
+        now["np"] = dict(radio)
+        await queue_next("H", now["np"])
+        target["q"] = PlayQueue(d, start, pause, notify=lambda: None)
+        now["np"] = {}
+        await asyncio.sleep(0.05)
+        assert started[-1] == "G" and q.waiting is None and q.items[-1]["ref"] == "H" and not players._waits
+        players_mod.WAIT_TICK_S = 1.0
+
+
+async def _take_over():
+    """2.26 👑 "Zum Chef machen" on S1: the new Chef steps out, gets the music (Sonos queue, song, second),
+    the others join it. If the music cannot move (TV sound), it goes back – nothing is lost."""
+    topo, state, calls = {}, {}, []
+
+    class AV:
+        def __init__(self, uid):
+            self.uid = uid
+
+        def GetMediaInfo(self, _args):
+            s = state[self.uid]
+            return {"CurrentURI": s["uri"], "CurrentURIMetaData": s["meta"]}
+
+        def GetPositionInfo(self, _args):
+            s = state[self.uid]
+            return {"Track": str(s["track"]), "RelTime": s["rel"], "TrackDuration": s["dur"]}
+
+        def SetAVTransportURI(self, args):
+            a = dict(args)
+            if a["CurrentURI"].startswith("x-sonos-htastream:"):
+                raise RuntimeError("UPnP Error 714")
+            state[self.uid].update(uri=a["CurrentURI"], meta=a["CurrentURIMetaData"])
+            calls.append(("uri", self.uid, a["CurrentURI"]))
+
+    class Zone:
+        def __init__(self, uid):
+            self.uid, self.avTransport = uid, AV(uid)
+            state[uid] = {"uri": "", "meta": "", "track": 0, "rel": "", "dur": "", "state": "STOPPED", "queue": []}
+
+        def get_current_transport_info(self):
+            return {"current_transport_state": state[self.uid]["state"]}
+
+        def get_queue(self, start=0, max_items=100):
+            return state[self.uid]["queue"][start:start + max_items]
+
+        def clear_queue(self):
+            state[self.uid]["queue"] = []
+
+        def add_multiple_to_queue(self, items):
+            state[self.uid]["queue"].extend(items)
+
+        def play_from_queue(self, index, start=True):
+            state[self.uid].update(uri=f"x-rincon-queue:{self.uid}#0", track=index + 1)
+            calls.append(("queue", self.uid, index))
+
+        def seek(self, rel):
+            state[self.uid]["rel"] = rel
+            calls.append(("seek", self.uid, rel))
+
+        def play(self):
+            state[self.uid]["state"] = "PLAYING"
+            calls.append(("play", self.uid))
+
+        def unjoin(self):
+            assert topo[self.uid] != self.uid, "only a room that plays along steps out here"
+            topo[self.uid] = self.uid
+
+        def join(self, master):
+            topo[self.uid] = master.uid
+            calls.append(("join", self.uid, master.uid))
+
+    mgr = SonosManager(Settings(), on_change=lambda: None)
+    mgr._after_topology_change = lambda: asyncio.sleep(0)
+
+    async def poll():
+        mgr.groups = {}
+        for u, c in topo.items():
+            mgr.speakers[u].group = c
+            mgr.groups.setdefault(c, GroupState(id=c, members=[])).members.append(u)
+        for g in mgr.groups.values():
+            g.members.sort(key=lambda u, g=g: u != g.id)
+
+    mgr.poll = poll
+
+    async def reset(**bad):
+        calls.clear()
+        for u in ("BAD", "KUECHE", "FLUR"):
+            topo[u] = "BAD"
+            state[u].update(uri="", track=0, rel="", dur="", state="STOPPED", queue=[])
+        state["BAD"].update(bad)
+        await poll()
+
+    for u in ("BAD", "KUECHE", "FLUR"):
+        mgr.zones[u] = Zone(u)
+        mgr.speakers[u] = SpeakerState(u, u.title(), "ip")
+    songs = [f"song{i}" for i in range(250)]
+    # Bad plays its Sonos queue (song 3, 1:10 in) -> Küche gets the whole queue, same song, same second, playing
+    await reset(uri="x-rincon-queue:BAD#0", track=3, rel="0:01:10", dur="0:03:00", state="PLAYING", queue=list(songs))
+    snap = await mgr.take_over("BAD", "KUECHE")
+    assert snap["track"] == 3 and state["KUECHE"]["queue"] == songs  # more than one batch of 100 copied
+    assert ("queue", "KUECHE", 2) in calls and ("seek", "KUECHE", "0:01:10") in calls and ("play", "KUECHE") in calls
+    assert topo == {"BAD": "KUECHE", "KUECHE": "KUECHE", "FLUR": "KUECHE"}, topo
+    # a paused radio / SonosPulse stream -> the same URI on the new Chef, not started
+    stream = "x-rincon-mp3radio://10.0.0.1:8090/stream.mp3"
+    await reset(uri=stream, meta="<DIDL/>", rel="0:00:00", dur="0:00:00", state="PAUSED_PLAYBACK")
+    await mgr.take_over("BAD", "FLUR")
+    assert ("uri", "FLUR", stream) in calls and state["FLUR"]["meta"] == "<DIDL/>"
+    assert not [c for c in calls if c[0] in ("play", "seek")] and topo["BAD"] == "FLUR" and topo["KUECHE"] == "FLUR"
+    # TV sound cannot move -> Küche goes back, Bad stays the Chef
+    await reset(uri="x-sonos-htastream:BAD:spdif", state="PLAYING")
+    try:
+        await mgr.take_over("BAD", "KUECHE")
+        raise AssertionError("TV sound must not move")
+    except RuntimeError as exc:
+        assert "Chef bleibt" in str(exc)
+    assert topo == {"BAD": "BAD", "KUECHE": "BAD", "FLUR": "BAD"}, topo
+    # a room of another group / the Chef itself
+    try:
+        await mgr.take_over("BAD", "GARAGE")
+        raise AssertionError("only rooms of the group")
+    except KeyError:
+        pass
+    assert await mgr.take_over("BAD", "BAD") == {}
+
+
+async def _make_chef():
+    """2.26: 👑 moved / the Chef taken out – the default device's stream, the sleep timer and a zone follow."""
+    from types import SimpleNamespace
+
+    from app.bridges import BridgeState
+    from app.router import PlaybackRouter
+    from app.zones import ZoneManager
+
+    with tempfile.TemporaryDirectory() as d:
+        settings = Settings(data_dir=d, lan_ip="10.0.0.1")
+        main_stream = settings.stream_uri("10.0.0.1")
+        house = FakeHouse({"BAD": ["BAD", "KUECHE", "FLUR", "GARTEN"], "WOHN": ["WOHN"]}, {"BAD": main_stream})
+        house.set_volume = lambda *_a, **_k: None
+        moved = []
+
+        async def take_over(old, new):
+            moved.append((old, new))
+            g = house.groups.pop(old)
+            house.groups[new] = GroupState(id=new, members=[new] + [m for m in g.members if m != new],
+                                           transport=g.transport, uri=g.uri)
+            for m in g.members:
+                house.speakers[m].group = new
+            return {}
+
+        house.take_over = take_over
+
+        def bridge(name):
+            return SimpleNamespace(state=BridgeState(name), command=lambda *a, **k: asyncio.sleep(0), senders=[])
+
+        router = PlaybackRouter(settings, house, FakeMuxer(), bridge("spotify"), bridge("youtube"), lambda: None)
+        router.source, router._streaming_on, router.active_speaker = "youtube", "BAD", "BAD"
+        rechefs = []
+        router.zone_rechef = lambda old, new: rechefs.append((old, new))
+        router.sleep.start("BAD", 30)
+        # Küche becomes the Chef -> the music moves, the stream / sleep timer / zones follow
+        assert await router.make_chef("KUECHE") == "KUECHE" and moved == [("BAD", "KUECHE")]
+        assert router._streaming_on == "KUECHE" and router.group_of("BAD") == "KUECHE"
+        assert "KUECHE" in router.sleep.timers and "BAD" not in router.sleep.timers
+        assert router.sleep.timers["KUECHE"].coordinator == "KUECHE" and rechefs == [("BAD", "KUECHE")]
+        assert router.active_group == "KUECHE"  # the default device still plays in this group
+        # already the Chef -> nothing moves
+        assert await router.make_chef("KUECHE") == "KUECHE" and len(moved) == 1
+        # a Verbund (Flur + Garten, Garten is its wired Chef) -> Garten leads, whichever of the two was tapped
+        router.scenes.create({"name": "Hinten", "verbund": True, "members": ["FLUR", "GARTEN"], "coordinator": "GARTEN"})
+        assert await router.make_chef("FLUR") == "GARTEN" and moved[-1] == ("KUECHE", "GARTEN")
+        assert router._streaming_on == "GARTEN" and "GARTEN" in router.sleep.timers
+        # the Chef taken out of the group -> a room that stays leads, everything follows it
+        house.groups["GARTEN"].members = ["GARTEN", "FLUR", "BAD", "KUECHE"]
+        rechefs.clear()
+        await router.detach_unit("GARTEN")
+        new = house.speakers["BAD"].group
+        assert new in ("BAD", "KUECHE") and house.speakers["FLUR"].group == "GARTEN", house.groups
+        assert set(house.groups["GARTEN"].members) == {"GARTEN", "FLUR"}  # the Verbund stays together
+        assert rechefs == [("GARTEN", new)] and router._streaming_on == new and new in router.sleep.timers
+        router.sleep.cancel(new)
+        # zones follow the new Chef too
+        zm = SimpleNamespace(zones={"a": SimpleNamespace(active=True, coordinator="X"),
+                                    "b": SimpleNamespace(active=False, coordinator="X")})
+        ZoneManager.rechef(zm, "X", "Y")
+        assert zm.zones["a"].coordinator == "Y" and zm.zones["b"].coordinator == "X"
+
+
 if __name__ == "__main__":
+    asyncio.run(_take_over())
+    print("chef take over (2.26) ok")
+    asyncio.run(_make_chef())
+    print("make chef / chef leaves (2.26) ok")
+    asyncio.run(_wait_behind())
+    print("next behind other music (2.26) ok")
     asyncio.run(_unjoin_s1())
     print("unjoin S1 (2.12.2) ok")
     asyncio.run(_players())
@@ -2219,4 +2507,132 @@ if __name__ == "__main__":
 
     asyncio.run(_cast())
     print("cast speakers (2.24) ok")
+
+    async def _echo():
+        """2.26: the echo test works without music too and puts everything back afterwards."""
+        with tempfile.TemporaryDirectory() as d:
+            class R:
+                lan_ip = "192.168.1.5"
+                scenes = SceneStore(d)
+
+            QUEUE = "x-rincon-queue:RINCON_P5#0"
+
+            class EchoSonos(CastSonos):
+                def __init__(self):
+                    super().__init__()
+                    self.speakers["K1"] = SpeakerState("K1", "Küche", "1.2.3.5", volume=20, group="P5")
+                    self.groups["P5"] = GroupState("P5", ["P5", "K1"], "PAUSED_PLAYBACK", {}, QUEUE)
+                    self.log = []
+
+                async def capture(self, coord):
+                    self.log.append(("capture", coord))
+                    g = self.groups[coord]
+                    return {"uri": g.uri, "track": 3, "rel": "0:01:10", "duration": "0:03:00", "state": g.transport}
+
+                async def restore(self, coord, snap, play=False):
+                    if not snap:
+                        return False
+                    self.log.append(("restore", coord, snap["uri"], play))
+                    self.groups[coord].uri = snap["uri"]
+                    return True
+
+                async def set_mute(self, uid, muted):
+                    self.log.append(("mute", uid, muted))
+                    self.speakers[uid].muted = muted
+
+                async def play_stream(self, coord, uri, marker):
+                    self.log.append(("play", coord, uri))
+                    self.groups[coord].uri, self.groups[coord].transport = uri, "PLAYING"
+
+                async def stop_if_uri(self, coord, marker):
+                    g = self.groups[coord]
+                    if marker not in (g.uri or ""):
+                        return False
+                    g.transport = "STOPPED"
+                    self.log.append(("stop", coord))
+                    return True
+
+            class Mux:
+                def __init__(self):
+                    self.calls = []
+
+                async def add_zone(self, zone):
+                    self.calls.append(("add", zone))
+
+                async def clicks(self, zone, seconds):
+                    self.calls.append(("clicks", zone, seconds))
+
+            ha, son, mux = FakeHA(), EchoSonos(), Mux()
+            v = R.scenes.create({"name": "Bedroom Nate", "verbund": True, "members": ["P5"], "casts": [NEST]})
+            cs = CastSpeakers(Settings(), son, R, lambda: None, ha)
+            cs.muxer = mux
+            await cs.tick()
+            assert ha.took("play_media") == []  # paused -> the Nest is quiet
+            echo_of = lambda: [x["echo"] for x in cs.snapshot()["devices"] if x["entity"] == NEST][0]  # noqa: E731
+            # nothing plays -> own tick stream; the kitchen (in the group, not in the Verbund) is muted meanwhile
+            out = await cs.echo_test(R.scenes.get(v["id"]), 30)
+            assert out == {"mode": "own", "seconds": 30.0}, out
+            assert ("add", "echo") in mux.calls and ("clicks", "echo", 33.0) in mux.calls
+            assert ("mute", "K1", True) in son.log and ("mute", "P5", True) not in son.log
+            assert son.groups["P5"].uri == "x-rincon-mp3radio://192.168.1.5:8090/zone/echo.mp3"
+            await cs.tick()
+            play = ha.took("play_media")
+            assert len(play) == 1 and play[0]["media_content_id"] == "http://192.168.1.5:8090/zone/echo.mp3", play
+            assert 29 < echo_of() <= 30
+            # only ticks, no real music: the Nest still stays for the test (no 30 s quiet stop)
+            cs.music_on = lambda _c: False
+            cs._heard.add(NEST)
+            cs._quiet_since[NEST] = _time.monotonic() - 100
+            await cs.tick()
+            assert ha.took("media_stop") == [] and ha.took("play_media") == []
+            # pressed again -> just longer, the old music is not captured a second time
+            assert (await cs.echo_test(R.scenes.get(v["id"]), 20))["mode"] == "own"
+            assert [x for x in son.log if x[0] == "capture"] == [("capture", "P5")]
+            # stop -> the old queue is back (paused, same song), the kitchen is unmuted, the Nest leaves
+            assert (await cs.echo_test(R.scenes.get(v["id"]), 0))["mode"] == "off"
+            assert mux.calls[-1] == ("clicks", "echo", 0)
+            assert ("restore", "P5", QUEUE, False) in son.log and son.groups["P5"].uri == QUEUE
+            assert son.speakers["K1"].muted is False and cs._echo is None and echo_of() == 0
+            await cs.tick()
+            cs._lost_since[NEST] -= 10
+            await cs.tick()
+            assert len(ha.took("media_stop")) == 1
+            # someone starts other music during the test -> left alone afterwards
+            son.groups["P5"].transport = "PAUSED_PLAYBACK"
+            await cs.echo_test(R.scenes.get(v["id"]), 30)
+            son.groups["P5"].uri = "x-sonos-http:fav.mp3"
+            son.log.clear()
+            await cs.echo_stop()
+            assert not [x for x in son.log if x[0] in ("restore", "stop")] and son.speakers["K1"].muted is False
+            # a Sonos favorite plays -> clear message, nothing is cut off
+            try:
+                await cs.echo_test(R.scenes.get(v["id"]), 30)
+                raise AssertionError("foreign music must not be cut off")
+            except ValueError as exc:
+                assert "Sonos-Favorit" in str(exc)
+            assert cs._echo is None
+            # a test stream left over (e.g. after a restart) is not "foreign music"
+            son.groups["P5"].uri = "x-rincon-mp3radio://192.168.1.5:8090/zone/echo.mp3"
+            son.log.clear()
+            assert (await cs.echo_test(R.scenes.get(v["id"]), 30))["mode"] == "own"
+            assert not [x for x in son.log if x[0] == "capture"]
+            await cs.echo_stop()
+            assert not [x for x in son.log if x[0] == "restore"]
+            # our music plays -> the ticks go on top of it, and the Nest comes back even after a long pause
+            son.groups["P5"].transport, son.groups["P5"].uri = "PLAYING", ZONE_URI
+            mux.calls.clear()
+            cs._quiet_since[NEST] = _time.monotonic() - 100
+            out = await cs.echo_test(R.scenes.get(v["id"]), 30)
+            assert out["mode"] == "music" and mux.calls == [("clicks", "v-abc", 30.0)], (out, mux.calls)
+            ha.calls.clear()
+            await cs.tick()
+            assert ha.took("play_media")[-1]["media_content_id"] == "http://192.168.1.5:8090/zone/v-abc.mp3"
+            # ... and the timer ends the test by itself
+            await cs.echo_test(R.scenes.get(v["id"]), 0.05)
+            await asyncio.sleep(0.15)
+            assert cs._echo is None and mux.calls[-1] == ("clicks", "v-abc", 0)
+            assert not [x for x in son.log if x[0] == "restore"]  # our own music was never touched
+
+    asyncio.run(_echo())
+    print("echo test without music (2.26) ok")
     print("smoke tests OK")

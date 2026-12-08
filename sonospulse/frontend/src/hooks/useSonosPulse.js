@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, restCommand, wsUrl } from '../lib/api.js';
 
+// 2.26: commands that regroup speakers can take longer than the usual 10 s (👑 copies the Sonos queue)
+const SLOW = { make_chef: 45000, leave_group: 30000, group_all: 20000, ungroup_all: 20000 };
+
 // Live state over WebSocket (./ws) with auto-reconnect, ping/pong keep-alive and a
 // REST fallback (./api/...) for commands and polling while the socket is down.
 export function useSonosPulse() {
@@ -98,7 +101,7 @@ export function useSonosPulse() {
       const timer = setTimeout(() => {
         pending.current.delete(id);
         reject(new Error('Zeitüberschreitung'));
-      }, 10000);
+      }, SLOW[action] ?? 10000);
       pending.current.set(id, { resolve, reject, timer });
       ws.send(JSON.stringify({ type: 'command', id, action, args }));
     });

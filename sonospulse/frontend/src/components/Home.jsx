@@ -99,7 +99,7 @@ function Row({ title, sub, children, action }) {
   return (
     <section className="mb-7">
       <SectionHead title={title} sub={sub} action={action} />
-      <div className="scroll-thin -mx-3 -mt-2 flex gap-4 overflow-x-auto px-3 pb-3 pt-2">{children}</div>
+      <div className="scroll-row -mx-3 -mt-2 flex gap-4 overflow-x-auto px-3 pb-3 pt-2">{children}</div>
     </section>
   );
 }

@@ -887,6 +887,103 @@ class SonosManager:
             await asyncio.sleep(0.3)
         return probe  # topology not updated in time – best guess
 
+    # ------------------------------------------------------------------ 2.26: what plays, and moving it
+    async def capture(self, coord_uid: str) -> dict:
+        """What this group has loaded right now – enough to load it again here or on another speaker."""
+        z = self.zone(coord_uid)
+
+        def _do() -> dict:
+            media = z.avTransport.GetMediaInfo([("InstanceID", 0)])
+            pos = z.avTransport.GetPositionInfo([("InstanceID", 0)])
+            state = z.get_current_transport_info().get("current_transport_state") or ""
+            try:
+                track = int(pos.get("Track") or 0)
+            except (TypeError, ValueError):
+                track = 0
+            return {"uri": media.get("CurrentURI") or "", "meta": media.get("CurrentURIMetaData") or "",
+                    "track": track, "rel": pos.get("RelTime") or "", "duration": pos.get("TrackDuration") or "",
+                    "state": state, "owner": coord_uid}
+
+        return await self.call(_do)
+
+    @staticmethod
+    def _seekable(snap: dict) -> bool:
+        bad = ("", "0:00:00", "NOT_IMPLEMENTED")
+        return snap.get("rel") not in bad and snap.get("duration") not in bad
+
+    async def restore(self, coord_uid: str, snap: dict | None, play: bool = False) -> bool:
+        """Load what `capture` saw (on the same or another coordinator), at the same song and second.
+        Returns False when there was nothing to load."""
+        if not snap or not snap.get("uri"):
+            return False
+        z = self.zone(coord_uid)
+
+        def _do() -> None:
+            uri = snap["uri"]
+            if uri.startswith("x-rincon-queue:"):
+                z.play_from_queue(max(0, int(snap.get("track") or 1) - 1), start=False)
+            else:
+                z.avTransport.SetAVTransportURI([("InstanceID", 0), ("CurrentURI", uri),
+                                                 ("CurrentURIMetaData", snap.get("meta") or "")])
+            if self._seekable(snap):
+                with contextlib.suppress(Exception):
+                    z.seek(snap["rel"])
+            if play:
+                z.play()
+
+        await self.call(_do)
+        self.request_poll()
+        return True
+
+    async def take_over(self, old: str, new: str) -> dict:
+        """2.26 👑 "Zum Chef machen": `new` (a room of old's group) leads the group from now on.
+        S1 has no working DelegateGroupCoordinationTo, so: `new` steps out, gets what the group plays
+        (same song, same second – a Sonos queue is copied), then every other room joins it. Each room is
+        quiet for about a second. If the music cannot move (e.g. TV sound), `new` goes back, nothing is lost."""
+        g = self.groups.get(old)
+        if not g or new not in g.members:
+            raise KeyError("Dieser Raum ist nicht in der Gruppe")
+        if new == old:
+            return {}
+        snap = await self.capture(old)
+        zo, zn = self.zone(old), self.zone(new)
+        others = [u for u in g.members if u != new and u in self.zones]
+
+        def _queue() -> list:
+            items: list = []
+            while len(items) < 1000:
+                batch = list(zo.get_queue(start=len(items), max_items=100))
+                items.extend(batch)
+                if len(batch) < 100:
+                    break
+            return items
+
+        items = await self.call(_queue) if snap["uri"].startswith("x-rincon-queue:") else None
+        await self.call(zn.unjoin)
+        try:
+            if items is not None:
+                def _fill() -> None:
+                    zn.clear_queue()
+                    if items:
+                        zn.add_multiple_to_queue(items)
+                await self.call(_fill)
+            await self.restore(new, snap, play=snap["state"] in ("PLAYING", "TRANSITIONING"))
+        except Exception as exc:
+            log.warning("Chef change %s -> %s: the music could not move (%s) – back to the old group", old, new, exc)
+            with contextlib.suppress(Exception):
+                await self.call(zn.join, zo)
+            await self._after_topology_change()
+            raise RuntimeError("Die Musik lässt sich nicht auf diesen Raum übertragen (z. B. TV-Ton) – "
+                               "der Chef bleibt, wie er war.") from exc
+        results = await asyncio.gather(*(self.call(self.zone(u).join, zn) for u in others), return_exceptions=True)
+        for r in results:
+            if isinstance(r, Exception):
+                log.warning("Chef change: a room did not follow: %s", r)
+        await self._after_topology_change()
+        log.info("Chef change: %s leads the group now (was %s)",
+                 self.speakers.get(new, SpeakerState(new, new, "")).name, old)
+        return snap
+
     async def group_all(self, coord_uid: str) -> None:
         coord = self.zone(coord_uid)
         results = await asyncio.gather(

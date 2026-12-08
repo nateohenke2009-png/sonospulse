@@ -491,7 +491,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
         </div>
       )}
       {showPills && (
-        <div className={`flex gap-1.5 ${wide ? 'shrink-0' : 'scroll-thin -mx-1 overflow-x-auto px-1'}`}>
+        <div className={`flex gap-1.5 ${wide ? 'shrink-0' : 'scroll-row -mx-1 overflow-x-auto px-1'}`}>
           {tabs.map(([id, label]) => (
             <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
               ref={tab === id ? activePill : undefined}

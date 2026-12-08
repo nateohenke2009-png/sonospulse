@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Chevron, Close, Crown, Gear, Link, Muted, Unlink, Volume } from './Icons.jsx';
+import { Chevron, Crown, Gear, Link, More, Muted, Unlink, Volume } from './Icons.jsx';
 import CastMember from './CastMember.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
@@ -7,12 +7,14 @@ import { groupUnits } from '../lib/myroom.js';
 
 /**
  * 2.17: "Dein Raum / Deine Gruppe" – the group this device controls, with its rooms right inside:
- * 👑 Chef first, every room (a Verbund = one room) with its own slider and × to take it out.
- * The rooms of the group no longer show up a second time further down as "Dabei" cards.
+ * 👑 Chef first, every room (a Verbund = one room) with its own slider.
+ * 2.26: ⋯ on a room -> "Zum Chef machen", "Aus der Gruppe nehmen" (the Chef too – another room takes
+ * over) and its settings. The rooms of the group no longer show up a second time further down.
  */
 export default function GroupCard({ group, state, command, onError, onSettings, onEditVerbund }) {
   const [busy, setBusy] = useState(null);
   const [castsOpen, setCastsOpen] = useState(false);
+  const [open, setOpen] = useState(null); // 2.26: the room whose actions (👑, take out, settings) are shown
   const units = groupUnits(group, state);
   const speakers = state?.speakers ?? [];
   const scenes = state?.scenes ?? [];
@@ -32,8 +34,11 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
     return v ? run(u.key, 'detach_scene', { id: v.id })
       : run(u.key, 'set_member', { coordinator: group.id, uid: u.uid, member: false });
   };
+  // 2.26: the room's actions close once their command went through
+  const done = (p) => p.finally(() => setOpen(null));
 
   const small = 'chip px-2.5 py-1.5 text-xs font-medium text-white/60 ring-1 ring-white/10 transition hover:bg-white/10 hover:text-white disabled:opacity-40';
+  const action = 'chip px-3 py-1.5 text-xs font-medium text-white/85 bg-white/[0.07] ring-1 ring-white/10 transition hover:bg-white/[0.12] hover:text-white active:scale-[0.97] disabled:opacity-40';
   return (
     <div className="surface rounded-3xl p-4">
       <div className="flex items-start justify-between gap-3">
@@ -59,35 +64,61 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
       </div>
 
       {units.length > 1 && (
-        <ul className="mt-3 flex flex-col gap-1 border-t border-white/10 pt-3" aria-label="Räume in deiner Gruppe">
+        <ul className="mt-3 flex flex-col gap-0.5 border-t border-white/10 pt-2" aria-label="Räume in deiner Gruppe">
           {units.map((u) => {
             const v = verbundOf(u);
             const vol = v ? v.volume : speakers.find((s) => s.uid === u.uid)?.volume ?? 0;
+            const isOpen = open === u.key;
+            const toggle = () => setOpen(isOpen ? null : u.key);
             return (
-              <li key={u.key} className="flex items-center gap-2">
-                <button type="button" onClick={() => (v ? onEditVerbund(v) : onSettings(u.uid))}
-                  title={v ? 'Verbund bearbeiten' : 'Raum-Einstellungen'}
-                  className="flex w-[7.5rem] shrink-0 items-center gap-1.5 text-left text-sm font-medium sm:w-36">
-                  {u.chef
-                    ? <Crown size={13} className="shrink-0 text-accent" aria-label="Chef der Gruppe" />
-                    : <span className="mx-[3px] h-1.5 w-1.5 shrink-0 rounded-full bg-white/40" />}
-                  <span className="truncate">{u.name}</span>
-                </button>
-                <div className="min-w-0 flex-1">
-                  <VolumeSlider value={vol} label={`Lautstärke ${u.name}`}
-                    onChange={(x, phase) => (v
-                      ? command('scene_volume', { id: v.id, volume: x, phase })
-                      : command('speaker_volume', { uid: u.uid, volume: x })).catch(onError)} />
-                </div>
-                <span className="w-7 shrink-0 text-right text-xs tabular-nums text-white/60">{vol}</span>
-                {u.chef ? <span className="h-8 w-8 shrink-0" /> : (
-                  <button type="button" aria-label={`${u.name} aus der Gruppe nehmen`} title="Aus der Gruppe nehmen"
-                    disabled={busy === u.key} onClick={() => remove(u)}
-                    className="btn-icon h-8 w-8 shrink-0 text-white/50 hover:text-white disabled:opacity-40">
+              <li key={u.key} className={`-mx-2 rounded-2xl px-2 transition ${isOpen ? 'bg-white/[0.06] pb-2' : ''}`}>
+                <div className="flex items-center gap-2 py-0.5">
+                  <button type="button" onClick={toggle} aria-expanded={isOpen}
+                    className="flex w-[7.5rem] shrink-0 items-center gap-1.5 py-1.5 text-left text-sm font-medium sm:w-36">
+                    {u.chef
+                      ? <Crown size={13} className="shrink-0 text-accent" aria-label="Chef der Gruppe" />
+                      : <span className="mx-[3px] h-1.5 w-1.5 shrink-0 rounded-full bg-white/40" />}
+                    <span className="truncate">{u.name}</span>
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <VolumeSlider value={vol} label={`Lautstärke ${u.name}`}
+                      onChange={(x, phase) => (v
+                        ? command('scene_volume', { id: v.id, volume: x, phase })
+                        : command('speaker_volume', { uid: u.uid, volume: x })).catch(onError)} />
+                  </div>
+                  <span className="w-7 shrink-0 text-right text-xs tabular-nums text-white/60">{vol}</span>
+                  <button type="button" aria-label={`${u.name}: Chef, aus der Gruppe nehmen, Einstellungen`}
+                    aria-expanded={isOpen} disabled={busy === u.key} onClick={toggle}
+                    className={`btn-icon h-8 w-8 shrink-0 transition disabled:opacity-40 ${isOpen ? 'bg-white/10 text-white' : 'text-white/50 hover:text-white'}`}>
                     {busy === u.key
                       ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                      : <Close size={15} />}
+                      : <More size={17} />}
                   </button>
+                </div>
+                {isOpen && (
+                  <div className="animate-in pl-5">
+                    <div className="flex flex-wrap gap-1.5">
+                      {!u.chef && (
+                        <button type="button" disabled={!!busy} className={action}
+                          onClick={() => done(run(u.key, 'make_chef', { uid: u.uid }))}>
+                          <Crown size={13} className="text-accent" /> Zum Chef machen
+                        </button>
+                      )}
+                      <button type="button" disabled={!!busy} className={action}
+                        onClick={() => done(u.chef ? run(u.key, 'leave_group', { uid: u.uid }) : remove(u))}>
+                        <Unlink size={14} /> Aus der Gruppe nehmen
+                      </button>
+                      <button type="button" className={action}
+                        onClick={() => { setOpen(null); return v ? onEditVerbund(v) : onSettings(u.uid); }}>
+                        <Gear size={14} /> {v ? 'Verbund bearbeiten' : 'Einstellungen'}
+                      </button>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-snug text-white/55">
+                      {u.chef
+                        ? 'Chef der Gruppe. Nimmst du ihn heraus, läuft die Musik in den anderen Räumen weiter – einer von ihnen wird Chef.'
+                        : 'Der Chef führt die Gruppe. Beim Wechsel zieht die Musik mit um, jeder Raum ist dabei etwa eine Sekunde still.'}
+                    </p>
+                  </div>
                 )}
               </li>
             );

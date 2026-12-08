@@ -278,7 +278,7 @@ function ResumeCard({ r, np, busy, onPlay, onMenu }) {
   );
 }
 
-const Row = ({ children }) => <div className="scroll-thin -mx-1 flex gap-3 overflow-x-auto px-1 pb-2">{children}</div>;
+const Row = ({ children }) => <div className="scroll-row -mx-1 flex gap-3 overflow-x-auto px-1 pb-2">{children}</div>;
 
 // ----------------------------------------------------------------- the tab
 const TOPICS = ['Hörbücher', 'Hörspiele', 'Gute-Nacht-Geschichten', 'Krimi-Hörspiele', 'Märchen', 'Podcasts'];

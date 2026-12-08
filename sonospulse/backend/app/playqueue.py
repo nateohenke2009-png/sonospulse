@@ -47,6 +47,9 @@ class PlayQueue:
         self.last_dur: float | None = None
         self._lock = asyncio.Lock()
         self._gen = 0  # bumps with every started song; a newer choice wins over one still loading
+        # 2.26: other music plays in the room (a Sonos favorite, a phone) – "Als Nächstes" waits behind it:
+        # {"qid": first song to start, "title": what plays now}; Players starts it when that ends (or on ⏭)
+        self.waiting: dict | None = None
         self._load()
 
     # ------------------------------------------------------------------ persistence
@@ -78,7 +81,7 @@ class PlayQueue:
 
     def snapshot(self) -> dict:
         return {"active": self.active, "index": self.index, "repeat": self.repeat, "shuffle": self.shuffle,
-                "items": self.items}
+                "items": self.items, "waiting": self.waiting}
 
     @staticmethod
     def _new(items: list[dict]) -> list[dict]:
@@ -126,6 +129,47 @@ class PlayQueue:
         if launch:
             await self._launch(*launch)
 
+    def wait_behind(self, items: list[dict], front: bool, playing_now: str) -> list[dict]:
+        """2.26: other music plays in the room right now – instead of cutting it off ("Als Nächstes" used to
+        start at once), the songs wait until it ends. front=True: "Als Nächstes" (before songs already waiting),
+        False: "Zur Warteschlange" (behind them). Returns the new entries; nothing starts here."""
+        new = self._new(items)
+        if not new:
+            raise ValueError("nichts hinzuzufügen")
+        start = self._waiting_index()
+        if start is None:
+            pos = self.index + 1 if (front and self.current) else len(self.items)
+        else:
+            pos = start if front else len(self.items)
+        self.items[pos:pos] = new
+        if start is None or front:
+            self.waiting = {"qid": new[0]["qid"], "title": playing_now or ""}
+        log.info("queue: %d song(s) wait behind „%s“", len(new), playing_now)
+        self._changed()
+        return new
+
+    def _waiting_index(self) -> int | None:
+        if not self.waiting:
+            return None
+        return next((n for n, it in enumerate(self.items) if it["qid"] == self.waiting["qid"]), None)
+
+    async def start_waiting(self) -> bool:
+        """2.26: the music the songs waited for has ended (or ⏭) – start them."""
+        async with self._lock:
+            i = self._waiting_index()
+            self.waiting = None
+            if i is None:
+                self._changed()
+                return False
+            launch = self._select(i)
+        await self._launch(*launch)
+        return True
+
+    def cancel_waiting(self) -> None:
+        if self.waiting:
+            self.waiting = None
+            self._changed()
+
     async def insert_after(self, items: list[dict], after: set[str]) -> None:
         """2.21.1 (party): new songs right after the playing one – but behind the songs in `after` that are
         still to come (earlier wishes keep their turn). Nothing of ours plays -> like add()."""
@@ -170,6 +214,9 @@ class PlayQueue:
                 if i == self.index and self.active:
                     raise ValueError("Der laufende Song kann nicht entfernt werden – mit ⏭ überspringen")
                 del self.items[i]
+                if self.waiting and self.waiting["qid"] == qid:  # 2.26: the next waiting song takes its turn
+                    nxt = self.items[i] if i < len(self.items) else None
+                    self.waiting = {**self.waiting, "qid": nxt["qid"]} if nxt else None
                 if i < self.index:
                     self.index -= 1
                 elif i == self.index:
@@ -195,6 +242,7 @@ class PlayQueue:
         cur = self.current if self.active else None
         self.items = [cur] if cur else []
         self.index = 0 if cur else -1
+        self.waiting = None
         self._changed()
 
     def set_repeat(self, mode: str) -> None:
@@ -226,6 +274,7 @@ class PlayQueue:
         self.index = i
         item = self.items[i]
         self.active = True
+        self.waiting = None  # 2.26: our music plays again – nothing waits any more
         self.started_at = time.monotonic()
         self.last_pos, self.last_dur = 0.0, item.get("duration")
         self._gen += 1

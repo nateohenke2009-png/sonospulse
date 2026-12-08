@@ -6,6 +6,7 @@ import LyricsSheet from './Lyrics.jsx';
 import QueueSheet from './QueueSheet.jsx';
 import ProgressBar from './ProgressBar.jsx';
 import SleepTimer, { SleepBadge } from './SleepTimer.jsx';
+import VolumeSlider from './VolumeSlider.jsx';
 
 const BADGE = {
   spotify: 'bg-[#1db954]/20 text-[#5ef08f] ring-[#1db954]/40',
@@ -36,7 +37,11 @@ export default function NowPlaying({
   const [sleepOpenTick, setSleepOpenTick] = useState(0);
   const [sheet, setSheet] = useState(null); // 'queue' | 'lyrics'
   const hasLyrics = lyrics?.found && (lyrics.synced?.length || lyrics.plain);
-  const queued = (queue?.items?.length ?? 0) - Math.max(queue?.index ?? -1, -1) - 1;
+  const items = queue?.items ?? [];
+  // 2.26: songs waiting behind other music count too
+  const waitAt = queue?.waiting && !queue.active ? items.findIndex((it) => it.qid === queue.waiting.qid) : -1;
+  const queued = waitAt >= 0 ? items.length - waitAt
+    : queue?.active ? items.length - Math.max(queue?.index ?? -1, -1) - 1 : 0;
   const has = Boolean(np?.title);
   const cover = artUrl(np?.cover);
   const [brokenCover, setBrokenCover] = useState(null); // remembers a cover URL that failed to load
@@ -111,7 +116,7 @@ export default function NowPlaying({
         <button type="button" aria-label="Warteschlange" title="Warteschlange" onClick={() => setSheet('queue')}
           className="btn-icon relative h-12 w-12 text-white/70 hover:text-white">
           <QueueIcon />
-          {queue?.active && queued > 0 && (
+          {queued > 0 && (
             <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-accent px-1 text-[11px] font-bold leading-[18px] text-black">{queued}</span>
           )}
         </button>
@@ -137,6 +142,14 @@ export default function NowPlaying({
         {sleepOn ? <SleepTimer key={sleepOpenTick} openInitially={sleepOpenTick > 0} timer={sleepTimer} clockOffset={clockOffset}
           groupName={groupName} command={command} onError={onError} disabled={!groupName} /> : <span className="h-12 w-12" />}
       </div>
+      {/* 2.26: the room's volume right under the controls (the phone had an empty area here) */}
+      {onVolume && volume != null && (
+        <div className="flex w-full max-w-md items-center gap-3 px-2" data-noswipe>
+          <Volume size={18} className="shrink-0 text-white/55" />
+          <VolumeSlider value={volume} label={groupName ? `Lautstärke ${groupName}` : 'Lautstärke'} onChange={onVolume} />
+          <span className="w-8 shrink-0 text-right text-sm font-medium tabular-nums text-white/65">{volume}</span>
+        </div>
+      )}
       <QueueSheet open={sheet === 'queue'} onClose={() => setSheet(null)} queue={queue} onError={onError} playing={np?.playing} />
       <LyricsSheet open={sheet === 'lyrics'} onClose={() => setSheet(null)} np={np} lyrics={lyrics} clockOffset={clockOffset} />
     </section>

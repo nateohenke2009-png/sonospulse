@@ -53,7 +53,7 @@ export default function BigPlayer({ open, onClose, wide, nowPlaying, np, lyrics,
       </div>
       {open && (
         <div className={`relative min-h-0 flex-1 ${wide ? 'grid grid-cols-[minmax(0,1.1fr)_minmax(380px,1fr)] gap-8 px-8 pb-8' : 'overflow-y-auto px-4 pb-8'}`}>
-          <div className="flex min-h-0 items-center justify-center" {...handlers} style={{ touchAction: wide ? 'none' : 'pan-y' }}>
+          <div className={`flex items-center justify-center ${wide ? 'min-h-0' : 'min-h-full py-2'}`} {...handlers} style={{ touchAction: wide ? 'none' : 'pan-y' }}>
             <div className="w-full" style={{
               transform: `translateX(${offset.x}px)`,
               opacity: offset.x ? Math.max(0.4, 1 - Math.abs(offset.x) / 300) : 1,

@@ -10,6 +10,7 @@ import { GRID, RATIOS, areaOf, centroid, hasPlan, inside, roomInfo, roomPos } fr
 import { PlanEditLayer, PlanLayer } from './Plan.jsx';
 
 const FLOOR_KEY = 'sonospulse.floor';
+const Spinner = () => <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />;
 // 2.25: Google Cast speakers (Nest Mini) stand in the plan under their Home Assistant id
 const isCast = (key) => key.startsWith('media_player.');
 const castOf = (state, key) => (state?.casts?.devices ?? []).find((d) => d.entity === key);
@@ -197,6 +198,8 @@ function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly, 
   // 2.16: rooms near the edge keep their name inside the plan (it was cut off at the right and bottom)
   const edgeX = pos[0] > 0.85 ? '-translate-x-full items-end' : pos[0] < 0.15 ? 'items-start' : '-translate-x-1/2 items-center';
   const edgeY = pos[1] > 0.85 ? '-translate-y-full flex-col-reverse' : '-translate-y-1/2 flex-col';
+  const vol = verbund ? verbund.volume : sp.volume;
+  const titleLine = playing && t.title && (!unit || crown);
   return (
     <button type="button" disabled={readOnly} onClick={() => onSelect?.(uid)} {...(readOnly ? {} : press)}
       className={`absolute z-10 flex gap-1 outline-none ${edgeX} ${edgeY}`}
@@ -213,12 +216,14 @@ function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly, 
       ) : hasArea ? null : (
         <span className={`h-4 w-4 rounded-full ring-2 ${selected ? 'bg-white ring-white' : active ? 'bg-accent ring-white/80' : 'bg-white/70 ring-black/40'}`} />
       )}
-      <span className={`max-w-[11rem] rounded-xl px-2 py-1 text-center leading-tight backdrop-blur ${playing ? 'bg-black/70' : 'bg-black/50'} ${mine ? 'ring-2 ring-accent' : ''}`}>
+      <span className={`max-w-[8.5rem] rounded-xl px-2 py-1 text-center leading-tight backdrop-blur sm:max-w-[11rem] ${playing ? 'bg-black/70' : 'bg-black/50'} ${mine ? 'ring-2 ring-accent' : ''}`}>
         <span className="flex items-center justify-center gap-1 truncate text-xs font-semibold">
           {crown && <Crown size={11} className="shrink-0 text-accent" aria-label="Chef der Gruppe" />}
           <span className="truncate">{verbund ? verbund.name : sp.name}</span>
+          {playing && <span className={`shrink-0 font-medium tabular-nums text-accent ${titleLine ? 'sm:hidden' : ''}`}>{vol}</span>}
         </span>
-        {playing && t.title && <span className="block truncate text-[11px] text-accent">{t.title} · {verbund ? verbund.volume : sp.volume}</span>}
+        {/* 2.26: the song only once per group (on the Chef) and not on the phone – labels used to cover each other */}
+        {titleLine && <span className="hidden truncate text-[11px] text-accent sm:block">{t.title} · {vol}</span>}
       </span>
     </button>
   );
@@ -274,6 +279,7 @@ function FloorCanvas({ floor, children, canvasRef, maxH = 'calc(100vh - 300px)',
 
 /** Bar for the tapped room: play/pause, volume, control here, join/leave the active group. */
 function RoomBar({ uid, state, command, onError, onClose }) {
+  const [busy, setBusy] = useState(null);
   const { sp, g, now, playing } = roomInfo(state, uid);
   if (!sp) return null;
   const active = state?.groups?.find((x) => x.id === state?.active_group);
@@ -289,9 +295,14 @@ function RoomBar({ uid, state, command, onError, onClose }) {
   const joinLeave = () => (v
     ? command(vIn ? 'detach_scene' : 'attach_scene', vIn ? { id: v.id } : { id: v.id, uid: active.id })
     : command('set_member', { coordinator: active.id, uid, member: !inActive })).catch(onError);
+  const act = async (key, action) => {
+    setBusy(key);
+    try { await command(action, { uid }); } catch (e) { onError(e); } finally { setBusy(null); }
+  };
+  const chip = 'chip bg-white/10 px-3 py-2 text-sm ring-1 ring-white/10 transition active:scale-[0.97] disabled:opacity-50';
   return (
-    <div className="glass-strong animate-in mt-3 flex flex-wrap items-center gap-3 rounded-2xl p-3">
-      <div className="min-w-0 flex-1 basis-full sm:basis-0">
+    <div className="glass-strong animate-in relative mt-3 flex flex-wrap items-center gap-3 rounded-2xl p-3">
+      <div className="min-w-0 flex-1 basis-full pr-9 sm:basis-0 sm:pr-0">
         <div className="flex items-center gap-1.5 truncate font-semibold">
           {unit?.chef && <Crown size={14} className="shrink-0 text-accent" />}
           <span className="truncate">{v ? v.name : sp.name}</span>
@@ -311,7 +322,7 @@ function RoomBar({ uid, state, command, onError, onClose }) {
         className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black transition active:scale-95">
         {playing ? <Pause size={18} /> : <Play size={18} className="translate-x-[1px]" />}
       </button>
-      <div className="w-40 sm:w-52">
+      <div className="min-w-0 flex-1 sm:w-52 sm:flex-none">
         {v ? (
           <VolumeSlider value={v.volume} label={`Lautstärke ${v.name}`}
             onChange={(x, phase) => command('scene_volume', { id: v.id, volume: x, phase }).catch(onError)} />
@@ -319,9 +330,18 @@ function RoomBar({ uid, state, command, onError, onClose }) {
           <VolumeSlider value={sp.volume} label={`Lautstärke ${sp.name}`} onChange={(x) => command('speaker_volume', { uid, volume: x }).catch(onError)} />
         )}
       </div>
-      {active && !isActiveHere && (
-        <button type="button" onClick={joinLeave}
-          className="chip bg-white/10 px-3 py-2 text-sm ring-1 ring-white/10">
+      {/* 2.26: 👑 moves to this room; the Chef itself can leave too (another room takes over) */}
+      {unit && !unit.chef && (
+        <button type="button" disabled={!!busy} onClick={() => act('chef', 'make_chef')} className={chip}>
+          {busy === 'chef' ? <Spinner /> : <Crown size={14} className="text-accent" />} Zum Chef
+        </button>
+      )}
+      {unit?.chef && isActiveHere ? (
+        <button type="button" disabled={!!busy} onClick={() => act('leave', 'leave_group')} className={chip}>
+          {busy === 'leave' && <Spinner />} Aus Gruppe nehmen
+        </button>
+      ) : active && !isActiveHere && (
+        <button type="button" onClick={joinLeave} className={chip}>
           {(v ? vIn : inActive) ? 'Aus Gruppe nehmen' : <><Plus size={14} /> zu „{active.name}“</>}
         </button>
       )}
@@ -331,7 +351,8 @@ function RoomBar({ uid, state, command, onError, onClose }) {
         <button type="button" onClick={() => command('activate_group', { uid }).catch(onError)}
           className="chip bg-accent/25 px-3 py-2 text-sm ring-1 ring-accent/50">Hier steuern</button>
       )}
-      <button type="button" aria-label="Schließen" onClick={onClose} className="btn-icon h-9 w-9 text-white/50"><Close size={16} /></button>
+      <button type="button" aria-label="Schließen" onClick={onClose}
+        className="btn-icon absolute right-2 top-2 h-9 w-9 text-white/50 sm:static"><Close size={16} /></button>
     </div>
   );
 }

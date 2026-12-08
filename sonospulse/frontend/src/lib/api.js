@@ -105,6 +105,8 @@ function restCall(action, a) {
     case 'group_volume': return apiPost(`groups/${enc(a.coordinator)}/volume`, { volume: a.volume, phase: a.phase });
     case 'group_mute': return apiPost(`groups/${enc(a.coordinator)}/mute`, { mute: a.mute });
     case 'set_member': return apiPost(`groups/${enc(a.coordinator)}/members/${enc(a.uid)}`, { member: a.member });
+    case 'make_chef': return apiPost(`speakers/${enc(a.uid)}/chef`);
+    case 'leave_group': return apiPost(`speakers/${enc(a.uid)}/leave`);
     case 'activate_group': return apiPost('groups/active', { uid: a.uid });
     case 'group_all': return apiPost('groups/all', { uid: a.uid });
     case 'ungroup_all': return apiPost('groups/none');

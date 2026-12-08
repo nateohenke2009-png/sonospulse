@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.26.0 – Chef wechseln, Hall-Test ohne Musik, „Als Nächstes“ wartet
+- **👑 Chef wechseln:** In „Deine Gruppe“ hat jeder Raum ein ⋯-Menü: „Zum Chef machen“, „Aus der Gruppe nehmen“,
+  Einstellungen. Beim Chef-Wechsel zieht die Musik mit um – gleicher Song, gleiche Sekunde, auch eine
+  Sonos-Warteschlange. Jeder Raum ist dabei etwa eine Sekunde still. Auch im Haus-Plan: Raum antippen → „Zum Chef“.
+- **Chef herausnehmen:** Auch der Chef selbst lässt sich jetzt aus der Gruppe nehmen. Die Musik läuft in den anderen
+  Räumen weiter, einer von ihnen wird Chef. Schlaf-Timer und Mehrraum-Player ziehen mit.
+- **Hall-Test ohne Musik:** Der Hall-Test geht jetzt auch, wenn gerade nichts läuft – SonosPulse spielt dann nur die
+  Ticks und lädt danach wieder, was vorher da war (pausiert). Mit Countdown und „Stopp“. Läuft gerade ein
+  Sonos-Favorit, sagt SonosPulse, dass du ihn kurz pausieren sollst, statt ihn abzuschneiden.
+- **„Als Nächstes“ unterbricht nichts mehr:** Läuft im Raum gerade etwas anderes (Sonos-Favorit, Spotify-App, Handy),
+  startet der Song nicht mehr sofort, sondern wartet, bis das Lied zu Ende ist. Die Warteschlange zeigt „Startet als
+  Nächstes“; ⏭ oder „Jetzt starten“ startet sofort.
+- **Aufgeräumt:** Warteschlange öffnet beim laufenden Song, Lautstärke-Regler im großen Player, keine
+  Scroll-Balken mehr unter den Reihen am Handy, Raum-Namen im Haus-Plan überdecken sich nicht mehr, kleine graue
+  Texte besser lesbar.
+
 ## 2.25.0 – Nest Mini im Haus-Plan
 - **Haus bearbeiten:** Google-Lautsprecher wie der Nest Mini stehen jetzt unter „Noch nicht platziert“ und lassen
   sich ins Zimmer ziehen.

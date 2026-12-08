@@ -12,6 +12,10 @@ Immer auf Deutsch antworten und einfach erklären.
     `router.py` (Gruppen, `_align_volumes`), `sonos.py`, `diagnostics.py`, `updates.py`, `history.py`,
     `cast.py` (2.24: Google-Cast-Lautsprecher wie Nest Mini im Verbund, über die HA-API mit `SUPERVISOR_TOKEN`;
     Versatz `offset_ms` > 0 = `?delay=` am Cast-Stream, < 0 = Sonos-Stream später über `SonosManager.stream_delay`).
+    2.26: Hall-Test ohne Musik = eigene Muxer-Zone `echo` (`CastSpeakers.echo_test/echo_stop`, `SonosManager.capture/restore`).
+  - 2.26 Chef-Wechsel: S1 kann `DelegateGroupCoordinationTo` nicht → `SonosManager.take_over` (Musik samt Sonos-Queue
+    umziehen, dann neu gruppieren); alles, was am alten Chef hing, zieht über `PlaybackRouter._rechef` mit
+    (`_streaming_on`, Schlaf-Timer, Zonen). „Als Nächstes“ hinter fremder Musik: `PlayQueue.wait_behind` + `Players.wait`.
   - `backend/audio_streamer.py` Muxer: `?delay=<ms>` pro Hörer (bis 8 s, sonst Stille-Frames), `POST /clicks` = Hall-Test.
   - `backend/tests/smoke_test.py` – Smoke-Tests, bei jeder Backend-Änderung erweitern.
   - `yt-bridge/` Node: yt-cast-receiver im Dashboard-Modus.

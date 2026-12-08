@@ -73,6 +73,13 @@ class SleepTimers:
                 return t
         return None
 
+    def rechef(self, old: str, new: str) -> None:
+        """2.26: the group got a new Chef – its timer follows."""
+        t = self.timers.pop(old, None)
+        if t is not None:
+            t.coordinator = new
+            self.timers[new] = t
+
     def start(self, coordinator: str, minutes: float, fade_minutes: float = 3) -> dict:
         minutes = float(minutes)
         fade_minutes = float(fade_minutes)

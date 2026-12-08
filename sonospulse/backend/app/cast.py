@@ -15,6 +15,8 @@
 * Someone casts something else to the speaker on purpose (Spotify, "Hey Google, play …") -> left alone
   until the Verbund starts playing again.
 * Only inside Home Assistant (needs SUPERVISOR_TOKEN); elsewhere the feature is simply not offered.
+* 2.26: the echo test works without music too – SonosPulse then plays a short tick-only stream on the
+  Verbund (other rooms of its group are muted meanwhile) and puts everything back afterwards.
 """
 from __future__ import annotations
 
@@ -46,6 +48,9 @@ MAX_RATIO = 4.0
 PLAYING = ("playing", "buffering")
 BUSY = ("playing", "buffering", "paused")
 ZONE_RE = re.compile(r"/zone/([a-z0-9_-]+)\.mp3")
+ECHO_ZONE = "echo"  # 2.26: muxer zone of the echo test when nothing plays (silence + ticks)
+ECHO_PATH = f"/zone/{ECHO_ZONE}.mp3"
+ECHO_MAX_S = 60.0
 
 
 def ratio_of(entry: dict | None) -> float:
@@ -136,6 +141,9 @@ class CastSpeakers:
         self.music_on: Callable[[str], bool] = lambda _coord: True
         self._heard: set[str] = set()  # music was on since the stream started (only then quiet counts)
         self._quiet_since: dict[str, float] = {}
+        self.muxer = None  # main.py wires the MuxerClient in (echo test)
+        self._echo: dict | None = None  # 2.26: the running echo test (verbund, until, own stream, what to restore)
+        self._echo_task: asyncio.Task | None = None
         self._kick = asyncio.Event()
         self._lock = asyncio.Lock()
         self._task: asyncio.Task | None = None
@@ -278,7 +286,7 @@ class CastSpeakers:
             entity = entry["entity"]
             dev = self.devices.get(entity)
             path = self.stream_path(v)
-            if path and self._quiet(v, entity, now):
+            if path and self._quiet(v, entity, now) and not self.echo_running(v["id"], now):
                 path = None  # paused/stopped for a while: only the silent stream is left
             elif not path:
                 self._heard.discard(entity)
@@ -453,6 +461,105 @@ class CastSpeakers:
         m = ZONE_RE.search(path)
         return m.group(1) if m else "default"
 
+    # ------------------------------------------------------------------ 2.26: echo test, with or without music
+    def echo_running(self, verbund_id: str, now: float | None = None) -> bool:
+        e = self._echo
+        return bool(e and e["verbund"] == verbund_id and (now or time.monotonic()) < e["until"])
+
+    def echo_left(self, verbund_id: str) -> float:
+        e = self._echo
+        if not e or e["verbund"] != verbund_id:
+            return 0.0
+        return max(0.0, round(e["until"] - time.monotonic(), 1))
+
+    async def echo_test(self, v: dict, seconds: float = 30) -> dict:
+        """Ticks once a second on the Sonos AND the Cast speaker, so the offset can be tuned by ear.
+        * SonosPulse music plays in the Verbund -> the ticks go on top of it (as before); the Cast speaker
+          comes back for the test even if it had left after a long pause.
+        * Nothing plays (or only paused music) -> a tick-only stream on the Verbund's group; rooms of the group
+          outside the Verbund are muted meanwhile. Afterwards the old music is loaded again (paused).
+        * Other music plays (a Sonos favorite) -> a clear message; it is not cut off.
+        seconds = 0 stops a running test."""
+        seconds = max(0.0, min(ECHO_MAX_S, float(seconds)))
+        if seconds <= 0:
+            await self.echo_stop()
+            return {"mode": "off", "seconds": 0}
+        if self._echo and self._echo["verbund"] != v["id"]:
+            await self.echo_stop()
+        sp = self.anchor(v)
+        g = self.sonos.groups.get(sp.group) if sp else None
+        if sp is None or g is None:
+            raise KeyError(f"Der Sonos von „{v['name']}“ ist gerade nicht erreichbar")
+        path = self.stream_path(v)
+        if path and path != ECHO_PATH:
+            # our music (or our silent stream after a pause) – the ticks go on top of it
+            m = ZONE_RE.search(path)
+            zone = m.group(1) if m else "default"
+            await self.muxer.clicks(zone, seconds)
+            self._echo = {"verbund": v["id"], "until": time.monotonic() + seconds, "own": False, "zone": zone}
+            mode = "music"
+        elif self._echo and self._echo.get("own"):
+            await self.muxer.clicks(ECHO_ZONE, seconds + 3)  # already running: just longer
+            self._echo["until"] = time.monotonic() + seconds
+            mode = "own"
+        else:
+            stale = path == ECHO_PATH  # a test stream left over (e.g. after a restart) – nothing to put back
+            if g.transport == "PLAYING" and not stale:
+                raise ValueError(
+                    f"In „{v['name']}“ läuft gerade Musik, bei der der Google-Lautsprecher nicht mitspielen kann "
+                    "(z. B. ein Sonos-Favorit). Pausiere sie kurz – dann geht der Hall-Test auch ohne Musik.")
+            await self.muxer.add_zone(ECHO_ZONE)
+            await self.muxer.clicks(ECHO_ZONE, seconds + 3)
+            snap = None if stale else await self.sonos.capture(g.id)
+            members = set(v["members"])
+            muted = [u for u in g.members if u not in members and u in self.sonos.speakers
+                     and not self.sonos.speakers[u].muted]
+            for u in muted:
+                with contextlib.suppress(Exception):
+                    await self.sonos.set_mute(u, True)
+            url = f"x-rincon-mp3radio://{self.router.lan_ip}:{self.settings.stream_port}{ECHO_PATH}"
+            await self.sonos.play_stream(g.id, url, ECHO_PATH)
+            self._echo = {"verbund": v["id"], "until": time.monotonic() + seconds, "own": True,
+                          "zone": ECHO_ZONE, "coord": g.id, "snap": snap, "muted": muted}
+            mode = "own"
+            log.info("echo test in %s without music (%d s)", v["name"], seconds)
+        if self._echo_task and not self._echo_task.done():
+            self._echo_task.cancel()
+        self._echo_task = asyncio.create_task(self._echo_end_later(seconds))
+        self.kick()
+        self.notify()
+        return {"mode": mode, "seconds": seconds}
+
+    async def _echo_end_later(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
+        await self.echo_stop(from_timer=True)
+
+    async def echo_stop(self, from_timer: bool = False) -> None:
+        e, self._echo = self._echo, None
+        task, self._echo_task = self._echo_task, None
+        if task and not from_timer and not task.done():
+            task.cancel()
+        if not e:
+            return
+        with contextlib.suppress(Exception):
+            await self.muxer.clicks(e["zone"], 0)
+        if e.get("own"):
+            sp = self.sonos.speakers.get(e["coord"])
+            lead = sp.group if sp else e["coord"]
+            try:
+                if lead in self.sonos.groups and await self.sonos.stop_if_uri(lead, ECHO_PATH):
+                    # nobody started other music meanwhile -> what was loaded before comes back (paused)
+                    await self.sonos.restore(lead, e.get("snap"), play=False)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("echo test: could not put the old music back: %s", exc)
+            for u in e.get("muted") or []:
+                if u in self.sonos.speakers and self.sonos.speakers[u].muted:
+                    with contextlib.suppress(Exception):
+                        await self.sonos.set_mute(u, False)
+            log.info("echo test ended, everything put back")
+        self.kick()
+        self.notify()
+
     # ------------------------------------------------------------------ state for the dashboard
     def status_of(self, entity: str) -> str:
         dev = self.devices.get(entity)
@@ -479,6 +586,7 @@ class CastSpeakers:
                 "offset_ms": int(c.get("offset_ms") or 0) if c else 0,
                 "ratio": ratio_of(c),
                 "status": self.status_of(entity) if v else ("offline" if not dev.available else "ready"),
+                "echo": self.echo_left(v["id"]) if v else 0,  # 2.26: seconds the echo test still runs
             })
         return {"available": self.available, "devices": out, "error": self.last_error}
 
