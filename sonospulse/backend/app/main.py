@@ -149,6 +149,8 @@ async def lifespan(_app: FastAPI):
     ctx.router.zone_joins = ctx.zones.room_joins
     ctx.casts = CastSpeakers(settings, ctx.sonos, ctx.router, ctx.hub.notify)  # 2.24
     ctx.sonos.stream_delay = ctx.casts.sonos_delay
+    # 2.24.2: real music in the group (not the silent stream SonosPulse holds after a pause)
+    ctx.casts.music_on = lambda coord: any(p["coord"] == coord for p in build_state()["listening"])
     ctx.art = ArtProxy(lambda: {sp.ip for sp in ctx.sonos.speakers.values()})
     ctx.music = MusicService(settings, ctx.router)
     ctx.lyrics = Lyrics()

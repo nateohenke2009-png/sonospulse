@@ -2149,6 +2149,41 @@ if __name__ == "__main__":
             son.speakers["P5"].muted = False
             await cs.tick()
             ha.calls.clear()
+            # 2.24.2: pause -> the Sonos keeps a silent stream for minutes; the Nest leaves after 30 s quiet
+            from app.cast import QUIET_STOP_S
+            music = {"on": True}
+            cs.music_on = lambda _coord: music["on"]
+            son.groups["P5"].transport = "PLAYING"
+            await cs.tick()
+            await cs.tick()
+            assert cs.status_of(NEST) == "playing" and len(ha.took("play_media")) == 1
+            music["on"] = False
+            await cs.tick()
+            assert ha.took("media_stop") == [], "a short pause or a song change keeps the Nest on"
+            cs._quiet_since[NEST] -= QUIET_STOP_S + 1
+            await cs.tick()
+            cs._lost_since[NEST] -= 10
+            await cs.tick()
+            assert len(ha.took("media_stop")) == 1 and cs.status_of(NEST) == "ready"
+            await cs.tick()
+            assert ha.took("play_media") == [], "stays off while only the silent stream runs"
+            music["on"] = True  # play again -> the Nest is back
+            await cs.tick()
+            assert len(ha.took("play_media")) == 1
+            # never heard music since the stream started (e.g. after a restart) -> follows the stream as before
+            cs._heard.clear()
+            music["on"] = False
+            await cs.tick()
+            cs._quiet_since[NEST] = _time.monotonic() - 100
+            await cs.tick()
+            assert ha.took("media_stop") == []
+            cs.music_on = lambda _coord: True
+            son.groups["P5"].transport = "STOPPED"
+            await cs.tick()
+            cs._lost_since[NEST] -= 10
+            await cs.tick()
+            assert len(ha.took("media_stop")) == 1
+            ha.calls.clear()
             # native Sonos favorite (no SonosPulse stream) -> the Nest stays quiet
             son.groups["P5"].transport, son.groups["P5"].uri = "PLAYING", "x-sonos-http:abc.mp3"
             await cs.tick()

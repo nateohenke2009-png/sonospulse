@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.24.2 – Nest Mini hört bei Pause auf
+- Nach Pause oder Stopp bleibt der Nest Mini nicht mehr bis zu 15 Minuten „verbunden“: Nach 30 Sekunden Ruhe hört er
+  auf und ist wieder frei. Geht die Musik weiter, spielt er nach ein paar Sekunden wieder mit.
+
 ## 2.24.1 – Nest Mini: leise bleibt leise
 - Steht der Regler des Nest Mini auf 0, bleibt er jetzt wirklich still (vorher spielte er dann so laut wie der Sonos).
 - Ist der Verbund stumm geschaltet, startet der Nest Mini gleich stumm – kein kurzer lauter Moment mehr beim Start.

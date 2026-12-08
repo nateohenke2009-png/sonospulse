@@ -262,7 +262,8 @@ Passt ein Raum zu einem schon angelegten Verbund, heißt der Vorschlag **Dazuneh
 - **Verbund bearbeiten** (oder neu erstellen) → unter **Google-Lautsprecher** den Nest Mini anhaken → Speichern.
   Ein Verbund darf auch aus nur einem Sonos plus Nest Mini bestehen.
 - Läuft im Verbund **SonosPulse-Musik** (Spotify, YouTube, YouTube Music, Warteschlange), spielt der Nest Mini
-  nach 2–3 Sekunden mit. Hört die Musik auf, hört er auch auf. **Sonos-Favoriten und Sonos-Radio** spielen nur auf Sonos.
+  nach 2–3 Sekunden mit. Hört die Musik auf (oder ist sie 30 Sekunden pausiert), hört er auch auf; geht sie weiter,
+  ist er nach ein paar Sekunden wieder dabei. **Sonos-Favoriten und Sonos-Radio** spielen nur auf Sonos.
 - **Lautstärke:** Der Nest Mini hält sein Verhältnis zum Sonos – Verbund-Regler, Schlaf-Timer (sanft leiser),
   Home Assistant und Stumm wirken auf beide. Stellst du den Nest selbst lauter/leiser (eigener Regler unter
   **Lautsprecher & Gleichlauf** oder am Gerät), merkt sich SonosPulse das neue Verhältnis.

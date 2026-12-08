@@ -25,7 +25,7 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 import httpx
 
@@ -36,6 +36,9 @@ POLL_S = 2.0
 MIN_RECONCILE_GAP_S = 0.4
 LIST_EVERY_S = 300.0
 STOP_AFTER_S = 5.0  # our stream gone from the Sonos this long -> the Cast speaker stops too
+# 2.24.2: after pause/stop the Sonos keeps a silent stream for minutes (instant resume) – the Cast
+# speaker leaves after this much quiet and comes back when the music does
+QUIET_STOP_S = 30.0
 RETRY_S = 20.0  # the Cast speaker did not take the stream -> try again after
 OWN_VOLUME_GRACE_S = 4.0  # Home Assistant may still report the old volume right after we set it
 MAX_OFFSET_MS = 8000
@@ -129,6 +132,10 @@ class CastSpeakers:
         self._last_play: dict[str, float] = {}
         self._sent_volume: dict[str, tuple[int, float]] = {}
         self._we_muted: set[str] = set()
+        # does music really play in this Sonos group (not just the silent stream)? main.py wires it up
+        self.music_on: Callable[[str], bool] = lambda _coord: True
+        self._heard: set[str] = set()  # music was on since the stream started (only then quiet counts)
+        self._quiet_since: dict[str, float] = {}
         self._kick = asyncio.Event()
         self._lock = asyncio.Lock()
         self._task: asyncio.Task | None = None
@@ -271,6 +278,11 @@ class CastSpeakers:
             entity = entry["entity"]
             dev = self.devices.get(entity)
             path = self.stream_path(v)
+            if path and self._quiet(v, entity, now):
+                path = None  # paused/stopped for a while: only the silent stream is left
+            elif not path:
+                self._heard.discard(entity)
+                self._quiet_since.pop(entity, None)
             want = self.url_for(path, entry) if path else None
             prev = self._want.get(entity)
             if want:
@@ -303,6 +315,22 @@ class CastSpeakers:
             dev = self.devices.get(entity)
             if self._want.pop(entity, None) and dev and dev.state in BUSY and self.is_ours(dev.content_id):
                 await self._stop(entity)
+
+    def _quiet(self, v: dict, entity: str, now: float) -> bool:
+        """True once the Verbund's music is paused/stopped for QUIET_STOP_S. Before music was seen at
+        all (e.g. right after a restart) the speaker simply follows the stream, as before."""
+        sp = self.anchor(v)
+        try:
+            on = bool(sp is None or self.music_on(sp.group))
+        except Exception:  # noqa: BLE001
+            on = True
+        if on:
+            self._heard.add(entity)
+            self._quiet_since.pop(entity, None)
+            return False
+        if entity not in self._heard:
+            return False
+        return now - self._quiet_since.setdefault(entity, now) >= QUIET_STOP_S
 
     async def refresh(self) -> dict:
         """The editor asks for the list again (e.g. a new speaker was just set up in Home Assistant)."""
