@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.24.3 – Gleichlauf auch während die Musik läuft
+- Spielt der Verbund mit dem Nest Mini gerade (und ist dein Raum), waren Nest-Regler und Hall-Test nicht mehr
+  erreichbar. Jetzt stehen sie oben in „Dein Raum“ unter „Nest Mini · Lautstärke & Gleichlauf“.
+
 ## 2.24.2 – Nest Mini hört bei Pause auf
 - Nach Pause oder Stopp bleibt der Nest Mini nicht mehr bis zu 15 Minuten „verbunden“: Nach 30 Sekunden Ruhe hört er
   auf und ist wieder frei. Geht die Musik weiter, spielt er nach ein paar Sekunden wieder mit.

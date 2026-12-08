@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Close, Crown, Gear, Link, Muted, Unlink, Volume } from './Icons.jsx';
+import { Chevron, Close, Crown, Gear, Link, Muted, Unlink, Volume } from './Icons.jsx';
+import CastMember from './CastMember.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
 import { groupUnits } from '../lib/myroom.js';
@@ -11,11 +12,16 @@ import { groupUnits } from '../lib/myroom.js';
  */
 export default function GroupCard({ group, state, command, onError, onSettings, onEditVerbund }) {
   const [busy, setBusy] = useState(null);
+  const [castsOpen, setCastsOpen] = useState(false);
   const units = groupUnits(group, state);
   const speakers = state?.speakers ?? [];
   const scenes = state?.scenes ?? [];
   const now = groupNow(group, state);
   const verbundOf = (u) => (u.key.startsWith('v:') ? scenes.find((s) => `v:${s.id}` === u.key) : null);
+  // 2.24.3: Nest Mini & Co. of the Verbünde in this group – volume and echo test while the music plays
+  const casts = units.map(verbundOf).filter(Boolean).flatMap((v) => (state?.casts?.devices ?? [])
+    .filter((d) => d.verbund === v.id)
+    .map((d) => ({ d, v, sonosName: speakers.find((s) => s.uid === v.coordinator)?.name ?? 'Sonos' })));
 
   const run = async (key, action, args) => {
     setBusy(key);
@@ -87,6 +93,24 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
             );
           })}
         </ul>
+      )}
+
+      {casts.length > 0 && (
+        <div className="mt-3 border-t border-white/10 pt-2">
+          <button type="button" onClick={() => setCastsOpen((o) => !o)} aria-expanded={castsOpen}
+            className="inline-flex items-center gap-1 py-1 text-xs font-medium text-white/60 transition hover:text-white/85">
+            {casts.map((c) => c.d.name).join(', ')} · Lautstärke & Gleichlauf
+            <Chevron size={14} className={`transition ${castsOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {castsOpen && (
+            <div className="mt-2 flex flex-col gap-2">
+              {casts.map(({ d, v, sonosName }) => (
+                <CastMember key={d.entity} device={d} verbund={v} sonosName={sonosName}
+                  command={command} onError={onError} />
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       <div className="mt-3 flex flex-wrap justify-end gap-2">
