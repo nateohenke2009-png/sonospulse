@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiSend, artUrl } from '../lib/api.js';
 import { dominantColor } from '../lib/color.js';
 import { useLongPress, useSwipe } from '../lib/gestures.js';
-import { Check, Close, Crown, Down, Pause, Play, Plus, Up } from './Icons.jsx';
+import { Cast, Check, Close, Crown, Down, Pause, Play, Plus, Up } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
 import { groupUnits, unitOf } from '../lib/myroom.js';
@@ -10,6 +10,10 @@ import { GRID, RATIOS, areaOf, centroid, hasPlan, inside, roomInfo, roomPos } fr
 import { PlanEditLayer, PlanLayer } from './Plan.jsx';
 
 const FLOOR_KEY = 'sonospulse.floor';
+// 2.25: Google Cast speakers (Nest Mini) stand in the plan under their Home Assistant id
+const isCast = (key) => key.startsWith('media_player.');
+const castOf = (state, key) => (state?.casts?.devices ?? []).find((d) => d.entity === key);
+const verbundOfCast = (state, dev) => (dev?.verbund ? (state?.scenes ?? []).find((s) => s.id === dev.verbund) : null);
 const imgUrl = (image) => (image ? `./api/house/img/${image}` : '');
 const PC_QUERY = '(min-width: 1024px) and (pointer: fine)';
 
@@ -101,6 +105,49 @@ function GroupLines({ floor, state, named = [] }) {
         <line key={l.key} x1={l.a[0] * 100} y1={l.a[1] * 100} x2={l.b[0] * 100} y2={l.b[1] * 100}
           vectorEffect="non-scaling-stroke" strokeWidth={l.playing ? 3 : 2} strokeLinecap="round"
           strokeDasharray="6 7" className={l.playing ? 'house-flow' : ''}
+          style={{ stroke: l.playing ? 'rgb(var(--accent))' : 'rgb(var(--fg) / .3)' }} />
+      ))}
+    </svg>
+  );
+}
+
+/** 2.25: a Nest Mini & Co. – small speaker symbol, lit while it plays along; tap = its Verbund */
+function CastMarker({ dev, pos, verbund, readOnly, onSelect }) {
+  const playing = dev.status === 'playing';
+  const edgeX = pos[0] > 0.85 ? '-translate-x-full items-end' : pos[0] < 0.15 ? 'items-start' : '-translate-x-1/2 items-center';
+  const edgeY = pos[1] > 0.85 ? '-translate-y-full flex-col-reverse' : '-translate-y-1/2 flex-col';
+  return (
+    <button type="button" disabled={readOnly || !verbund} onClick={() => verbund && onSelect?.(verbund.coordinator)}
+      title={verbund ? `${dev.name} · im Verbund „${verbund.name}“` : `${dev.name} · in keinem Verbund`}
+      className={`absolute z-10 flex gap-1 outline-none ${edgeX} ${edgeY}`}
+      style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%` }}>
+      <span className={`flex h-7 w-7 items-center justify-center rounded-full ring-2 ${
+        playing ? 'bg-accent text-black ring-white' : 'bg-black/60 text-white ring-white/40'}`}>
+        <Cast size={14} />
+      </span>
+      <span className="max-w-[9rem] truncate rounded-lg bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold backdrop-blur">{dev.name}</span>
+    </button>
+  );
+}
+
+/** 2.25: dotted line from a Cast speaker to the Sonos of its Verbund (on this floor) */
+function CastLines({ floor, state }) {
+  const lines = [];
+  for (const key of Object.keys(floor.rooms).filter(isCast)) {
+    const dev = castOf(state, key);
+    const v = verbundOfCast(state, dev);
+    if (!v) continue;
+    const to = [v.coordinator, ...v.members].find((u) => floor.rooms[u] || areaOf(floor, u));
+    if (!to) continue;
+    lines.push({ key, a: floor.rooms[key], b: roomPos(floor, to), playing: dev.status === 'playing' });
+  }
+  if (!lines.length) return null;
+  return (
+    <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+      {lines.map((l) => (
+        <line key={l.key} x1={l.a[0] * 100} y1={l.a[1] * 100} x2={l.b[0] * 100} y2={l.b[1] * 100}
+          vectorEffect="non-scaling-stroke" strokeWidth={2} strokeLinecap="round" strokeDasharray="2 5"
+          className={l.playing ? 'house-flow' : ''}
           style={{ stroke: l.playing ? 'rgb(var(--accent))' : 'rgb(var(--fg) / .3)' }} />
       ))}
     </svg>
@@ -344,7 +391,7 @@ export default function HouseView({ state, command, onError, readOnly = false, m
 
   if (!house) return <div className="skeleton aspect-video w-full rounded-3xl" />;
   if (editing && !readOnly) {
-    return <HouseEditor house={house} update={update} state={state} onError={onError} onDone={() => setEditing(false)} />;
+    return <HouseEditor house={house} update={update} state={state} command={command} onError={onError} onDone={() => setEditing(false)} />;
   }
   if (!floors.length) {
     if (readOnly) return null;
@@ -388,10 +435,18 @@ export default function HouseView({ state, command, onError, readOnly = false, m
                 <span key={`dot-${u}`} aria-hidden className="pointer-events-none absolute z-[5] h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/45 ring-1 ring-black/30"
                   style={{ left: `${floor.rooms[u][0] * 100}%`, top: `${floor.rooms[u][1] * 100}%` }} />
               )))}
-              {Object.keys(floor.rooms).filter((uid) => !hiddenUids.has(uid)).map((uid) => (
+              <CastLines floor={floor} state={state} />
+              {Object.keys(floor.rooms).filter((uid) => !hiddenUids.has(uid) && !isCast(uid)).map((uid) => (
                 <Marker key={uid} uid={uid} pos={roomPos(floor, uid)} hasArea={Boolean(areaOf(floor, uid))} state={state}
                   selected={selected === uid} readOnly={readOnly} onSelect={select} onToggleGroup={toggleGroup} />
               ))}
+              {Object.keys(floor.rooms).filter(isCast).map((key) => {
+                const dev = castOf(state, key);
+                return dev ? (
+                  <CastMarker key={key} dev={dev} pos={floor.rooms[key]} verbund={verbundOfCast(state, dev)}
+                    readOnly={readOnly} onSelect={select} />
+                ) : null;
+              })}
               {named.map((n) => (
                 <Marker key={`v:${n.v.id}`} uid={n.anchor} pos={n.pos} hasArea={n.hasArea} state={state} verbund={n.v}
                   selected={selected === n.anchor} readOnly={readOnly} onSelect={select} onToggleGroup={toggleGroup} />
@@ -433,7 +488,7 @@ function Chip({ on, onClick, children, title }) {
 }
 
 /** Edit mode: floors (add, copy, rename, order, delete), format, picture, drawn plan (PC), drag rooms onto the floor. */
-function HouseEditor({ house, update, state, onError, onDone }) {
+function HouseEditor({ house, update, state, command, onError, onDone }) {
   const floors = house.floors;
   const pc = usePc();
   const [cur, setCur] = useState(0);
@@ -447,6 +502,8 @@ function HouseEditor({ house, update, state, onError, onDone }) {
   const floor = floors[Math.min(cur, floors.length - 1)];
   const placed = new Set(floors.flatMap((f) => Object.keys(f.rooms)));
   const unplaced = (state?.speakers ?? []).filter((s) => !placed.has(s.uid));
+  const casts = state?.casts?.devices ?? [];
+  const unplacedCasts = casts.filter((d) => !placed.has(d.entity));
 
   const setFloors = (fn) => update((h) => ({ ...h, floors: fn(h.floors) }));
   const remember = () => {
@@ -555,11 +612,13 @@ function HouseEditor({ house, update, state, onError, onDone }) {
         const rooms = { ...f.rooms };
         delete rooms[uid];
         const here = drop && f.id === floor.id;
-        const target = here ? f.areas?.find((a) => (!a.uid || a.uid === uid) && inside(drop, a.pts)) : null;
+        // a Cast speaker only gets a spot – drawn areas belong to Sonos rooms
+        const target = here && !isCast(uid) ? f.areas?.find((a) => (!a.uid || a.uid === uid) && inside(drop, a.pts)) : null;
         const areas = f.areas?.map((a) => (a.id === target?.id ? { ...a, uid } : a.uid === uid ? { ...a, uid: '' } : a));
         if (here) rooms[uid] = target ? centroid(target.pts) : drop;
         return { ...f, rooms, ...(areas ? { areas } : {}) };
       }));
+      if (drop && isCast(uid)) offerVerbund(uid, drop);
     };
     window.addEventListener('pointermove', moveFn);
     window.addEventListener('pointerup', up, { once: true });
@@ -571,7 +630,47 @@ function HouseEditor({ house, update, state, onError, onDone }) {
     e.stopPropagation();
     setDrag({ uid, x: e.clientX, y: e.clientY });
   };
-  const nameOf = (uid) => state?.speakers?.find((s) => s.uid === uid)?.name ?? uid;
+  const nameOf = (uid) => state?.speakers?.find((s) => s.uid === uid)?.name ?? castOf(state, uid)?.name ?? uid;
+
+  /** 2.25: a Cast speaker dropped next to a Sonos – offer to let it play along there (its Verbund, or a new one). */
+  const offerVerbund = (entity, pt) => {
+    const dev = castOf(state, entity);
+    if (!dev || !floor) return;
+    const isSonos = (u) => (state?.speakers ?? []).some((s) => s.uid === u);
+    // the Sonos room it stands in: a drawn area first, else the nearest Sonos within 15 % of the floor
+    let uid = (floor.areas ?? []).find((a) => a.uid && isSonos(a.uid) && inside(pt, a.pts))?.uid;
+    if (!uid) {
+      let best = 0.15;
+      for (const k of Object.keys(floor.rooms)) {
+        if (isCast(k) || !isSonos(k)) continue;
+        const q = roomPos(floor, k);
+        const d = Math.hypot(q[0] - pt[0], q[1] - pt[1]);
+        if (d < best) { best = d; uid = k; }
+      }
+    }
+    if (!uid) return;
+    const scenes = state?.scenes ?? [];
+    const v = scenes.find((s) => s.verbund && s.members.includes(uid));
+    if (v && dev.verbund === v.id) return; // already plays along there
+    const old = verbundOfCast(state, dev);
+    const room = nameOf(uid);
+    let question = v
+      ? `${dev.name} in den Verbund „${v.name}“ aufnehmen? Dann spielt er dort mit.`
+      : `${dev.name} mit „${room}“ verbinden? SonosPulse legt dafür den Verbund „${room}“ an, dann spielt er dort mit.`;
+    if (old) question += `\n\nBisher spielt er im Verbund „${old.name}“ mit – dort wird er herausgenommen.`;
+    // after the drop has been drawn
+    setTimeout(async () => {
+      if (!window.confirm(question)) return;
+      const ids = (x) => (x.casts ?? []).map((c) => c.entity);
+      try {
+        if (old) await command('update_scene', { id: old.id, data: { casts: ids(old).filter((e) => e !== entity) } });
+        if (v) await command('update_scene', { id: v.id, data: { casts: [...ids(v), entity] } });
+        else await command('save_scene', { data: { name: room, verbund: true, members: [uid], coordinator: uid, casts: [entity] } });
+      } catch (e) {
+        onError(e);
+      }
+    }, 60);
+  };
   const selArea = sel?.type === 'area' ? floor?.areas?.find((a) => a.id === sel.id) : null;
   const selWall = sel?.type === 'wall' ? floor?.walls?.[sel.i] : null;
   const ratios = floor?.image ? RATIOS : RATIOS.slice(1);
@@ -665,8 +764,18 @@ function HouseEditor({ house, update, state, onError, onDone }) {
                   <button key={s.uid} type="button" onPointerDown={startDrag(s.uid)} style={{ touchAction: 'none' }}
                     className="chip cursor-grab bg-white/10 px-3 py-1.5 text-sm ring-1 ring-white/10 active:cursor-grabbing">{s.name}</button>
                 ))}
-                {!unplaced.length && <span className="text-xs text-white/40">Alle Räume sind platziert ✓</span>}
+                {unplacedCasts.map((d) => (
+                  <button key={d.entity} type="button" onPointerDown={startDrag(d.entity)} style={{ touchAction: 'none' }}
+                    title="Google-Lautsprecher – neben einen Sonos ziehen, dann spielt er dort mit"
+                    className="chip cursor-grab bg-white/10 px-3 py-1.5 text-sm ring-1 ring-white/10 active:cursor-grabbing">
+                    <Cast size={14} /> {d.name}
+                  </button>
+                ))}
+                {!unplaced.length && !unplacedCasts.length && <span className="text-xs text-white/40">Alle Räume sind platziert ✓</span>}
               </div>
+              {unplacedCasts.length > 0 && (
+                <p className="text-xs text-white/40">Google-Lautsprecher (z. B. Nest Mini) neben einen Sonos ziehen – SonosPulse fragt dann, ob er dort mitspielen soll.</p>
+              )}
             </>
           )}
         </div>
@@ -722,7 +831,9 @@ function HouseEditor({ house, update, state, onError, onDone }) {
                     <button key={uid} type="button" onPointerDown={startDrag(uid)}
                       style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%`, touchAction: 'none', pointerEvents: drawing ? 'none' : undefined }}
                       className={`absolute z-10 flex -translate-x-1/2 -translate-y-1/2 cursor-grab flex-col items-center gap-1 ${drag?.uid === uid ? 'opacity-30' : ''}`}>
-                      {!areaOf(floor, uid) && <span className="h-4 w-4 rounded-full bg-accent ring-2 ring-white" />}
+                      {isCast(uid) ? (
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent text-black ring-2 ring-white"><Cast size={13} /></span>
+                      ) : !areaOf(floor, uid) && <span className="h-4 w-4 rounded-full bg-accent ring-2 ring-white" />}
                       <span className="rounded-lg bg-black/70 px-2 py-0.5 text-xs font-semibold">{nameOf(uid)}</span>
                     </button>
                   );

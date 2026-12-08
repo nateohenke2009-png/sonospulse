@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.25.0 – Nest Mini im Haus-Plan
+- **Haus bearbeiten:** Google-Lautsprecher wie der Nest Mini stehen jetzt unter „Noch nicht platziert“ und lassen
+  sich ins Zimmer ziehen.
+- Lässt du ihn neben einem Sonos fallen, fragt SonosPulse, ob er dort mitspielen soll – in den Verbund dieses Sonos
+  (oder es legt einen neuen an). Spielt er schon woanders mit, wird er dort herausgenommen.
+- Im Haus-Plan hat er ein eigenes Symbol mit gestrichelter Linie zu seinem Sonos; es leuchtet, wenn er mitspielt.
+  Antippen = sein Verbund.
+
 ## 2.24.3 – Gleichlauf auch während die Musik läuft
 - Spielt der Verbund mit dem Nest Mini gerade (und ist dein Raum), waren Nest-Regler und Hall-Test nicht mehr
   erreichbar. Jetzt stehen sie oben in „Dein Raum“ unter „Nest Mini · Lautstärke & Gleichlauf“.

@@ -275,6 +275,9 @@ Passt ein Raum zu einem schon angelegten Verbund, heißt der Vorschlag **Dazuneh
   lässt SonosPulse ihn in Ruhe, bis im Verbund wieder neue Musik startet.
 - **Home Assistant:** Der Verbund ist dort wie jeder Verbund ein SonosPulse-Player – Abspielen, Lautstärke und
   Schlaf-Timer gelten für Sonos und Nest zusammen.
+- **Im Haus-Plan (ab 2.25):** Haus → Bearbeiten → unter „Noch nicht platziert“ den Nest Mini neben einen Sonos
+  ziehen. SonosPulse fragt dann, ob er dort mitspielen soll (in den Verbund des Sonos – oder es legt einen Verbund
+  an). Im Plan steht er mit eigenem Symbol, das leuchtet, wenn er mitspielt; antippen = sein Verbund.
 
 **Klang & Name:** Tippe auf den **Raumnamen** (⚙). Dort stellst du Bass, Höhen, Loudness und –
 falls vorhanden – Sub und Soundbar-Funktionen ein. Der neue Name gilt im ganzen Sonos-System.
