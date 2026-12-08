@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.24.1 – Nest Mini: leise bleibt leise
+- Steht der Regler des Nest Mini auf 0, bleibt er jetzt wirklich still (vorher spielte er dann so laut wie der Sonos).
+- Ist der Verbund stumm geschaltet, startet der Nest Mini gleich stumm – kein kurzer lauter Moment mehr beim Start.
+
 ## 2.24.0 – Nest Mini spielt im Verbund mit
 - **Google-Lautsprecher im Verbund:** Ein Nest Mini (oder ein anderer Google-Cast-Lautsprecher aus Home Assistant)
   lässt sich jetzt wie ein Sonos in einen Verbund aufnehmen – z. B. „Bedroom Nate“ = Play:5 + Nest Mini.

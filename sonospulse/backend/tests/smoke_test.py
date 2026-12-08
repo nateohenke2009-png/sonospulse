@@ -2084,6 +2084,12 @@ if __name__ == "__main__":
             # own slider: 10 at Play:5 20 -> ratio 0.5
             await cs.set_volume(NEST, 10)
             assert R.scenes.get(v["id"])["casts"][0]["ratio"] == 0.5
+            # 2.24.1: slider at 0 -> ratio 0 stays silent (0 used to count as "not set" = as loud as the Sonos)
+            await cs.set_volume(NEST, 0)
+            entry0 = R.scenes.get(v["id"])["casts"][0]
+            assert entry0["ratio"] == 0.0 and cs._target_volume(R.scenes.get(v["id"]), entry0) == 0
+            assert [d["ratio"] for d in cs.snapshot()["devices"] if d["entity"] == NEST] == [0.0]
+            await cs.set_volume(NEST, 10)
             ha.calls.clear()
             # muted Play:5 -> muted Nest, and back
             son.speakers["P5"].muted = True
@@ -2126,6 +2132,23 @@ if __name__ == "__main__":
             cs._lost_since[NEST] -= 10
             await cs.tick()
             assert len(ha.took("media_stop")) == 1 and cs.status_of(NEST) == "ready"
+            # 2.24.1: a muted Verbund starts -> the Nest is muted before the stream starts, never loud for a moment
+            son.speakers["P5"].muted = True
+            ha.st[NEST]["attributes"]["is_volume_muted"] = False
+            cs._we_muted.discard(NEST)
+            ha.calls.clear()
+            son.groups["P5"].transport = "PLAYING"
+            await cs.tick()
+            order = [s for s, _d in ha.calls]
+            assert "volume_mute" in order and order.index("volume_mute") < order.index("play_media"), order
+            son.groups["P5"].transport = "STOPPED"
+            cs._lost_since.pop(NEST, None)
+            await cs.tick()
+            cs._lost_since[NEST] -= 10
+            await cs.tick()
+            son.speakers["P5"].muted = False
+            await cs.tick()
+            ha.calls.clear()
             # native Sonos favorite (no SonosPulse stream) -> the Nest stays quiet
             son.groups["P5"].transport, son.groups["P5"].uri = "PLAYING", "x-sonos-http:abc.mp3"
             await cs.tick()

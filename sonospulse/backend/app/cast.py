@@ -45,6 +45,12 @@ BUSY = ("playing", "buffering", "paused")
 ZONE_RE = re.compile(r"/zone/([a-z0-9_-]+)\.mp3")
 
 
+def ratio_of(entry: dict | None) -> float:
+    """The Cast speaker's volume balance to the Sonos; 0 is a real value (silent), only a missing one means 1."""
+    ratio = (entry or {}).get("ratio")
+    return 1.0 if ratio is None else float(ratio)
+
+
 class HomeAssistant:
     """The few Home Assistant REST calls we need (through the Supervisor proxy)."""
 
@@ -310,16 +316,20 @@ class CastSpeakers:
         sp = self.anchor(v)
         if not sp:
             return None
-        ratio = float(entry.get("ratio") or 1.0)
-        return max(0, min(100, round(sp.volume * ratio)))
+        return max(0, min(100, round(sp.volume * ratio_of(entry))))
 
     async def _play(self, v: dict, entry: dict, url: str) -> None:
         entity = entry["entity"]
         self._last_play[entity] = time.monotonic()
         target = self._target_volume(v, entry)
+        sp = self.anchor(v)
         try:
             if target is not None:
                 await self._set_volume(entity, target)
+            if sp is not None and sp.muted:
+                # a muted Verbund: mute the Nest before it starts, not a moment after
+                await self.ha.call("media_player", "volume_mute", {"entity_id": entity, "is_volume_muted": True})
+                self._we_muted.add(entity)
             await self.ha.call("media_player", "play_media", {
                 "entity_id": entity,
                 "media_content_id": url,
@@ -439,7 +449,7 @@ class CastSpeakers:
                 "volume": dev.volume, "muted": dev.muted,
                 "verbund": v["id"] if v else None,
                 "offset_ms": int(c.get("offset_ms") or 0) if c else 0,
-                "ratio": float(c.get("ratio") or 1.0) if c else 1.0,
+                "ratio": ratio_of(c),
                 "status": self.status_of(entity) if v else ("offline" if not dev.available else "ready"),
             })
         return {"available": self.available, "devices": out, "error": self.last_error}
