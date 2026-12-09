@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.26.1 – Songtitel bleiben beim Chef-Wechsel
+- **Chef wechseln mit einer Sonos-Playlist:** Nach dem Wechsel lief die Musik zwar weiter, aber ohne Songtitel und
+  ohne Länge (bei Songs von Musikdiensten wie YouTube Music über Sonos). Jetzt nimmt der neue Chef die Songs samt
+  Musikdienst-Konto mit – Titel, Cover und Länge bleiben da.
+
 ## 2.26.0 – Chef wechseln, Hall-Test ohne Musik, „Als Nächstes“ wartet
 - **👑 Chef wechseln:** In „Deine Gruppe“ hat jeder Raum ein ⋯-Menü: „Zum Chef machen“, „Aus der Gruppe nehmen“,
   Einstellungen. Beim Chef-Wechsel zieht die Musik mit um – gleicher Song, gleiche Sekunde, auch eine

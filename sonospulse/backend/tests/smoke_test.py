@@ -2058,6 +2058,24 @@ async def _take_over():
     assert snap["track"] == 3 and state["KUECHE"]["queue"] == songs  # more than one batch of 100 copied
     assert ("queue", "KUECHE", 2) in calls and ("seek", "KUECHE", "0:01:10") in calls and ("play", "KUECHE") in calls
     assert topo == {"BAD": "KUECHE", "KUECHE": "KUECHE", "FLUR": "KUECHE"}, topo
+    # 2.26.1: Sonos lists music-service songs without their account (<desc>) – copied like that the new Chef
+    # played them without title and length. The account follows from sid= in the address.
+    from soco.data_structures import DidlMusicTrack, DidlResource, to_didl_string
+
+    def track(n, uri, desc=None):
+        kw = {"desc": desc} if desc else {}
+        return DidlMusicTrack(title=f"T{n}", parent_id="Q:0", item_id=f"Q:0/{n}",
+                              resources=[DidlResource(uri=uri, protocol_info="sonos.com-http:*:audio/mp4:*")], **kw)
+
+    yt = track(1, "x-sonosapi-hls-static:ALkSOiGW?sid=284&flags=0&sn=8")
+    own = track(2, "x-sonos-http:song%3a1.mp4?sid=204&flags=8224&sn=3", desc="SA_RINCON52231_X_#Svc52231-0-Token")
+    nas = track(3, "x-file-cifs://nas/music/a.mp3")
+    await reset(uri="x-rincon-queue:BAD#0", track=1, rel="0:00:05", dur="0:03:00", state="PLAYING", queue=[yt, own, nas])
+    await mgr.take_over("BAD", "KUECHE")
+    yt2, own2, nas2 = state["KUECHE"]["queue"]
+    assert yt2.desc == "SA_RINCON72711_X_#Svc72711-0-Token" and "SA_RINCON72711_X_#Svc72711-0-Token" in to_didl_string(yt2)
+    assert own2.desc == "SA_RINCON52231_X_#Svc52231-0-Token"  # an account Sonos did send stays as it is
+    assert nas2.desc == "RINCON_AssociatedZPUDN"  # no music service (NAS) -> unchanged
     # a paused radio / SonosPulse stream -> the same URI on the new Chef, not started
     stream = "x-rincon-mp3radio://10.0.0.1:8090/stream.mp3"
     await reset(uri=stream, meta="<DIDL/>", rel="0:00:00", dur="0:00:00", state="PAUSED_PLAYBACK")

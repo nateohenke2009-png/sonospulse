@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -94,6 +95,23 @@ def _safe_uri(obj) -> str:
         return (obj.get_uri() or "") if obj is not None else ""
     except (IndexError, AttributeError):
         return ""
+
+
+_SID = re.compile(r"[?&]sid=(\d+)")
+_NO_ACCOUNT = (None, "", "RINCON_AssociatedZPUDN")  # SoCo's default when Sonos sends no <desc>
+
+
+def _with_account(item):
+    """2.26.1: Sonos lists the songs of its queue without the music-service account (<desc>). Copied like
+    that to another speaker (👑 Chef change) they play, but without title and length. The account Sonos
+    itself uses follows from the song's address (sid = service): SA_RINCON<type>_X_#Svc<type>-0-Token."""
+    if getattr(item, "desc", None) not in _NO_ACCOUNT:
+        return item
+    m = _SID.search(_safe_uri(item))
+    if m:
+        kind = int(m.group(1)) * 256 + 7
+        item.desc = f"SA_RINCON{kind}_X_#Svc{kind}-0-Token"
+    return item
 
 
 def _is_container(fav, uri: str) -> bool:
@@ -953,7 +971,7 @@ class SonosManager:
             items: list = []
             while len(items) < 1000:
                 batch = list(zo.get_queue(start=len(items), max_items=100))
-                items.extend(batch)
+                items.extend(_with_account(it) for it in batch)
                 if len(batch) < 100:
                     break
             return items
