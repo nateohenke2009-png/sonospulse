@@ -75,6 +75,28 @@ export function withNames(state) {
   return { ...state, groups: state.groups.map((g) => ({ ...g, sonos_name: g.name, name: groupLabel(g, state) })) };
 }
 
+const verbundOfUnit = (u, state) => (u.key.startsWith('v:')
+  ? (state?.scenes ?? []).find((s) => `v:${s.id}` === u.key) ?? null : null);
+
+/** 2.27: ✕ – take a room (or a whole Verbund) out of group `g`. The Chef leaves too: another room leads,
+ *  the music keeps playing there. */
+export function removeUnit(command, g, u, state) {
+  if (u.chef) return command('leave_group', { uid: u.uid });
+  const v = verbundOfUnit(u, state);
+  return v ? command('detach_scene', { id: v.id })
+    : command('set_member', { coordinator: g.id, uid: u.uid, member: false });
+}
+
+/** 2.27: + – put every room of group `g` into the group led by `targetId` (a Verbund as a whole). */
+export async function addGroup(command, targetId, g, state) {
+  for (const u of groupUnits(g, state)) {
+    const v = verbundOfUnit(u, state);
+    // one after the other: Sonos regroups step by step
+    await (v ? command('attach_scene', { id: v.id, uid: targetId })
+      : command('set_member', { coordinator: targetId, uid: u.uid, member: true }));
+  }
+}
+
 /** The unit (room / Verbund) a speaker belongs to inside its group. */
 export function unitOf(uid, state) {
   const g = state?.groups?.find((x) => x.members?.includes(uid));

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.27.0 – ✕ und + für Gruppen
+- **✕ in „Deine Gruppe“:** Jeder Raum hat rechts ein ✕ und ist damit mit einem Tipp aus der Gruppe
+  (auch der Chef – dann führt ein anderer Raum weiter, die Musik läuft dort weiter). Das ⋯ bleibt für
+  „Zum Chef machen“ und die Einstellungen.
+- **✕ und + im Raum-Menü oben:** Räume in einer Gruppe haben ein ✕ zum Herausnehmen. Räume, die nicht in
+  deiner Gruppe sind, haben ein +, das sie dazuschaltet (eine andere Gruppe als Ganzes). Tippst du auf den
+  Namen statt aufs +, wählst du den Raum wie bisher nur aus. Das Menü bleibt dabei offen.
+
 ## 2.26.3 – Chef herausnehmen ohne Fehlermeldung
 - **Chef aus der Gruppe nehmen:** Braucht der alte Chef etwas länger, um die Gruppe abzugeben, kam eine
   Fehlermeldung, obwohl die Musik in den anderen Räumen weiterlief – und Schlaf-Timer oder Mehrraum-Player

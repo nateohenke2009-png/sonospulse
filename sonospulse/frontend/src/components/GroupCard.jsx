@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { Chevron, Crown, Gear, Link, More, Muted, Unlink, Volume } from './Icons.jsx';
+import { Chevron, Close, Crown, Gear, Link, More, Muted, Unlink, Volume } from './Icons.jsx';
 import CastMember from './CastMember.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
-import { groupUnits } from '../lib/myroom.js';
+import { groupUnits, removeUnit } from '../lib/myroom.js';
 
 /**
  * 2.17: "Dein Raum / Deine Gruppe" – the group this device controls, with its rooms right inside:
  * 👑 Chef first, every room (a Verbund = one room) with its own slider.
  * 2.26: ⋯ on a room -> "Zum Chef machen", "Aus der Gruppe nehmen" (the Chef too – another room takes
  * over) and its settings. The rooms of the group no longer show up a second time further down.
+ * 2.27: „Aus der Gruppe nehmen“ is a ✕ right on the row – one tap.
  */
 export default function GroupCard({ group, state, command, onError, onSettings, onEditVerbund }) {
   const [busy, setBusy] = useState(null);
@@ -29,10 +30,11 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
     setBusy(key);
     try { await command(action, args); } catch (e) { onError(e); } finally { setBusy(null); }
   };
-  const remove = (u) => {
-    const v = verbundOf(u);
-    return v ? run(u.key, 'detach_scene', { id: v.id })
-      : run(u.key, 'set_member', { coordinator: group.id, uid: u.uid, member: false });
+  // 2.27: ✕ on every room – out of the group in one tap (the Chef too, another room leads)
+  const remove = async (u) => {
+    setBusy(u.key);
+    setOpen(null);
+    try { await removeUnit(command, group, u, state); } catch (e) { onError(e); } finally { setBusy(null); }
   };
   // 2.26: the room's actions close once their command went through
   const done = (p) => p.finally(() => setOpen(null));
@@ -87,12 +89,17 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
                         : command('speaker_volume', { uid: u.uid, volume: x })).catch(onError)} />
                   </div>
                   <span className="w-7 shrink-0 text-right text-xs tabular-nums text-white/60">{vol}</span>
-                  <button type="button" aria-label={`${u.name}: Chef, aus der Gruppe nehmen, Einstellungen`}
+                  <button type="button" aria-label={`${u.name}: Chef, Einstellungen`}
                     aria-expanded={isOpen} disabled={busy === u.key} onClick={toggle}
                     className={`btn-icon h-8 w-8 shrink-0 transition disabled:opacity-40 ${isOpen ? 'bg-white/10 text-white' : 'text-white/50 hover:text-white'}`}>
+                    <More size={17} />
+                  </button>
+                  <button type="button" aria-label={`${u.name} aus der Gruppe nehmen`} title="Aus der Gruppe nehmen"
+                    disabled={!!busy} onClick={() => remove(u)}
+                    className="btn-icon -ml-1 h-8 w-8 shrink-0 text-white/50 transition hover:bg-white/10 hover:text-white disabled:opacity-40">
                     {busy === u.key
                       ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                      : <More size={17} />}
+                      : <Close size={16} />}
                   </button>
                 </div>
                 {isOpen && (
@@ -104,10 +111,6 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
                           <Crown size={13} className="text-accent" /> Zum Chef machen
                         </button>
                       )}
-                      <button type="button" disabled={!!busy} className={action}
-                        onClick={() => done(u.chef ? run(u.key, 'leave_group', { uid: u.uid }) : remove(u))}>
-                        <Unlink size={14} /> Aus der Gruppe nehmen
-                      </button>
                       <button type="button" className={action}
                         onClick={() => { setOpen(null); return v ? onEditVerbund(v) : onSettings(u.uid); }}>
                         <Gear size={14} /> {v ? 'Verbund bearbeiten' : 'Einstellungen'}
@@ -115,7 +118,7 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
                     </div>
                     <p className="mt-1.5 text-xs leading-snug text-white/55">
                       {u.chef
-                        ? 'Chef der Gruppe. Nimmst du ihn heraus, läuft die Musik in den anderen Räumen weiter – einer von ihnen wird Chef.'
+                        ? 'Chef der Gruppe. Nimmst du ihn mit ✕ heraus, läuft die Musik in den anderen Räumen weiter – einer von ihnen wird Chef.'
                         : 'Der Chef führt die Gruppe. Beim Wechsel zieht die Musik mit um, jeder Raum ist dabei etwa eine Sekunde still.'}
                     </p>
                   </div>
