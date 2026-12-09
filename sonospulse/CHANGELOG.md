@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.26.2 – Chef-Wechsel mit Sonos-Playlist geht wieder
+- **2.26.1 zurückgenommen:** Die Änderung aus 2.26.1 hat Sonos nicht angenommen – der Chef-Wechsel bei einer
+  laufenden Sonos-Playlist brach ab (der alte Chef blieb). Jetzt zieht die Musik wieder mit um wie in 2.26.0.
+  Fehlende Songtitel bei YouTube Music über Sonos kommen von Sonos selbst: Sie fehlen auch, wenn man den Favoriten
+  ganz normal startet.
+
 ## 2.26.1 – Songtitel bleiben beim Chef-Wechsel
 - **Chef wechseln mit einer Sonos-Playlist:** Nach dem Wechsel lief die Musik zwar weiter, aber ohne Songtitel und
   ohne Länge (bei Songs von Musikdiensten wie YouTube Music über Sonos). Jetzt nimmt der neue Chef die Songs samt
