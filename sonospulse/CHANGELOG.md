@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.26.3 – Chef herausnehmen ohne Fehlermeldung
+- **Chef aus der Gruppe nehmen:** Braucht der alte Chef etwas länger, um die Gruppe abzugeben, kam eine
+  Fehlermeldung, obwohl die Musik in den anderen Räumen weiterlief – und Schlaf-Timer oder Mehrraum-Player
+  blieben beim alten Chef hängen. Jetzt wartet SonosPulse kurz ab und zieht alles zum neuen Chef mit.
+
 ## 2.26.2 – Chef-Wechsel mit Sonos-Playlist geht wieder
 - **2.26.1 zurückgenommen:** Die Änderung aus 2.26.1 hat Sonos nicht angenommen – der Chef-Wechsel bei einer
   laufenden Sonos-Playlist brach ab (der alte Chef blieb). Jetzt zieht die Musik wieder mit um wie in 2.26.0.

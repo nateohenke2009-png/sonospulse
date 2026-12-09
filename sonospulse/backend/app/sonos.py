@@ -22,6 +22,7 @@ from functools import partial
 from typing import Any, Callable
 from urllib.parse import urlparse
 
+import requests
 import soco
 import soco.config
 from soco.exceptions import SoCoException, SoCoUPnPException
@@ -868,18 +869,31 @@ class SonosManager:
         probe = (stay or others)[0]
         leaving, new_coord = uid, probe
         for _ in range(len(others)):
-            await self.call(self.zone(leaving).unjoin)
+            slow = await self._step_out(leaving)
             await self._after_topology_change()
-            new_coord = await self._coordinator_after(probe, leaving)
+            new_coord = await self._coordinator_after(probe, leaving, tries=20 if slow else 6)
             if not stay or new_coord not in avoid:
                 break
             log.info("Sonos made %s the Chef, but it leaves too – it steps out as well", new_coord)
             leaving = new_coord
         return new_coord
 
-    async def _coordinator_after(self, probe: str, left: str) -> str:
+    async def _step_out(self, uid: str) -> bool:
+        """The Chef steps out of its group. S1 first hands the group over and may answer later than our
+        4 s SOAP timeout – that is no failure (2.26.3: live it ended in an error 500 although the music had
+        moved, and the sleep timer / players stayed with the old Chef). The topology tells what happened.
+        True = it did not answer in time."""
+        try:
+            await self.call(self.zone(uid).unjoin)
+            return False
+        except requests.exceptions.ReadTimeout:
+            log.info("%s takes a while to hand over its group – watching the topology",
+                     self.speakers.get(uid, SpeakerState(uid, uid, "")).name)
+            return True
+
+    async def _coordinator_after(self, probe: str, left: str, tries: int = 6) -> str:
         """Coordinator of `probe` once the topology shows that `left` is gone (the speakers need a moment)."""
-        for _ in range(6):
+        for _ in range(tries):
             await self.poll()
             sp = self.speakers.get(probe)
             if sp and sp.group and sp.group != left:

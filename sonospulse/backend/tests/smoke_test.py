@@ -1485,6 +1485,20 @@ async def _unjoin_s1():
     # a room that only plays along: no Chef change
     assert await mgr.unjoin("ZIMMER") is None
     assert topo["ZIMMER"] == "ZIMMER" and topo["BAD"] == "BAD"
+    # 2.26.3: the Chef hands the group over but answers after our 4 s timeout -> no error, the new Chef is read
+    import requests
+
+    class SlowZone(Zone):
+        def unjoin(self):
+            super().unjoin()
+            raise requests.exceptions.ReadTimeout("Read timed out. (read timeout=4.0)")
+
+    for u in topo:
+        topo[u] = "KUECHE"
+    mgr.zones["KUECHE"] = SlowZone("KUECHE")
+    await poll()
+    assert await mgr.unjoin("KUECHE") == "ANBAU"
+    assert topo["BAD"] == "ANBAU" and topo["KUECHE"] == "KUECHE"
 
 
 def test_verbund_plan_name_only():
