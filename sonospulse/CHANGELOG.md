@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.27.1 – Verbund kommt vollständig dazu
+- **Verbund dazuschalten:** Kamen mehrere Lautsprecher gleichzeitig in eine Gruppe (z. B. der Verbund „Küche“),
+  antworteten die Sonos-Lautsprecher manchmal zu langsam – und einer blieb draußen (beim Test: Kitchen 3).
+  Jetzt schaut SonosPulse danach nach und holt fehlende Lautsprecher einzeln nach.
+
 ## 2.27.0 – ✕ und + für Gruppen
 - **✕ in „Deine Gruppe“:** Jeder Raum hat rechts ein ✕ und ist damit mit einem Tipp aus der Gruppe
   (auch der Chef – dann führt ein anderer Raum weiter, die Musik läuft dort weiter). Das ⋯ bleibt für

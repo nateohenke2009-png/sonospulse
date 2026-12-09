@@ -1045,13 +1045,35 @@ class SonosManager:
             errors += await asyncio.gather(*(self.call(self.zone(u).unjoin) for u in extras),
                                            return_exceptions=True)
         to_join = [u for u in wanted if u != coord_uid and u not in current]
-        errors += await asyncio.gather(*(self.call(self.zone(u).join, coord) for u in to_join),
-                                       return_exceptions=True)
-        for err in errors:
+        joined = await asyncio.gather(*(self.call(self.zone(u).join, coord) for u in to_join),
+                                      return_exceptions=True)
+        for err in errors + joined:
             if isinstance(err, Exception):
                 log.warning("regroup: %s", err)
+        failed = [u for u, err in zip(to_join, joined) if isinstance(err, Exception)]
+        if failed:
+            await self._rejoin_missing(coord_uid, failed)
         await self._after_topology_change()
         return to_join
+
+    REJOIN_WAIT = 2.0
+
+    async def _rejoin_missing(self, coord_uid: str, uids: list[str]) -> None:
+        """2.27.1: several S1 rooms joining at once answer slowly (4 s timeout). Most join anyway, one can get
+        lost (live 09.12.: Kitchen 3 stayed out of the Verbund Küche) -> look again, join the missing ones one by one."""
+        await asyncio.sleep(self.REJOIN_WAIT)
+        self._invalidate_topology()
+        with contextlib.suppress(Exception):
+            await self.poll()
+        coord = self.zone(coord_uid)
+        for uid in uids:
+            if self.speakers[uid].group == coord_uid:
+                continue
+            try:
+                await self.call(self.zone(uid).join, coord)
+                log.info("regroup: %s joined on the second try", self.speakers[uid].name)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("regroup (second try): %s", exc)
 
     async def _after_topology_change(self) -> None:
         self._invalidate_topology()

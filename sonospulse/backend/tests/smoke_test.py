@@ -1499,6 +1499,30 @@ async def _unjoin_s1():
     await poll()
     assert await mgr.unjoin("KUECHE") == "ANBAU"
     assert topo["BAD"] == "ANBAU" and topo["KUECHE"] == "KUECHE"
+    # 2.27.1: three rooms join at once, S1 answers too late for all of them and one never arrives
+    # -> only that one is joined again, on its own
+    mgr.REJOIN_WAIT = 0
+    lost, tries = {"ZIMMER"}, []
+
+    class LateZone(Zone):
+        def join(self, master):
+            tries.append(self.uid)
+            first = tries.count(self.uid) == 1
+            if self.uid in lost:
+                lost.discard(self.uid)
+            else:
+                topo[self.uid] = master.uid
+            if first:
+                raise requests.exceptions.ReadTimeout("Read timed out. (read timeout=4.0)")
+
+    for u in topo:
+        topo[u] = u
+        mgr.zones[u] = LateZone(u)
+    await poll()
+    newly = await mgr.set_group_members("KUECHE", ["KUECHE", "ANBAU", "BAD", "ZIMMER"], exact=False)
+    assert sorted(newly) == ["ANBAU", "BAD", "ZIMMER"]
+    assert all(c == "KUECHE" for c in topo.values()), topo
+    assert sorted(tries) == ["ANBAU", "BAD", "ZIMMER", "ZIMMER"], tries
 
 
 def test_verbund_plan_name_only():
