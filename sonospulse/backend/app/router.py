@@ -271,7 +271,13 @@ class PlaybackRouter:
                     log.debug("stop old stream failed: %s", exc)
             self._streaming_on = None
             if new and self.source in BRIDGES:
-                await self._start_stream(new)
+                st = self.bridges[self.source].state
+                if st.playing or getattr(st, "loading", False):
+                    await self._start_stream(new)
+                else:
+                    # 2.27.2: paused music only moves along – no silent stream in a room nobody listens to
+                    # (a Nest Mini in that Verbund played along with it for ever); ▶ starts it there
+                    self._streaming_on = new
 
     # ------------------------------------------------------------------ bridges
     async def on_bridge_event(self, source: str, event: str) -> None:

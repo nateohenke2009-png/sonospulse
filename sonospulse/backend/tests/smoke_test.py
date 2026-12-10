@@ -1065,6 +1065,39 @@ def test_align_volumes():
     print("align volumes ok")
 
 
+def test_move_paused_stream():
+    """2.27.2: choosing another room while our music is paused must not start a silent stream there
+    (a Nest Mini in that Verbund played along with the silence for ever); playing music moves as before."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.router import PlaybackRouter
+
+    async def run():
+        log = []
+
+        async def stop_if_uri(coord, marker):
+            log.append(("stop", coord))
+
+        async def start_stream(coord):
+            log.append(("start", coord))
+            fake._streaming_on = coord
+
+        state = SimpleNamespace(playing=False, loading=False)
+        fake = SimpleNamespace(_lock=asyncio.Lock(), _streaming_on="BAD", source="youtube", stream_marker=":8090/",
+                               sonos=SimpleNamespace(groups={"BAD": 1, "NATE": 1}, stop_if_uri=stop_if_uri),
+                               bridges={"youtube": SimpleNamespace(state=state)}, _start_stream=start_stream)
+        await PlaybackRouter._move_stream(fake, "BAD", "NATE")
+        assert log == [("stop", "BAD")] and fake._streaming_on == "NATE", (log, fake._streaming_on)
+        log.clear()
+        state.playing = True
+        await PlaybackRouter._move_stream(fake, "NATE", "BAD")
+        assert log == [("stop", "NATE"), ("start", "BAD")] and fake._streaming_on == "BAD", log
+
+    asyncio.run(run())
+    print("paused stream moves without a silent stream ok")
+
+
 def test_history_house():
     """2.4: "Weiterhören" history and the prepared house store."""
     from app.history import History, HouseStore
@@ -2229,6 +2262,7 @@ if __name__ == "__main__":
     test_yt_headers()
     test_history_house()
     test_align_volumes()
+    test_move_paused_stream()
     asyncio.run(_yt_premium_fallback())
     asyncio.run(_spotify_rate_limit())
     asyncio.run(_spotify_own_app())

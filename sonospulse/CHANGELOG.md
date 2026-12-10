@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.27.2 – Kein stiller Stream im neu gewählten Raum
+- **Raum wechseln bei Pause:** War die Musik pausiert und du hast einen anderen Raum gewählt, startete SonosPulse
+  dort trotzdem einen stillen Stream. Im Verbund „Bedroom Nate“ spielte dann der Nest Mini die Stille endlos mit.
+  Jetzt merkt sich SonosPulse nur den neuen Raum – erst bei ▶ startet die Musik dort.
+
 ## 2.27.1 – Verbund kommt vollständig dazu
 - **Verbund dazuschalten:** Kamen mehrere Lautsprecher gleichzeitig in eine Gruppe (z. B. der Verbund „Küche“),
   antworteten die Sonos-Lautsprecher manchmal zu langsam – und einer blieb draußen (beim Test: Kitchen 3).
