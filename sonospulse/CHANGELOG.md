@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.27.3 – Kein endloser stiller Stream nach einem Update
+- **Stiller Stream nach Neustart:** War die Musik pausiert, als SonosPulse neu startete (z. B. bei jedem Update),
+  spielte der Raum danach endlos einen stillen Stream weiter – niemand fühlte sich mehr dafür zuständig.
+  Ein Nest Mini im Verbund spielte die Stille ebenfalls mit. Jetzt stoppt SonosPulse so einen herrenlosen
+  Stream nach 2 Minuten. Deine eigene pausierte Musik bleibt wie bisher bis zur eingestellten Leerlauf-Zeit bereit.
+
 ## 2.27.2 – Kein stiller Stream im neu gewählten Raum
 - **Raum wechseln bei Pause:** War die Musik pausiert und du hast einen anderen Raum gewählt, startete SonosPulse
   dort trotzdem einen stillen Stream. Im Verbund „Bedroom Nate“ spielte dann der Nest Mini die Stille endlos mit.

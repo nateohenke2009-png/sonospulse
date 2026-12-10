@@ -1098,6 +1098,57 @@ def test_move_paused_stream():
     print("paused stream moves without a silent stream ok")
 
 
+def test_stop_orphan_stream():
+    """2.27.3: after a restart a Sonos can keep playing our (now silent) stream that nobody owns – it is
+    stopped after ORPHAN_STOP_S. Our own paused stream, zone streams and music that plays stay untouched."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.router import ORPHAN_STOP_S, PlaybackRouter
+
+    async def run():
+        stopped = []
+
+        async def stop_if_uri(coord, marker):
+            stopped.append(coord)
+            return True
+
+        def grp(uid, uri, transport="PLAYING"):
+            return SimpleNamespace(id=uid, uri=uri, transport=transport)
+
+        ours = "x-rincon-mp3radio://192.168.1.5:8090/stream.mp3"
+        groups = {"NATE": grp("NATE", ours), "BAD": grp("BAD", ours + "?delay=200"),
+                  "ZONE": grp("ZONE", "x-rincon-mp3radio://192.168.1.5:8090/zone/r-1.mp3"),
+                  "KUECHE": grp("KUECHE", "x-sonos-http:fav.mp3"), "DAD": grp("DAD", ours, "STOPPED")}
+        st = {n: SimpleNamespace(playing=False, loading=False) for n in ("spotify", "youtube")}
+        fake = SimpleNamespace(
+            _lock=asyncio.Lock(), _orphan_since={}, source="youtube", _streaming_on="BAD",
+            stream_marker=":8090/stream.mp3", zone_owner=lambda c: c == "ZONE",
+            bridges={n: SimpleNamespace(state=s) for n, s in st.items()},
+            sonos=SimpleNamespace(groups=groups, speakers={}, stop_if_uri=stop_if_uri))
+        await PlaybackRouter._stop_orphans(fake)
+        assert stopped == [] and set(fake._orphan_since) == {"NATE"}, fake._orphan_since
+        fake._orphan_since["NATE"] -= ORPHAN_STOP_S + 1
+        st["youtube"].playing = True  # music of ours plays -> nothing is touched, the clock starts over
+        await PlaybackRouter._stop_orphans(fake)
+        assert stopped == [] and fake._orphan_since == {}
+        st["youtube"].playing = False
+        await PlaybackRouter._stop_orphans(fake)
+        fake._orphan_since["NATE"] -= ORPHAN_STOP_S + 1
+        await PlaybackRouter._stop_orphans(fake)
+        assert stopped == ["NATE"], "only the stream nobody owns: not BAD (paused, ours), zone, favorite"
+        # after a restart nothing is ours: the paused stream left in BAD goes too
+        fake.source, fake._streaming_on = None, None
+        stopped.clear()
+        await PlaybackRouter._stop_orphans(fake)
+        fake._orphan_since["BAD"] -= ORPHAN_STOP_S + 1
+        await PlaybackRouter._stop_orphans(fake)
+        assert "BAD" in stopped and "ZONE" not in stopped and "KUECHE" not in stopped, stopped
+
+    asyncio.run(run())
+    print("orphan silent stream stops ok")
+
+
 def test_history_house():
     """2.4: "Weiterhören" history and the prepared house store."""
     from app.history import History, HouseStore
@@ -2263,6 +2314,7 @@ if __name__ == "__main__":
     test_history_house()
     test_align_volumes()
     test_move_paused_stream()
+    test_stop_orphan_stream()
     asyncio.run(_yt_premium_fallback())
     asyncio.run(_spotify_rate_limit())
     asyncio.run(_spotify_own_app())

@@ -29,6 +29,7 @@ SOURCE_VOLUME_GRACE_S = 4.0
 HEAL_INTERVAL_S = 5.0
 HEAL_RETRY_S = 30.0
 MANUAL_REMOVE_RESPECT_S = 600.0  # a room the user removed on purpose is not pulled back for 10 min
+ORPHAN_STOP_S = 120.0  # 2.27.3: a silent stream of ours nobody owns any more is stopped after 2 min
 
 
 class PlaybackRouter:
@@ -64,6 +65,7 @@ class PlaybackRouter:
         self._heal_tried: dict[str, float] = {}
         self._last_heal = 0.0
         self._healing = False
+        self._orphan_since: dict[str, float] = {}
 
     # ------------------------------------------------------------------ basics
     @property
@@ -335,6 +337,10 @@ class PlaybackRouter:
     async def _idle_loop(self) -> None:
         while True:
             await asyncio.sleep(10)
+            try:
+                await self._stop_orphans()
+            except Exception:  # noqa: BLE001 – the idle watch must survive anything
+                log.exception("orphan stream check failed")
             limit = self.settings.idle_stop_minutes * 60
             if not limit or self.source not in BRIDGES or self._idle_since is None:
                 continue
@@ -355,6 +361,36 @@ class PlaybackRouter:
                 self._idle_since = None
                 await self.muxer.set_state(None, False)
             self.notify()
+
+    async def _stop_orphans(self) -> None:
+        """2.27.3: a group still plays our stream although no bridge plays and it is not the room our paused
+        music waits in – left over from before a restart (after an add-on update the Sonos simply reconnects
+        to the new muxer and plays silence for ever, a Nest Mini in its Verbund too). Stopped after ORPHAN_STOP_S."""
+        if any(b.state.playing or b.state.loading for b in self.bridges.values()):
+            self._orphan_since.clear()  # music of ours plays – never touch a stream then
+            return
+        now = time.monotonic()
+        owned = self._streaming_on if self.source in BRIDGES else None
+        seen: set[str] = set()
+        for g in list(self.sonos.groups.values()):
+            if (g.id == owned or g.transport != "PLAYING" or self.stream_marker not in (g.uri or "")
+                    or self.zone_owner(g.id)):
+                continue
+            seen.add(g.id)
+            if now - self._orphan_since.setdefault(g.id, now) < ORPHAN_STOP_S:
+                continue
+            async with self._lock:
+                if self.source in BRIDGES and self._streaming_on == g.id:
+                    continue  # became ours in the meantime
+                sp = self.sonos.speakers.get(g.id)
+                log.info("nobody plays on %s any more – stopping the silent stream", sp.name if sp else g.id)
+                try:
+                    await self.sonos.stop_if_uri(g.id, self.stream_marker)
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("orphan stream stop failed: %s", exc)
+            seen.discard(g.id)
+        for k in [k for k in self._orphan_since if k not in seen]:
+            del self._orphan_since[k]
 
     # ------------------------------------------------------------------ commands
     def _require_group(self) -> str:
