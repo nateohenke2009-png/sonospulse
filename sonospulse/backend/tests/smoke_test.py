@@ -1715,8 +1715,16 @@ async def _two_systems():
     s1 = [Zone(f"S1_{i}", f"10.0.0.{i}", "Sonos_S1", f"Raum {i}") for i in range(1, 4)]
     one_sl = Zone("SL", "10.0.0.9", "Sonos_S2", "One SL", "Sonos One SL", "17.2")
     net = {one_sl, *s1}
-    old = sonos_mod.soco.discover
-    sonos_mod.soco.discover = lambda **_kw: [one_sl, *s1]  # the S2 speaker answers first
+    by_ip = {z.ip_address: z for z in net}
+    heard = set(net)  # who answers the SSDP search this round (2.28.1: all of them, not only the first)
+    old = (sonos_mod.ssdp_search, sonos_mod.soco.SoCo, sonos_mod.soco.discover)
+    sonos_mod.ssdp_search = lambda *_a, **_k: {z.ip_address: z.hh or "" for z in heard if z in net}
+    sonos_mod.soco.SoCo = lambda ip: by_ip[ip]
+
+    def first_only(**_kw):
+        raise AssertionError("SoCo's discover (first answering system only) is only the fallback")
+
+    sonos_mod.soco.discover = first_only
     try:
         mgr = SonosManager(Settings(), on_change=lambda: None)
         await mgr.discover()
@@ -1725,6 +1733,24 @@ async def _two_systems():
         assert mgr.household == "Sonos_S1"
         f = mgr.foreign["SL"]
         assert (f.name, f.model, f.system) == ("One SL", "Sonos One SL", "S2") and "SL" in mgr.foreign_zones
+        # 2.28.1 (live bug): only the S2 speaker's answer arrives -> the S1 rooms must stay (asked directly)
+        heard = {one_sl}
+        for _ in range(2):
+            await mgr.discover()
+            assert set(mgr.zones) == {"S1_1", "S1_2", "S1_3"} and mgr.household == "Sonos_S1", mgr.zones
+            assert "SL" in mgr.foreign
+        # ... and only the S1 answers arrive -> the S2 speaker stays known as a Mitspieler
+        heard = set(s1)
+        await mgr.discover()
+        assert set(mgr.zones) == {"S1_1", "S1_2", "S1_3"} and "SL" in mgr.foreign  # asked directly
+        # ... and the S2 speaker is really gone (unplugged) -> it disappears from the Mitspieler
+        net.discard(one_sl)
+        await mgr.discover()
+        assert set(mgr.zones) == {"S1_1", "S1_2", "S1_3"} and "SL" not in mgr.foreign
+        net.add(one_sl)
+        heard = set(net)
+        await mgr.discover()
+        assert "SL" in mgr.foreign
         # a speaker that does not answer the household question stays a room (as before)
         s1[0].hh = None
         await mgr.discover()
@@ -1739,15 +1765,19 @@ async def _two_systems():
         mgr2 = SonosManager(Settings(), on_change=lambda: None)
         net.clear()
         net.add(one_sl)
-        sonos_mod.soco.discover = lambda **_kw: [one_sl]
         await mgr2.discover()
         assert set(mgr2.zones) == {"SL"}
         net.update(s1)
-        sonos_mod.soco.discover = lambda **_kw: [one_sl, *s1]
         await mgr2.discover()
         assert "SL" not in mgr2.zones and "SL" not in mgr2.speakers and "SL" in mgr2.foreign
+        # the S2 speaker answers first after a restart -> still the S1 system (all answers count)
+        mgr3 = SonosManager(Settings(), on_change=lambda: None)
+        await mgr3.discover()
+        assert set(mgr3.zones) == {"S1_1", "S1_2", "S1_3"} and "SL" in mgr3.foreign
+        mgr2.executor.shutdown(wait=False)
+        mgr3.executor.shutdown(wait=False)
     finally:
-        sonos_mod.soco.discover = old
+        sonos_mod.ssdp_search, sonos_mod.soco.SoCo, sonos_mod.soco.discover = old
         mgr.executor.shutdown(wait=False)
 
 

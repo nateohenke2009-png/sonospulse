@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.28.1 – Räume verschwinden nicht mehr, wenn ein S2-Sonos im Netz ist
+- **Fix:** Mit einem zweiten Sonos-System im WLAN (z. B. Heimkino auf S2) waren alle paar Minuten für eine Minute
+  nur noch dessen Lautsprecher als Raum zu sehen – die S1-Räume fehlten, Spotify/YouTube-Empfänger starteten neu.
+  Grund: Die Sonos-Suche hörte beim ersten Lautsprecher auf, der antwortete, und kannte nur dessen System.
+  Jetzt zählen alle Antworten: Jedes Sonos-System wird einzeln abgefragt, und geht eine Antwort verloren, fragt
+  SonosPulse die bekannten Lautsprecher direkt. Die S1-Räume bleiben, der S2-Sonos bleibt Mitspieler.
+
 ## 2.28.0 – Sonos S2 spielt im Verbund mit
 - **Sonos S2 als Mitspieler:** Ein Sonos, der nur mit der neuen Sonos-App läuft (z. B. ein One SL), lässt sich bei Sonos
   nicht mit S1-Räumen gruppieren. Jetzt spielt er trotzdem mit – genau wie der Nest Mini: Im Verbund-Editor unter

@@ -1,7 +1,7 @@
 """
 Sonos S1 controller on top of SoCo.
 
-* Discovery via SSDP (soco.discover) + static IPs, expanded with `visible_zones`.
+* Discovery via SSDP (own search: every answering speaker, per Sonos system) + static IPs, expanded with `visible_zones`.
 * Poll loop (1.5 s): topology, per-speaker volume/mute, per-coordinator transport & track.
 * Favorites refreshed every 60 s.
 * All SoCo calls are blocking -> run in a dedicated thread pool.
@@ -14,6 +14,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import select
+import socket
+import struct
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -25,6 +28,7 @@ from urllib.parse import urlparse
 import requests
 import soco
 import soco.config
+import soco.discovery
 from soco.exceptions import SoCoException, SoCoUPnPException
 
 from .config import Settings
@@ -199,6 +203,55 @@ def system_of(display_version: str) -> str:
         return ""
 
 
+SSDP_SEARCH = (b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\n"
+               b"ST: urn:schemas-upnp-org:device:ZonePlayer:1\r\n\r\n")
+
+
+def ssdp_search(timeout: float = 1.5, interface_addr: str | None = None) -> dict[str, str]:
+    """2.28.1: every Sonos speaker that answers within `timeout` -> its system ('ip' -> 'Sonos_…', '' if unsaid).
+    SoCo's discover() stops at the FIRST answer and returns only that speaker's system: with a second Sonos
+    system in the network (S2 next to S1) SonosPulse saw a random one of the two, every minute anew."""
+    if interface_addr:
+        addresses = [interface_addr]
+    else:  # like SoCo: search on every network the machine is in
+        find = getattr(soco.discovery, "_find_ipv4_addresses", None)
+        addresses = sorted(find()) if find else []
+    socks: list[socket.socket] = []
+    try:
+        for address in addresses or [None]:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+            socks.append(sock)
+            try:
+                sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, struct.pack("B", 4))
+                if address:
+                    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(address))
+                for _ in range(3):  # UDP may lose a packet
+                    sock.sendto(SSDP_SEARCH, ("239.255.255.250", 1900))
+            except OSError as exc:
+                log.debug("SSDP search on %s failed: %s", address, exc)
+                socks.remove(sock)
+                sock.close()
+        found: dict[str, str] = {}
+        end = time.monotonic() + timeout
+        while socks and (left := end - time.monotonic()) > 0:
+            ready, _, _ = select.select(socks, [], [], min(left, 0.2))
+            for sock in ready:
+                data, addr = sock.recvfrom(2048)
+                text = data.decode("utf-8", "replace")
+                if "Sonos" not in text:
+                    continue
+                household = ""
+                for line in text.splitlines():
+                    key, _, value = line.partition(":")
+                    if key.strip().upper() == "X-RINCON-HOUSEHOLD":
+                        household = value.strip()
+                found[addr[0]] = household or found.get(addr[0], "")
+        return found
+    finally:
+        for sock in socks:
+            sock.close()
+
+
 def main_household(households: dict[str, str], previous: str = "") -> str:
     """2.27.4: the Sonos system SonosPulse works with = the one with the most speakers (a tie keeps the
     previous one). Speakers whose household could not be read ('') do not vote."""
@@ -358,15 +411,51 @@ class SonosManager:
     async def discover(self) -> None:
         self._last_discovery = time.monotonic()
         found: dict[str, soco.SoCo] = {}
+        answers: dict[str, str] = {}
         try:
-            disc = await self.call(
-                soco.discover, timeout=5, allow_network_scan=False,
-                interface_addr=self.settings.lan_ip or None,
-            )
-            for z in disc or ():
-                found[z.ip_address] = z
+            answers = await self.call(ssdp_search, 1.5, self.settings.lan_ip or None)
         except Exception as exc:  # noqa: BLE001
-            log.warning("SSDP discovery failed: %s", exc)
+            log.warning("SSDP search failed: %s", exc)
+        # one answering speaker per Sonos system tells us all speakers of that system
+        systems: dict[str, list[str]] = {}
+        for ip, household in answers.items():
+            systems.setdefault(household, []).append(ip)
+        for ips in systems.values():
+            for ip in sorted(ips):
+                try:
+                    for z in await self.call(lambda ip=ip: soco.SoCo(ip).visible_zones) or ():
+                        found[z.ip_address] = z
+                    break
+                except Exception as exc:  # noqa: BLE001 – try the next speaker of that system
+                    log.debug("speakers of %s unreadable: %s", ip, exc)
+        # a known system did not answer this round (UDP lost) -> ask one of its known speakers directly, so
+        # a second Sonos system never takes over the rooms (and a Mitspieler never vanishes) for one lost answer
+        known: dict[str, list[soco.SoCo]] = {}
+        if self.household:
+            known[self.household] = list(self.zones.values())
+        for uid, other in self.foreign.items():
+            if uid in self.foreign_zones:
+                known.setdefault(other.household, []).append(self.foreign_zones[uid])
+        for household, zs in known.items():
+            if household in systems:
+                continue
+            for z in zs:
+                try:
+                    for v in await self.call(lambda z=z: z.visible_zones) or ():
+                        found[v.ip_address] = v
+                    break
+                except Exception:  # noqa: BLE001 – gone: try the next one
+                    continue
+        if not answers and not found:
+            try:  # fallback: SoCo's own discovery (first answering system only)
+                disc = await self.call(
+                    soco.discover, timeout=5, allow_network_scan=False,
+                    interface_addr=self.settings.lan_ip or None,
+                )
+                for z in disc or ():
+                    found[z.ip_address] = z
+            except Exception as exc:  # noqa: BLE001
+                log.warning("SSDP discovery failed: %s", exc)
         for ip in self.settings.static_speaker_ips:
             if ip not in found:
                 found[ip] = soco.SoCo(ip)
