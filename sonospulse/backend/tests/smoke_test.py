@@ -2043,6 +2043,14 @@ async def _links():
         assert not mgr.tv_on("HK")
     finally:
         mgr.executor.shutdown(wait=False)
+    # 2.29.1: the TV is shown as „Fernseher“ and is no music (recap, playing along)
+    from app.diary import group_listening
+    st = {"speakers": [{"uid": "HK", "name": "Heimkino", "volume": 20}],
+          "groups": [{"id": "HK", "members": ["HK"], "transport": "PLAYING",
+                      "track": {"title": "Fernseher", "tv": True}}]}
+    assert group_listening(st) == []
+    st["groups"][0]["track"] = {"title": "Song"}
+    assert group_listening(st)[0]["title"] == "Song"
     print("rooms of two Sonos systems play together, TV first (2.29) ok")
 
 

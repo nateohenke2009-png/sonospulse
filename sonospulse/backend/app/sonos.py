@@ -668,6 +668,9 @@ class SonosManager:
                 "duration": hms_to_seconds(ti.get("duration")),
                 "station": channel,
             }
+            if is_tv_uri(gs.uri):  # 2.29.1: the TV input reports the soundbar's id as title – it is the TV
+                gs.track = {"title": "Fernseher", "artist": "", "album": "", "cover": "", "position": 0,
+                            "duration": 0, "station": "", "tv": True}
 
         await asyncio.gather(
             *(read_speaker(uid) for uid in self.zones if uid in self.speakers),

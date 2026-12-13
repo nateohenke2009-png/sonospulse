@@ -210,7 +210,8 @@ def group_listening(state: dict) -> list[dict]:
                 np = {**v, "service": v.get("service") or state.get("source")}
         else:
             t = g.get("track") or {}
-            if g.get("transport") == "PLAYING" and t.get("title") and t.get("title") != "SonosPulse":
+            # 2.29.1: the TV of a soundbar is no music (not in the recap, nobody plays along with it)
+            if g.get("transport") == "PLAYING" and t.get("title") and t.get("title") != "SonosPulse" and not t.get("tv"):
                 np = t
         if np:
             out.append({"coord": g["id"], "title": np.get("title"), "artist": np.get("artist") or "",

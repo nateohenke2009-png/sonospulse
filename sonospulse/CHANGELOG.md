@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.29.1 – Fernseher heißt „Fernseher“
+- **Fix:** Lief im Heimkino der Fernseher, zeigte SonosPulse als Titel eine Gerätenummer („RINCON_…“) und hätte den
+  Fernseher im Monats-Rückblick als Song gezählt. Jetzt steht dort „Fernseher“, und er zählt nicht als Musik.
+- Die Diagnose sagt jetzt richtig, dass ein zweites Sonos-System dazugeschaltet über SonosPulse mitspielt.
+
 ## 2.29.0 – Heimkino (S2) als eigener Raum, zusammen mit S1
 - **Zweites Sonos-System = eigener Raum:** Ein Sonos-System neben der S1-Anlage (z. B. Heimkino mit Playbase und
   One SL auf S2) erscheint jetzt als ganz normaler Raum – mit Spotify, YouTube, Lautstärke, Play/Pause und
