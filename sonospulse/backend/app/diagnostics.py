@@ -52,7 +52,7 @@ async def self_test(ctx) -> list[dict]:
     if separate:  # 2.29: e.g. an S2 home theater next to the S1 system – its own room(s), info only
         add("Zweites Sonos-System im Netz", None, ", ".join(
             f"{sp.name} ({' · '.join(x for x in (sp.model, sp.system) if x)})" for sp in separate)
-            + " – eigener Raum, nicht mit den anderen Räumen gruppierbar")
+            + " – eigener Raum; dazugeschaltet spielt er über SonosPulse mit (nicht, solange der Fernseher läuft)")
 
     mux = await ctx.muxer.status()
     add("Audio-Stream (Muxer)", bool(mux and mux.get("encoder_running")),
