@@ -288,10 +288,17 @@ Passt ein Raum zu einem schon angelegten Verbund, heißt der Vorschlag **Dazuneh
 **Zweites Sonos-System = eigener Raum (ab 2.29)** – z. B. ein Heimkino (Playbase + One SL) auf S2 neben der S1-Anlage
 - SonosPulse findet beide Systeme selbst (neue Sonos-App fürs S2-Heimkino, gleiches WLAN). Die Räume des zweiten Systems
   sind **ganz normale Räume**: Spotify, YouTube, YouTube Music, Lautstärke, Play/Pause, Einstellungen.
-- Ihre Karte trägt den Hinweis **„Sonos S2 · eigenes System“**. S1 und S2 lassen sich bei Sonos nicht gruppieren – deshalb
-  steht dort **„Eigenes System“** statt „Dazuschalten“, im Raum-Menü fehlt das +, und ein Verbund bleibt in einem System.
+- Ihre Karte trägt den Hinweis **„Sonos S2 · eigenes System“**.
+- **Zusammen spielen:** Sonos gruppiert S1 und S2 nie. Drückst du trotzdem **„Dazuschalten“**, spielt der Raum
+  **über SonosPulse mit**: dieselbe Musik, Lautstärke und Stumm laufen mit, und er hört auf, wenn die Musik aufhört.
+  Unter „Deine Gruppe“ hat er einen eigenen Regler, ✕ zum Herausnehmen und **Gleichlauf −/+**: Hörst du ein Echo,
+  stell ihn in 50-ms-Schritten später (+) oder früher (−), bis beide Räume gleich klingen.
+  Das geht nur mit SonosPulse-Musik (Spotify, YouTube, YouTube Music, Warteschlange), nicht mit Sonos-Favoriten.
+  Ein Verbund bleibt in einem System.
+- **Fernseher zuerst:** Läuft im Heimkino der Fernseher, schickt SonosPulse dort **nichts** hin – keine Musik,
+  kein Stopp, kein Pause/Weiter, keine automatische Lautstärke. Ist er aus, spielt das Heimkino von selbst wieder mit.
+  Den TV-Ton in die S1-Räume schicken geht nicht (das sperrt Sonos).
 - Das Hauptsystem ist das mit den meisten Lautsprechern; Sonos-Favoriten kommen von dort.
-- Der TV-Ton des Heimkinos läuft wie gewohnt über die Sonos-App und den Fernseher.
 - (2.28 hatte so einen Lautsprecher nur als „Mitspieler“ im Verbund – das braucht es seit 2.29 nicht mehr.)
 
 **Klang & Name:** Tippe auf den **Raumnamen** (⚙). Dort stellst du Bass, Höhen, Loudness und –

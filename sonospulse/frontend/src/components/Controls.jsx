@@ -130,7 +130,22 @@ export function bondChips(speaker) {
   return chips;
 }
 
-// 2.29: rooms of two different Sonos systems (S1 / S2) cannot be grouped
+// 2.29: rooms of two different Sonos systems (S1 / S2) – Sonos cannot group them, SonosPulse links them
 export function otherSystem(a, b) {
   return !!a?.household && !!b?.household && a.household !== b.household;
+}
+
+/** 2.29: the link a room of the other Sonos system plays along with (or null). */
+export function linkOf(uid, state) {
+  return (state?.links ?? []).find((l) => l.rooms?.includes(uid) || l.guest === uid) ?? null;
+}
+
+export function linkText(link) {
+  switch (link?.status) {
+    case 'tv': return 'Fernseher läuft – SonosPulse schickt hier nichts';
+    case 'playing': return 'Spielt über SonosPulse mit';
+    case 'starting': return 'Startet über SonosPulse …';
+    case 'offline': return 'Nicht erreichbar';
+    default: return 'Spielt mit, sobald Musik über SonosPulse läuft';
+  }
 }

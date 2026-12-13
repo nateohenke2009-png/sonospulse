@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import GroupCard from './GroupCard.jsx';
+import { linkOf } from './Controls.jsx';
 import { Plus } from './Icons.jsx';
 import RoomCard from './RoomCard.jsx';
 import RoomSheet from './RoomSheet.jsx';
@@ -103,10 +104,10 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
                 speaker={sp}
                 group={byId[sp.group]}
                 now={groupNow(byId[sp.group], state)}
-                inActive={!!active?.members.includes(sp.uid)}
-                soloActive={(active?.members.length ?? 0) <= 1}
+                inActive={!!active?.members.includes(sp.uid) || !!active?.linked?.includes(sp.uid)}
+                soloActive={(active?.members.length ?? 0) <= 1 && !active?.linked?.includes(sp.uid)}
                 activeGroupId={active?.id}
-                activeChef={speakers.find((s) => s.uid === active?.id)}
+                link={linkOf(sp.uid, state)}
                 command={command}
                 onError={onError}
                 onSettings={(s) => setSettingsFor(s.uid)}

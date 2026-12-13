@@ -1,12 +1,17 @@
 # Changelog
 
-## 2.29.0 – Heimkino (S2) als eigener Raum
+## 2.29.0 – Heimkino (S2) als eigener Raum, zusammen mit S1
 - **Zweites Sonos-System = eigener Raum:** Ein Sonos-System neben der S1-Anlage (z. B. Heimkino mit Playbase und
   One SL auf S2) erscheint jetzt als ganz normaler Raum – mit Spotify, YouTube, Lautstärke, Play/Pause und
   Einstellungen. SonosPulse liest die Gruppen jedes Systems einzeln, Surround und Sub werden erkannt.
-- **Nicht gruppierbar:** S1 und S2 lassen sich bei Sonos nicht zusammenschalten. Statt „Dazuschalten“ steht dort
-  „Eigenes System“, im Raum-Menü fehlt das +, „Alle dazuschalten“ nimmt nur Räume desselben Systems, und ein Verbund
-  bleibt in einem System. Die Karte zeigt „Sonos S2 · eigenes System“.
+- **Trotzdem zusammen spielen:** Sonos selbst gruppiert S1 und S2 nie. „Dazuschalten“ geht in SonosPulse trotzdem –
+  der Raum spielt dann **über SonosPulse mit**: gleiche Musik, folgt Lautstärke und Stumm, hört auf, wenn die Musik
+  aufhört. Unter „Deine Gruppe“ hat er einen eigenen Regler, ✕ und **Gleichlauf −/+** (50 ms Schritte).
+  Geht auch mit „Alle dazuschalten“ und mit Verbünden. Nur SonosPulse-Musik (Spotify, YouTube, YouTube Music,
+  Warteschlange) – keine Sonos-Favoriten.
+- **Fernseher zuerst:** Solange im Heimkino der Fernseher läuft, schickt SonosPulse dort **nichts** hin – keine
+  Musik, kein Stopp, kein Pause/Weiter, keine Lautstärke-Anpassung. Die Karte zeigt „Fernseher läuft – SonosPulse
+  schickt hier nichts“. Ist der Fernseher aus, spielt das Heimkino von selbst wieder mit.
 - Die Diagnose zeigt das zweite System als Info. Die Mitspieler-Funktion aus 2.28 braucht es dafür nicht mehr.
 
 ## 2.28.2 – S2-Sonos im Verbund-Editor nicht mehr „offline“

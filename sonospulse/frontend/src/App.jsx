@@ -11,7 +11,6 @@ import Screensaver, { useTabletMode } from './components/Screensaver.jsx';
 import NowPlaying from './components/NowPlaying.jsx';
 import { useLyrics } from './components/Lyrics.jsx';
 import { featureOn } from './lib/features.js';
-import { otherSystem } from './components/Controls.jsx';
 import RoomsPanel from './components/RoomsPanel.jsx';
 import { useSonosPulse } from './hooks/useSonosPulse.js';
 import { artUrl } from './lib/api.js';
@@ -160,9 +159,8 @@ function GroupPicker({ state, myUid, command, onError, solo, setSolo }) {
             const now = groupNow(g, state);
             const units = groupUnits(g, state);
             const grouped = units.length > 1;
-            // 2.29: a room of the other Sonos system (S1 / S2) cannot join – no + there
-            const spk = (uid) => state?.speakers?.find((s) => s.uid === uid);
-            const addable = active && g.id !== active.id && !otherSystem(spk(g.id), spk(active.id));
+            // 2.29: a room of the other Sonos system (S1 / S2) joins too – it plays along through SonosPulse
+            const addable = active && g.id !== active.id && !active.linked?.includes(g.id);
             return (
               <div key={g.id} className={grouped ? 'my-1 rounded-xl ring-1 ring-white/10' : ''}>
                 <div className={`flex items-center rounded-xl transition hover:bg-white/10 ${addable ? 'pr-1.5' : ''} ${g.id === active?.id && !grouped ? 'bg-white/10' : ''}`}>

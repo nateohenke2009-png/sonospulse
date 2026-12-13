@@ -11,6 +11,7 @@ Playback router: decides which source is active and where audio goes.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import time
 from typing import Any
@@ -58,6 +59,7 @@ class PlaybackRouter:
         self.zone_release = None  # async (coord) -> None; a Sonos favorite ends the zone (2.12)
         self.zone_joins = None  # async (uid, coord) -> None; a zone's room joins another group (2.21.3)
         self.zone_rechef = None  # (old, new) -> None; a group a zone plays in got a new Chef (2.26)
+        self.links = None  # 2.29: SystemLinks – rooms of the other Sonos system play along through SonosPulse
         self.queue_transport = None  # async (action) -> bool; SonosPulse queue (2.2)
         self.scenes = SceneStore(settings.data_dir)
         self.sleep = SleepTimers(sonos, self.pause_group, notify)
@@ -560,6 +562,8 @@ class PlaybackRouter:
         g = self.sonos.groups.get(coord)
         if not g:
             raise KeyError(f"unknown group {coord}")
+        if await self._set_link(coord, uid, member):
+            return
         is_member = uid in g.members
         want = (not is_member) if member is None else bool(member)
         if want == is_member:
@@ -651,19 +655,53 @@ class PlaybackRouter:
         sc = self.scenes.get(scene_id)
         return self.sonos.scale_volume(f"scene:{scene_id}", sc["members"], volume, phase)
 
+    async def _set_link(self, coord: str, uid: str, member: bool | None) -> bool:
+        """2.29: Sonos cannot group rooms of two systems (S1 + S2). Such a room plays along through SonosPulse
+        instead (SystemLinks). True = handled here."""
+        links, same = self.links, getattr(self.sonos, "same_system", None)
+        if links is None or same is None:
+            return False
+        at = links.linked_to(uid)  # the group it plays along with right now
+        cross = not same(uid, coord)
+        want = (at != coord) if member is None else bool(member)
+        if cross:
+            if want:
+                if self.zone_joins and not self.sonos.tv_on(uid):  # its own zone music ends, like a real join
+                    await self.zone_joins(uid, coord)
+                await links.link(uid, coord)
+            elif at is not None:
+                await links.unlink(uid)
+            return True
+        if at is not None:  # it played along elsewhere – now it is grouped for real (or taken out)
+            await links.unlink(uid)
+            return not want
+        return False
+
     async def attach_scene(self, scene_id: str, uid: str | None = None) -> None:
         """Add a whole Verbund to the active group (e.g. Küche plays, add the living room)."""
         sc = self.scenes.get(scene_id)
         target = self.group_of(uid)
-        same = getattr(self.sonos, "require_same_system", None)  # 2.29: an S2 Verbund never joins S1
         first = next((u for u in sc["members"] if u in self.sonos.speakers), None)
-        if same and first:
-            same(first, target)
+        same = getattr(self.sonos, "same_system", None)
+        if first and same and not same(first, target):
+            if self.links is None:
+                self.sonos.require_same_system(first, target)
+            # 2.29: a Verbund of the other Sonos system: together in its own system, playing along through SonosPulse
+            vc = sc["coordinator"] if sc["coordinator"] in self.sonos.speakers else first
+            await self.sonos.set_group_members(vc, sc["members"], exact=False)
+            await self.sonos.poll()
+            await self.links.link(vc, target)
+            return
         await self._join_verbund_members(sc, target, exact=False)
 
     async def detach_scene(self, scene_id: str) -> None:
         """Take a Verbund out of a foreign group – it stays together as its own group."""
         sc = self.scenes.get(scene_id)
+        if self.links is not None:  # 2.29: it played along from the other Sonos system -> it stops there
+            guest = next((u for u in sc["members"] if self.links.guest_for(u)), None)
+            if guest:
+                await self.links.unlink(guest)
+                return
         coord = sc["coordinator"] if sc["coordinator"] in self.sonos.speakers else sc["members"][0]
         was_active = self.active_group
         await self.sonos.set_group_members(coord, sc["members"], exact=True)
@@ -674,8 +712,14 @@ class PlaybackRouter:
     async def group_all(self, uid: str | None = None) -> None:
         coord = self.group_of(uid)
         await self.sonos.group_all(coord)
+        same = getattr(self.sonos, "same_system", None)
         # 2.6.4: "calibrate" – every room starts at the coordinator's volume, then free to adjust
-        self._align_volumes(coord, list(self.sonos.speakers))
+        self._align_volumes(coord, [u for u in self.sonos.speakers if same is None or same(u, coord)])
+        if self.links is not None and same is not None:  # 2.29: the other Sonos system plays along too
+            for gid in list(self.sonos.groups):
+                if not same(gid, coord) and self.links.linked_to(gid) != coord:
+                    with contextlib.suppress(Exception):
+                        await self.links.link(gid, coord)
 
     def _align_volumes(self, coord: str, uids: list[str]) -> None:
         """Set rooms that were just grouped to the volume of the group's coordinator ("Chef")."""
@@ -691,6 +735,9 @@ class PlaybackRouter:
     async def ungroup_all(self) -> None:
         keep = self._require_group()
         await self.sonos.ungroup_all()
+        if self.links is not None:  # 2.29: nothing plays along from the other Sonos system any more
+            for guest in list(self.links.links):
+                await self.links.unlink(guest)
         self.active_speaker = keep
 
     def find_favorite(self, ref: str) -> str:

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Chevron, Close, Crown, Gear, Link, More, Muted, Unlink, Volume } from './Icons.jsx';
 import CastMember from './CastMember.jsx';
-import { otherSystem } from './Controls.jsx';
+import { linkText } from './Controls.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
 import { groupUnits, removeUnit } from '../lib/myroom.js';
@@ -21,10 +21,9 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
   const speakers = state?.speakers ?? [];
   const scenes = state?.scenes ?? [];
   const now = groupNow(group, state);
-  // 2.29: only rooms of another Sonos system (S1 / S2) are left -> „Alle dazuschalten“ would do nothing
-  const chef = speakers.find((s) => s.uid === group.id);
-  const outside = speakers.filter((s) => !group.members.includes(s.uid));
-  const noneToAdd = outside.length > 0 && outside.every((s) => otherSystem(s, chef));
+  // 2.29: rooms of the other Sonos system (S2 home theater) playing along through SonosPulse
+  const links = (state?.links ?? []).filter((l) => l.group === group.id);
+  const linkName = (l) => l.rooms.map((u) => speakers.find((s) => s.uid === u)?.name).filter(Boolean).join(' + ');
   const verbundOf = (u) => (u.key.startsWith('v:') ? scenes.find((s) => `v:${s.id}` === u.key) : null);
   // 2.24.3: Nest Mini & Co. of the Verbünde in this group – volume and echo test while the music plays
   const casts = units.map(verbundOf).filter(Boolean).flatMap((v) => (state?.casts?.devices ?? [])
@@ -134,6 +133,50 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
         </ul>
       )}
 
+      {links.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-2 border-t border-white/10 pt-2" aria-label="Räume, die über SonosPulse mitspielen">
+          {links.map((l) => {
+            const name = linkName(l);
+            const vol = speakers.find((s) => s.uid === l.guest)?.volume ?? 0;
+            const tv = l.status === 'tv';
+            const shift = (d) => run(`o:${l.guest}`, 'link_offset', { uid: l.guest, offset_ms: (l.offset_ms ?? 0) + d });
+            return (
+              <li key={l.guest}>
+                <div className="flex items-center gap-2 py-0.5">
+                  <span className="flex w-[7.5rem] shrink-0 items-center gap-1.5 py-1.5 text-sm font-medium sm:w-36">
+                    <span className={`mx-[3px] h-1.5 w-1.5 shrink-0 rounded-full ${tv ? 'bg-amber-500' : 'bg-accent'}`} />
+                    <span className="truncate">{name}</span>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <VolumeSlider value={vol} label={`Lautstärke ${name}`} disabled={tv}
+                      onChange={(x) => command('speaker_volume', { uid: l.guest, volume: x }).catch(onError)} />
+                  </div>
+                  <span className="w-7 shrink-0 text-right text-xs tabular-nums text-white/60">{vol}</span>
+                  <button type="button" aria-label={`${name} aus der Gruppe nehmen`} title="Aus der Gruppe nehmen"
+                    disabled={!!busy} onClick={() => run(`x:${l.guest}`, 'set_member', { coordinator: group.id, uid: l.guest, member: false })}
+                    className="btn-icon h-8 w-8 shrink-0 text-white/50 transition hover:bg-white/10 hover:text-white disabled:opacity-40">
+                    {busy === `x:${l.guest}`
+                      ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                      : <Close size={16} />}
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-5 text-xs text-white/55">
+                  <span className={tv ? 'text-amber-100' : ''}>{linkText(l)} · anderes Sonos-System</span>
+                  {!tv && (
+                    <span className="inline-flex items-center gap-1">
+                      Gleichlauf
+                      <button type="button" className={small} disabled={!!busy} aria-label="früher" onClick={() => shift(-50)}>−</button>
+                      <span className="w-14 text-center tabular-nums">{l.offset_ms > 0 ? '+' : ''}{l.offset_ms ?? 0} ms</span>
+                      <button type="button" className={small} disabled={!!busy} aria-label="später" onClick={() => shift(50)}>+</button>
+                    </span>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       {casts.length > 0 && (
         <div className="mt-3 border-t border-white/10 pt-2">
           <button type="button" onClick={() => setCastsOpen((o) => !o)} aria-expanded={castsOpen}
@@ -160,12 +203,10 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
             <Gear size={14} /> {verbundOf(units[0]) ? 'Verbund bearbeiten' : 'Einstellungen'}
           </button>
         )}
-        {!noneToAdd && (
-          <button type="button" disabled={!!busy} onClick={() => run('all', 'group_all')} className={small}>
-            <Link size={14} /> {busy === 'all' ? 'Gruppiere …' : 'Alle dazuschalten'}
-          </button>
-        )}
-        {units.length > 1 && (
+        <button type="button" disabled={!!busy} onClick={() => run('all', 'group_all')} className={small}>
+          <Link size={14} /> {busy === 'all' ? 'Gruppiere …' : 'Alle dazuschalten'}
+        </button>
+        {(units.length > 1 || links.length > 0) && (
           <button type="button" disabled={!!busy} onClick={() => run('none', 'ungroup_all')} className={small}>
             <Unlink size={14} /> {busy === 'none' ? 'Trenne …' : 'Alle trennen'}
           </button>

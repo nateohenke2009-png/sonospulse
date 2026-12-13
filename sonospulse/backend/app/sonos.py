@@ -209,6 +209,15 @@ def system_of(display_version: str) -> str:
         return ""
 
 
+def is_tv_uri(uri: str) -> bool:
+    """2.29: a soundbar plays its TV input (Playbase / Beam / Arc: x-sonos-htastream:RINCON_…:spdif)."""
+    return (uri or "").lower().startswith("x-sonos-htastream")
+
+
+class TvPlaying(ValueError):
+    """2.29: the room's TV plays – SonosPulse sends it nothing (no music, no pause, no next)."""
+
+
 SSDP_SEARCH = (b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\n"
                b"ST: urn:schemas-upnp-org:device:ZonePlayer:1\r\n\r\n")
 
@@ -560,6 +569,17 @@ class SonosManager:
         raise ValueError(f"„{name}“ gehört zu einem anderen Sonos-System als „{other}“ (S1 und S2) – "
                          "die beiden lassen sich nicht zusammen gruppieren.")
 
+    def tv_on(self, uid: str) -> bool:
+        """2.29: the TV plays in this room's group (as last polled)."""
+        sp = self.speakers.get(uid)
+        g = self.groups.get(sp.group) if sp else None
+        return bool(g and is_tv_uri(g.uri) and g.transport in ("PLAYING", "TRANSITIONING"))
+
+    def _tv_error(self, uid: str) -> TvPlaying:
+        sp = self.speakers.get(uid)
+        return TvPlaying(f"In „{sp.name if sp else uid}“ läuft gerade der Fernseher – SonosPulse schickt dort "
+                         "nichts hin, solange er an ist.")
+
     def _system_leads(self) -> dict[str, soco.SoCo]:
         """2.29: one speaker per Sonos system (the first known one), the main system first."""
         leads: dict[str, soco.SoCo] = {}
@@ -793,6 +813,8 @@ class SonosManager:
     # ------------------------------------------------------------------ transport
     async def transport(self, coord_uid: str, action: str, position: float | None = None) -> None:
         z = self.zone(coord_uid)
+        if self.tv_on(coord_uid):  # 2.29: the TV comes first – no pause / next from SonosPulse
+            raise self._tv_error(coord_uid)
         if action == "play":
             await self.call(z.play)
         elif action == "pause":
@@ -830,6 +852,8 @@ class SonosManager:
             ti = z.get_current_track_info()
             uri = ti.get("uri") or z.get_current_media_info().get("uri") or ""
             state = z.get_current_transport_info().get("current_transport_state")
+            if is_tv_uri(uri) and state in ("PLAYING", "TRANSITIONING"):
+                raise self._tv_error(coord_uid)  # 2.29: read fresh – never cut into the TV
             if marker in uri:
                 if state != "PLAYING":
                     z.play()
@@ -840,6 +864,25 @@ class SonosManager:
 
         result = await self.call(_do)
         log.info("stream on %s: %s", self.speakers.get(coord_uid, SpeakerState(coord_uid, coord_uid, "")).name, result)
+        self.request_poll()
+        return result
+
+    async def play_guest(self, coord_uid: str, uri: str) -> str:
+        """2.29: a room of the other Sonos system plays the group's stream (exactly this uri, with its delay).
+        Never while its TV plays."""
+        z = self.zone(coord_uid)
+
+        def _do() -> str:
+            cur = z.get_current_track_info().get("uri") or z.get_current_media_info().get("uri") or ""
+            state = z.get_current_transport_info().get("current_transport_state")
+            if is_tv_uri(cur) and state in ("PLAYING", "TRANSITIONING"):
+                raise self._tv_error(coord_uid)
+            if cur == uri and state == "PLAYING":
+                return "already"
+            z.play_uri(uri, title="SonosPulse")
+            return "started"
+
+        result = await self.call(_do)
         self.request_poll()
         return result
 
@@ -884,6 +927,8 @@ class SonosManager:
         fav = self._fav_objects.get(fav_id)
         if fav is None:
             raise KeyError(f"unknown favorite {fav_id}")
+        if self.tv_on(coord_uid):  # 2.29
+            raise self._tv_error(coord_uid)
         z = self.zone(coord_uid)
 
         def _do() -> str:

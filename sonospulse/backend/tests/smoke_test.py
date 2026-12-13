@@ -1853,6 +1853,198 @@ async def _two_systems():
         mgr.executor.shutdown(wait=False)
     print("two Sonos systems: home theater = own room (2.29) ok")
 
+async def _links():
+    """2.29: a room of the other Sonos system plays along through SonosPulse – and the TV always comes first."""
+    import time
+    from app.links import STOP_AFTER_S, SystemLinks
+    from app.sonos import TvPlaying, is_tv_uri
+
+    assert is_tv_uri("x-sonos-htastream:RINCON_X:spdif") and not is_tv_uri("x-rincon-mp3radio://h:8090/a.mp3")
+    calls = []
+
+    class FS:
+        with_delay = staticmethod(SonosManager.with_delay)
+
+        def __init__(self):
+            self.speakers = {"BAD": SpeakerState("BAD", "Bad", "1", volume=30, group="BAD"),
+                             "HK": SpeakerState("HK", "Heimkino", "2", volume=10, group="HK")}
+            self.groups = {"BAD": GroupState("BAD", ["BAD"]), "HK": GroupState("HK", ["HK"])}
+            self.hh = {"BAD": "S1", "HK": "S2"}
+
+        def same_system(self, a, b):
+            return self.hh[a] == self.hh[b]
+
+        def tv_on(self, uid):
+            g = self.groups[self.speakers[uid].group]
+            return is_tv_uri(g.uri) and g.transport == "PLAYING"
+
+        def group_volume(self, c):
+            return max(self.speakers[u].volume for u in self.groups[c].members)
+
+        def set_volume(self, u, v):
+            calls.append(("vol", u, v))
+            self.speakers[u].volume = v
+
+        def set_group_volume(self, c, v):
+            calls.append(("gvol", c, v))
+
+        async def set_mute(self, u, m):
+            calls.append(("mute", u, m))
+            self.speakers[u].muted = m
+
+        async def play_guest(self, c, uri):
+            if self.tv_on(c):
+                raise TvPlaying("tv")
+            calls.append(("play", c, uri))
+            self.groups[c].uri, self.groups[c].transport = uri, "PLAYING"
+            return "started"
+
+        async def stop_if_uri(self, c, marker):
+            g = self.groups[c]
+            if marker in g.uri:
+                calls.append(("stop", c))
+                g.transport = "STOPPED"
+                return True
+            return False
+
+        async def restream(self, c, marker, delay):
+            calls.append(("restream", c, delay))
+            return True
+
+        def stream_delay(self, _c):
+            return 0
+
+    with tempfile.TemporaryDirectory() as d:
+        st = Settings()
+        st.data_dir = d
+        son = FS()
+        L = SystemLinks(st, son, None, lambda: None)
+        URI = f"x-rincon-mp3radio://http://10.0.0.5:{st.stream_port}/zone/r-bad.mp3"
+        # linked while nothing plays -> waits, sends nothing
+        await L.link("HK", "BAD")
+        assert L.linked_to("HK") == "BAD" and L.status["HK"] == "waiting" and not calls
+        # the group plays SonosPulse -> the home theater gets the same stream at the group's volume
+        son.groups["BAD"].uri, son.groups["BAD"].transport = URI, "PLAYING"
+        await L.tick()
+        assert ("play", "HK", URI) in calls and son.speakers["HK"].volume == 30, calls
+        await L.tick()
+        assert L.status["HK"] == "playing"
+        # the group gets louder -> the home theater follows
+        son.speakers["BAD"].volume = 40
+        calls.clear()
+        await L.tick()
+        assert ("vol", "HK", 40) in calls
+        # turned down on its own -> that is the new balance, kept when the group changes
+        L._sent["HK"] = (40, time.monotonic() - 10)
+        son.speakers["HK"].volume = 20
+        await L.tick()
+        assert L.ratios["HK"] == 0.5
+        son.speakers["BAD"].volume = 60
+        L._sent["HK"] = (20, time.monotonic() - 10)
+        calls.clear()
+        await L.tick()
+        assert ("vol", "HK", 30) in calls
+        # Gleichlauf: 300 ms later -> the stream starts again with that delay; -200 -> the group waits instead
+        calls.clear()
+        await L.set_offset("HK", 300)
+        assert ("play", "HK", URI + "?delay=300") in calls
+        calls.clear()
+        await L.set_offset("HK", -200)
+        assert ("restream", "BAD", 200) in calls and L.host_delay("BAD") == 200
+        await L.set_offset("HK", 300)
+        data = {"groups": [{"id": "BAD"}, {"id": "HK"}]}
+        L.augment(data)
+        assert data["groups"][0]["linked"] == ["HK"] and data["groups"][1]["linked"] == []
+        assert data["links"][0]["offset_ms"] == 300 and data["links"][0]["status"] in ("playing", "starting")
+        # THE TV PLAYS -> nothing at all from SonosPulse: no music, no stop, no volume – whatever the group does
+        son.groups["HK"].uri, son.groups["HK"].transport = "x-sonos-htastream:RINCON_HK:spdif", "PLAYING"
+        calls.clear()
+        son.speakers["BAD"].volume = 80
+        son.groups["BAD"].uri = URI.replace("r-bad", "r-other")
+        for _ in range(3):
+            await L.tick()
+        assert not calls and L.status["HK"] == "tv"
+        son.groups["BAD"].transport = "STOPPED"
+        L._lost["HK"] = time.monotonic() - 99
+        await L.tick()
+        assert not calls  # the music ends while the TV plays -> the TV is not stopped
+        assert not await L.unlink("NOPE")
+        # TV off, the group plays again -> it plays along again by itself
+        son.groups["HK"].transport = "STOPPED"
+        son.groups["BAD"].transport = "PLAYING"
+        await L.tick()
+        assert calls and calls[-1][0] == "play"
+        # the group's music ends -> the guest stops after a few seconds
+        son.groups["BAD"].transport = "STOPPED"
+        calls.clear()
+        await L.tick()
+        assert not calls
+        L._lost["HK"] -= STOP_AFTER_S + 1
+        await L.tick()
+        assert ("stop", "HK") in calls
+        # taken out: stops our stream, the link is gone; offset and balance are remembered
+        son.groups["BAD"].transport = "PLAYING"
+        await L.tick()
+        calls.clear()
+        assert await L.unlink("HK") and ("stop", "HK") in calls and not L.links
+        L2 = SystemLinks(st, son, None, lambda: None)
+        assert not L2.links and L2.offsets["HK"] == 300 and L2.ratios["HK"] == 0.5
+        # taken out while the TV plays -> the TV is never stopped
+        await L.link("HK", "BAD")
+        await L.tick()
+        son.groups["HK"].uri, son.groups["HK"].transport = "x-sonos-htastream:RINCON_HK:spdif", "PLAYING"
+        calls.clear()
+        await L.unlink("HK")
+        assert not [c for c in calls if c[0] == "stop"]
+        # the same Sonos system -> normal grouping, no link
+        son.hh["HK"] = "S1"
+        try:
+            await L.link("HK", "BAD")
+            raise AssertionError("same system must group normally")
+        except ValueError:
+            pass
+    # the Sonos side itself: while the TV plays, no stream, no favorite, no pause / next from SonosPulse at all
+    tv = "x-sonos-htastream:RINCON_HK:spdif"
+
+    class TvZone:
+        uid, ip_address = "HK", "2"
+
+        def get_current_track_info(self):
+            return {"uri": tv}
+
+        def get_current_media_info(self):
+            return {}
+
+        def get_current_transport_info(self):
+            return {"current_transport_state": "PLAYING"}
+
+        def _never(self, *_a, **_k):
+            raise AssertionError("SonosPulse must never cut into the TV")
+
+        play_uri = play = pause = stop = next = _never
+
+    mgr = SonosManager(Settings(), on_change=lambda: None)
+    mgr.zones = {"HK": TvZone()}
+    mgr.speakers = {"HK": SpeakerState("HK", "Heimkino", "2", group="HK")}
+    mgr.groups = {"HK": GroupState("HK", ["HK"], transport="PLAYING", uri=tv)}
+    mgr._fav_objects = {"f": object()}
+    try:
+        for job in (lambda: mgr.play_stream("HK", "x-rincon-mp3radio://h:8090/s.mp3", "/s.mp3"),
+                    lambda: mgr.play_guest("HK", "x-rincon-mp3radio://h:8090/s.mp3"),
+                    lambda: mgr.transport("HK", "pause"), lambda: mgr.transport("HK", "next"),
+                    lambda: mgr.play_favorite("HK", "f")):
+            try:
+                await job()
+                raise AssertionError("TV must block it")
+            except TvPlaying as e:
+                assert "Fernseher" in str(e)
+        assert mgr.tv_on("HK")
+        mgr.groups["HK"].transport = "STOPPED"  # TV off: the Sonos is free again
+        assert not mgr.tv_on("HK")
+    finally:
+        mgr.executor.shutdown(wait=False)
+    print("rooms of two Sonos systems play together, TV first (2.29) ok")
+
 
 def test_zone_ports():
     """2.19: a zone never gets Home Assistant's port 8123 (DIAL 8110 + 13) or a port taken on the host."""
@@ -2469,6 +2661,7 @@ if __name__ == "__main__":
     test_verbund_plan_name_only()
     test_household()
     asyncio.run(_two_systems())
+    asyncio.run(_links())
     test_play_mode()
     test_zone_ports()
     test_yt_search_items()

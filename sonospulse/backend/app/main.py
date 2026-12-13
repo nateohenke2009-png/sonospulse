@@ -37,6 +37,7 @@ from .party import Party
 from .history import History, HouseStore
 from .household import Features, Users
 from . import updates
+from .links import SystemLinks
 from .lyrics import Lyrics
 from .music import MusicService
 from .players import MAIN, Players
@@ -71,6 +72,7 @@ class Ctx:
     videos: VideoLibrary
     vstore: VideoStore
     casts: CastSpeakers
+    links: SystemLinks
 
 
 ctx = Ctx()
@@ -129,6 +131,7 @@ async def lifespan(_app: FastAPI):
         data["features"] = ctx.features.state()  # 2.18: switched-off extras disappear everywhere
         data["accounts"] = {"youtube": ctx.music.profiles.login_states()}  # 2.20: for Home Assistant sensors
         data["casts"] = ctx.casts.snapshot()  # 2.24: Google Cast speakers (Nest Mini) for Verbünde
+        ctx.links.augment(data)  # 2.29: rooms of the other Sonos system playing along (groups[].linked, links)
         data["listening"] = group_listening(data)  # 2.21: what really plays per group (HA event, diary)
         p = ctx.party.snapshot(host=True)  # 2.21: no token in the broadcast – the QR comes from GET /api/party
         data["party"] = {k: p[k] for k in ("active", "uid", "approve", "max_wishes", "pending") if k in p}
@@ -151,9 +154,13 @@ async def lifespan(_app: FastAPI):
     ctx.router.zone_rechef = ctx.zones.rechef  # 2.26: 👑 moved -> the zone follows
     ctx.casts = CastSpeakers(settings, ctx.sonos, ctx.router, ctx.hub.notify)  # 2.24
     ctx.casts.muxer = ctx.muxer  # 2.26: echo test without music
-    ctx.sonos.stream_delay = ctx.casts.sonos_delay
+    # 2.29: rooms of the other Sonos system (S2 home theater next to S1) play along through SonosPulse
+    ctx.links = SystemLinks(settings, ctx.sonos, ctx.router, ctx.hub.notify)
+    ctx.router.links = ctx.links
+    ctx.sonos.stream_delay = lambda coord: max(ctx.casts.sonos_delay(coord), ctx.links.host_delay(coord))
     # 2.24.2: real music in the group (not the silent stream SonosPulse holds after a pause)
     ctx.casts.music_on = lambda coord: any(p["coord"] == coord for p in build_state()["listening"])
+    ctx.links.music_on = ctx.casts.music_on
     ctx.art = ArtProxy(lambda: {sp.ip for sp in ctx.sonos.speakers.values()})
     ctx.music = MusicService(settings, ctx.router)
     ctx.lyrics = Lyrics()
@@ -184,6 +191,7 @@ async def lifespan(_app: FastAPI):
     ctx.router.start()
     ctx.zones.start()
     ctx.casts.start()
+    ctx.links.start()
     keepalive = asyncio.create_task(ctx.music.profiles.keepalive_loop(ctx.music.http))  # 2.5
 
     async def diary_loop() -> None:
@@ -224,6 +232,7 @@ async def lifespan(_app: FastAPI):
     with contextlib.suppress(Exception):
         await ctx.casts.echo_stop()  # 2.26: an echo test cut off by an update -> rooms unmuted, music back
     await ctx.casts.stop()
+    await ctx.links.stop()
     await ctx.zones.stop()
     await ctx.sonos.stop()
 
@@ -538,6 +547,8 @@ async def _dispatch(action: str, args: dict[str, Any]) -> Any:
     # 2.26: 👑 moves to another room / a room (also the Chef, also a Verbund) leaves its group
     if action == "make_chef":
         return await r.make_chef(args["uid"])
+    if action == "link_offset":  # 2.29: Gleichlauf of a room playing along from the other Sonos system
+        return await ctx.links.set_offset(args["uid"], int(args["offset_ms"]))
     if action == "leave_group":
         return await r.detach_unit(args["uid"])
     if action == "activate_group":
@@ -1036,6 +1047,12 @@ async def api_group_mute(coordinator_uid: str, body: dict | None = Body(default=
 async def api_set_member(coordinator_uid: str, uid: str, body: dict | None = Body(default=None)):
     return _ok(await _dispatch("set_member", {"coordinator": coordinator_uid, "uid": uid,
                                               "member": (body or {}).get("member")}))
+
+
+@app.post("/api/links/{uid}/offset")
+async def api_link_offset(uid: str, body: dict | None = Body(default=None)):
+    """2.29: ms later (+) or earlier (-) than its group for a room playing along from the other Sonos system."""
+    return _ok(await _dispatch("link_offset", {"uid": uid, "offset_ms": (body or {}).get("offset_ms", 0)}))
 
 
 @app.post("/api/speakers/{uid}/chef")
