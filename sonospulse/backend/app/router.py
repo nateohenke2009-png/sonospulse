@@ -565,6 +565,9 @@ class PlaybackRouter:
         if want == is_member:
             return
         if want:
+            same = getattr(self.sonos, "require_same_system", None)  # 2.29: S1 + S2 cannot be grouped
+            if same:
+                same(uid, coord)  # checked before anything ends
             if self.zone_joins:  # 2.21.3: the room's own zone music ends, it plays along here now
                 await self.zone_joins(uid, coord)
             await self.sonos.join(uid, coord)
@@ -652,6 +655,10 @@ class PlaybackRouter:
         """Add a whole Verbund to the active group (e.g. Küche plays, add the living room)."""
         sc = self.scenes.get(scene_id)
         target = self.group_of(uid)
+        same = getattr(self.sonos, "require_same_system", None)  # 2.29: an S2 Verbund never joins S1
+        first = next((u for u in sc["members"] if u in self.sonos.speakers), None)
+        if same and first:
+            same(first, target)
         await self._join_verbund_members(sc, target, exact=False)
 
     async def detach_scene(self, scene_id: str) -> None:

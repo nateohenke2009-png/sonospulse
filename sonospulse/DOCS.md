@@ -285,15 +285,14 @@ Passt ein Raum zu einem schon angelegten Verbund, heißt der Vorschlag **Dazuneh
   ziehen. SonosPulse fragt dann, ob er dort mitspielen soll (in den Verbund des Sonos – oder es legt einen Verbund
   an). Im Plan steht er mit eigenem Symbol, das leuchtet, wenn er mitspielt; antippen = sein Verbund.
 
-**Sonos S2 als Mitspieler (ab 2.28)** – z. B. ein Sonos One SL, der nur mit der neuen Sonos-App (S2) läuft
-- S1 und S2 lassen sich bei Sonos nicht gruppieren. SonosPulse lässt so einen Lautsprecher deshalb wie den Nest Mini
-  **mitspielen**: gleicher Stream, gleiche Lautstärke-Regeln, gleicher Hall-Test, gleiches Stoppen.
-- Voraussetzung: Den Lautsprecher einmal mit der **neuen Sonos-App** einrichten (ins gleiche WLAN). Home Assistant ist
-  dafür nicht nötig – SonosPulse findet ihn selbst und zeigt ihn unter **Mitspieler** im Verbund-Editor und im Haus-Plan.
-- Er wird **kein eigener Raum** in SonosPulse (seit 2.27.4 stört ein zweites Sonos-System die S1-Gruppen nicht mehr).
-- Mit dabei ist nur SonosPulse-Musik (Spotify, YouTube, YouTube Music, Warteschlange) – nicht Sonos-Favoriten oder Sonos-Radio.
-- Ein Lautsprecher, den du auf S1 herunterstufen kannst (z. B. Playbase), gehört besser richtig ins S1-System: dann
-  lässt er sich ganz normal gruppieren.
+**Zweites Sonos-System = eigener Raum (ab 2.29)** – z. B. ein Heimkino (Playbase + One SL) auf S2 neben der S1-Anlage
+- SonosPulse findet beide Systeme selbst (neue Sonos-App fürs S2-Heimkino, gleiches WLAN). Die Räume des zweiten Systems
+  sind **ganz normale Räume**: Spotify, YouTube, YouTube Music, Lautstärke, Play/Pause, Einstellungen.
+- Ihre Karte trägt den Hinweis **„Sonos S2 · eigenes System“**. S1 und S2 lassen sich bei Sonos nicht gruppieren – deshalb
+  steht dort **„Eigenes System“** statt „Dazuschalten“, im Raum-Menü fehlt das +, und ein Verbund bleibt in einem System.
+- Das Hauptsystem ist das mit den meisten Lautsprechern; Sonos-Favoriten kommen von dort.
+- Der TV-Ton des Heimkinos läuft wie gewohnt über die Sonos-App und den Fernseher.
+- (2.28 hatte so einen Lautsprecher nur als „Mitspieler“ im Verbund – das braucht es seit 2.29 nicht mehr.)
 
 **Klang & Name:** Tippe auf den **Raumnamen** (⚙). Dort stellst du Bass, Höhen, Loudness und –
 falls vorhanden – Sub und Soundbar-Funktionen ein. Der neue Name gilt im ganzen Sonos-System.

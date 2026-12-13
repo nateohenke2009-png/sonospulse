@@ -156,6 +156,11 @@ class SpeakerState:
     reachable: bool = True
     is_soundbar: bool = False
     bonded: list = field(default_factory=list)  # [{"uid", "role", "model"}] sub / surrounds / pair partner
+    # 2.29: the Sonos system the room belongs to; `separate` = not the main system (e.g. an S2 home theater next
+    # to S1) -> its own room, never grouped with the main system's rooms
+    household: str = ""
+    system: str = ""  # "S1" / "S2"
+    separate: bool = False
 
     @property
     def has_sub(self) -> bool:
@@ -167,6 +172,7 @@ class SpeakerState:
             "volume": self.volume, "muted": self.muted, "group": self.group,
             "is_coordinator": self.is_coordinator, "reachable": self.reachable,
             "is_soundbar": self.is_soundbar, "has_sub": self.has_sub, "bonded": self.bonded,
+            "household": self.household, "system": self.system, "separate": self.separate,
         }
 
 
@@ -318,8 +324,11 @@ class SonosManager:
         self.executor = ThreadPoolExecutor(max_workers=16, thread_name_prefix="soco")
         self.zones: dict[str, soco.SoCo] = {}
         self.speakers: dict[str, SpeakerState] = {}
-        # 2.27.4: only speakers of ONE Sonos system are rooms; the others (e.g. a One SL on S2) wait here
+        # 2.27.4: the main Sonos system (most speakers). 2.29: speakers of another system are rooms too
+        # (household_of says which system), polled per system, never grouped across systems.
+        # `foreign` (2.28 Mitspieler) stays empty since then.
         self.household = ""
+        self.household_of: dict[str, str] = {}
         self.foreign: dict[str, ForeignSpeaker] = {}
         self.foreign_zones: dict[str, soco.SoCo] = {}
         self.groups: dict[str, GroupState] = {}
@@ -431,11 +440,8 @@ class SonosManager:
         # a known system did not answer this round (UDP lost) -> ask one of its known speakers directly, so
         # a second Sonos system never takes over the rooms (and a Mitspieler never vanishes) for one lost answer
         known: dict[str, list[soco.SoCo]] = {}
-        if self.household:
-            known[self.household] = list(self.zones.values())
-        for uid, other in self.foreign.items():
-            if uid in self.foreign_zones:
-                known.setdefault(other.household, []).append(self.foreign_zones[uid])
+        for uid, z in self.zones.items():
+            known.setdefault(self.household_of.get(uid, self.household), []).append(z)
         for household, zs in known.items():
             if household in systems:
                 continue
@@ -474,7 +480,9 @@ class SonosManager:
             try:
                 visible = await self.call(lambda: any_zone.visible_zones)
                 for z in visible or ():
-                    zones.setdefault(z.uid, z)
+                    if z.uid not in zones:
+                        zones[z.uid] = z
+                        self.household_of.setdefault(z.uid, self.household)
             except Exception as exc:  # noqa: BLE001
                 log.debug("visible_zones failed: %s", exc)
         if set(zones) != set(self.zones):
@@ -485,20 +493,29 @@ class SonosManager:
                 try:
                     name = await self.call(lambda z=z: z.player_name)
                     info = await self.call(lambda z=z: z.get_speaker_info())
-                    model = info.get("model_name", "")
+                    model, system = info.get("model_name", ""), system_of(info.get("display_version", ""))
                 except Exception:  # noqa: BLE001
-                    name, model = z.ip_address, ""
+                    name, model, system = z.ip_address, "", ""
                 try:
                     soundbar = bool(await self.call(lambda z=z: z.is_soundbar))
                 except Exception:  # noqa: BLE001
                     soundbar = False
                 self._models[uid] = model
                 self.speakers[uid] = SpeakerState(uid=uid, name=name, ip=z.ip_address, model=model,
-                                                  is_soundbar=soundbar)
+                                                  is_soundbar=soundbar, system=system)
                 self._bonds_dirty = True
         for uid in list(self.speakers):
             if uid not in zones:
                 del self.speakers[uid]
+        for uid, sp in self.speakers.items():
+            household = self.household_of.get(uid, self.household)
+            if sp.household and household != sp.household:  # moved to another system (downgrade / upgrade)
+                with contextlib.suppress(Exception):
+                    info = await self.call(lambda z=zones[uid]: z.get_speaker_info(refresh=True))
+                    sp.system = system_of(info.get("display_version", ""))
+                self._bonds_dirty = True
+            sp.household = household
+            sp.separate = bool(household and self.household and household != self.household)
         self.on_change()
 
     async def _read_household(self, z: soco.SoCo) -> str:
@@ -511,38 +528,59 @@ class SonosManager:
             return ""
 
     async def _split_households(self, zones: dict[str, soco.SoCo]) -> dict[str, soco.SoCo]:
-        """2.27.4: SSDP also finds Sonos speakers of another system (S2 next to our S1). They must never
-        become rooms: the group poll asks ONE speaker, and if that were the S2 one, all S1 rooms would lose
-        their groups. Keeps the speakers of the main system (most speakers), parks the rest in `foreign`."""
+        """Which Sonos system each speaker belongs to (2.27.4). The main system (most speakers) comes first:
+        favorites are read from the first speaker. 2.29: speakers of another system (an S2 home theater next to
+        S1) are rooms of their own – their groups are read from their own system, they never join ours."""
         households = {uid: await self._read_household(z) for uid, z in zones.items()}
         main = main_household(households, self.household)
         self.household = main
-        ours = {uid: z for uid, z in zones.items() if not households[uid] or households[uid] == main}
+        for uid, household in households.items():
+            # unreadable this round: keep what we knew, else the main system
+            self.household_of[uid] = household or self.household_of.get(uid) or main
+        for uid in [u for u in self.household_of if u not in zones]:
+            del self.household_of[uid]
+        ours = {uid: z for uid, z in zones.items() if self.household_of[uid] == main}
         others = {uid: z for uid, z in zones.items() if uid not in ours}
         for uid, z in others.items():
-            old = self.foreign.get(uid)
-            try:
-                name = await self.call(lambda z=z: z.player_name)
-                info = await self.call(lambda z=z: z.get_speaker_info(refresh=True))
-                model, system = info.get("model_name", ""), system_of(info.get("display_version", ""))
-            except Exception:  # noqa: BLE001
-                name = old.name if old else z.ip_address
-                model, system = (old.model, old.system) if old else ("", "")
-            if old is None:
-                log.info("%s (%s, %s) belongs to another Sonos system %s – not used as a room",
-                         name, model or "?", system or "?", households[uid])
-            self.foreign[uid] = ForeignSpeaker(uid, name, z.ip_address, model, households[uid], system)
-        for uid in [u for u in self.foreign if u not in others]:
-            log.info("%s is no longer a separate Sonos system speaker", self.foreign[uid].name)
-            del self.foreign[uid]
-        self.foreign_zones = others
-        return ours
+            sp = self.speakers.get(uid)
+            if sp is None or not sp.separate:
+                log.info("%s belongs to another Sonos system %s – its own room, never grouped with the main system",
+                         sp.name if sp else z.ip_address, self.household_of[uid])
+        return {**ours, **others}
+
+    def same_system(self, a: str, b: str) -> bool:
+        """2.29: can these two rooms be grouped? (S1 and S2 cannot – Sonos itself refuses)"""
+        return self.household_of.get(a, self.household) == self.household_of.get(b, self.household)
+
+    def require_same_system(self, uid: str, coord_uid: str) -> None:
+        if self.same_system(uid, coord_uid):
+            return
+        sp, chef = self.speakers.get(uid), self.speakers.get(coord_uid)
+        name, other = (sp.name if sp else uid), (chef.name if chef else coord_uid)
+        raise ValueError(f"„{name}“ gehört zu einem anderen Sonos-System als „{other}“ (S1 und S2) – "
+                         "die beiden lassen sich nicht zusammen gruppieren.")
+
+    def _system_leads(self) -> dict[str, soco.SoCo]:
+        """2.29: one speaker per Sonos system (the first known one), the main system first."""
+        leads: dict[str, soco.SoCo] = {}
+        for uid, z in self.zones.items():
+            leads.setdefault(self.household_of.get(uid, self.household), z)
+        return leads
 
     # ------------------------------------------------------------------ polling
     async def poll(self) -> None:
-        any_zone = next(iter(self.zones.values()))
+        leads = self._system_leads()
+        any_zone = leads.pop(self.household, None) or next(iter(self.zones.values()))
         groups_raw = await self.call(lambda: list(any_zone.all_groups))
         groups: dict[str, GroupState] = {}
+        for household, lead in leads.items():  # 2.29: another Sonos system has its own groups
+            try:
+                groups_raw += await self.call(lambda z=lead: list(z.all_groups))
+            except Exception as exc:  # noqa: BLE001 – keep that system's last groups, the main one is fine
+                log.debug("groups of the other Sonos system %s unreadable: %s", household, exc)
+                for old in self.groups.values():
+                    if self.household_of.get(old.id) == household:
+                        groups[old.id] = GroupState(id=old.id, members=list(old.members))
         for g in groups_raw:
             coord = g.coordinator
             if coord is None or coord.uid not in self.zones:
@@ -657,15 +695,18 @@ class SonosManager:
         stereo-pair partner) belong to which visible room."""
         self._last_bonds = time.monotonic()
         self._bonds_dirty = False
-        z = next(iter(self.zones.values()))
-        try:
-            raw = await self.call(lambda: z.zoneGroupTopology.GetZoneGroupState([])["ZoneGroupState"])
-            root = ET.fromstring(raw)
-        except Exception as exc:  # noqa: BLE001
-            log.debug("ZoneGroupState failed: %s", exc)
+        roots = []
+        for z in self._system_leads().values():  # 2.29: every Sonos system has its own topology
+            try:
+                raw = await self.call(lambda z=z: z.zoneGroupTopology.GetZoneGroupState([])["ZoneGroupState"])
+                roots.append(ET.fromstring(raw))
+            except Exception as exc:  # noqa: BLE001
+                log.debug("ZoneGroupState failed: %s", exc)
+        if not roots:
             return
         ips: dict[str, str] = {}
-        for el in list(root.iter("ZoneGroupMember")) + list(root.iter("Satellite")):
+        members = [m for root in roots for m in root.iter("ZoneGroupMember")]
+        for el in members + [m for root in roots for m in root.iter("Satellite")]:
             host = urlparse(el.get("Location", "")).hostname
             if el.get("UUID") and host:
                 ips[el.get("UUID")] = host
@@ -679,7 +720,7 @@ class SonosManager:
                     self._models[uid] = ""
             return self._models.get(uid, "")
 
-        for member in root.iter("ZoneGroupMember"):
+        for member in members:
             uid = member.get("UUID")
             sp = self.speakers.get(uid or "")
             if not sp:
@@ -1008,17 +1049,17 @@ class SonosManager:
 
     # ------------------------------------------------------------------ grouping
     def _invalidate_topology(self) -> None:
-        for z in self.zones.values():
+        for z in self._system_leads().values():  # SoCo shares the cache per Sonos system
             zgs = getattr(z, "zone_group_state", None)
             clear = getattr(zgs, "clear_cache", None)
             if callable(clear):
                 with contextlib.suppress(Exception):
                     clear()
-                return
 
     async def join(self, uid: str, coord_uid: str) -> None:
         if uid == coord_uid:
             return
+        self.require_same_system(uid, coord_uid)
         await self.call(self.zone(uid).join, self.zone(coord_uid))
         await self._after_topology_change()
 
@@ -1173,7 +1214,8 @@ class SonosManager:
         coord = self.zone(coord_uid)
         results = await asyncio.gather(
             *(self.call(z.join, coord) for uid, z in self.zones.items()
-              if uid != coord_uid and self.speakers.get(uid) and self.speakers[uid].group != coord_uid),
+              if uid != coord_uid and self.speakers.get(uid) and self.speakers[uid].group != coord_uid
+              and self.same_system(uid, coord_uid)),  # 2.29: "alle Räume" = all rooms of that Sonos system
             return_exceptions=True,
         )
         for r in results:
@@ -1200,7 +1242,7 @@ class SonosManager:
         Returns the uids that were newly joined.
         """
         coord = self.zone(coord_uid)
-        wanted = {u for u in members if u in self.zones} | {coord_uid}
+        wanted = {u for u in members if u in self.zones and self.same_system(u, coord_uid)} | {coord_uid}
         sp = self.speakers[coord_uid]
         if sp.group and sp.group != coord_uid:
             await self.call(coord.unjoin)  # leave a foreign group first, become standalone

@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { bondChips } from './Controls.jsx';
+import { bondChips, otherSystem } from './Controls.jsx';
 import { Check, Gear, Muted, Plus, Target, Volume } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 
 export default function RoomCard({
   speaker, group, now, inActive, activeGroupId, soloActive, command, onError, onSettings, compact = false,
+  activeChef,
 }) {
   const [busy, setBusy] = useState(false);
+  // 2.29: S1 and S2 rooms cannot play in one group – the room stays on its own
+  const apart = !inActive && otherSystem(speaker, activeChef);
 
   const toggle = async () => {
     if (!activeGroupId) return;
@@ -54,15 +57,16 @@ export default function RoomCard({
         <button
           type="button"
           onClick={toggle}
-          disabled={busy || !activeGroupId || (inActive && soloActive)}
+          disabled={busy || !activeGroupId || (inActive && soloActive) || apart}
+          title={apart ? 'Anderes Sonos-System (S1/S2) – lässt sich nicht mit deiner Gruppe zusammenschalten' : undefined}
           className={`chip shrink-0 px-4 py-2 text-sm transition active:scale-95 disabled:opacity-40 ${
             inActive ? 'bg-accent text-black shadow-md shadow-accent/30' : 'bg-white/10 text-white ring-1 ring-white/15 hover:bg-white/15'
           }`}
         >
           {busy ? (
             <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-          ) : inActive ? <Check size={16} /> : <Plus size={16} />}
-          {inActive ? 'Dabei' : 'Dazuschalten'}
+          ) : inActive ? <Check size={16} /> : apart ? null : <Plus size={16} />}
+          {inActive ? 'Dabei' : apart ? 'Eigenes System' : 'Dazuschalten'}
         </button>
       </div>
 

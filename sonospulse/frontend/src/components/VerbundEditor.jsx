@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { bondChips, Sheet, Toggle } from './Controls.jsx';
+import { bondChips, otherSystem, Sheet, Toggle } from './Controls.jsx';
 import { Check } from './Icons.jsx';
 import { MemberIcon, memberKind } from './CastMember.jsx';
 
@@ -29,6 +29,8 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
     (scenes ?? []).filter((s) => s.verbund && s.id !== verbund?.id).flatMap((s) => s.members),
   );
   const toggle = (uid) => setMembers((m) => (m.includes(uid) ? m.filter((u) => u !== uid) : [...m, uid]));
+  // 2.29: a Verbund stays in ONE Sonos system (S1 and S2 rooms cannot be grouped)
+  const firstRoom = speakers.find((s) => s.uid === members[0]);
   const coord = members.includes(coordinator) ? coordinator : members[0] ?? '';
   // 2.24: Cast speakers Home Assistant knows; one already playing along in another Verbund cannot be picked
   const castDevices = casts?.available ? casts.devices ?? [] : [];
@@ -74,7 +76,7 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
       <div className="mb-5 flex flex-col gap-1.5">
         {speakers.map((sp) => {
           const on = members.includes(sp.uid);
-          const blocked = taken.has(sp.uid);
+          const blocked = taken.has(sp.uid) || (!on && otherSystem(sp, firstRoom));
           return (
             <button key={sp.uid} type="button" disabled={blocked} onClick={() => toggle(sp.uid)}
               className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-left ring-1 transition disabled:opacity-35 ${

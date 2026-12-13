@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Chevron, Close, Crown, Gear, Link, More, Muted, Unlink, Volume } from './Icons.jsx';
 import CastMember from './CastMember.jsx';
+import { otherSystem } from './Controls.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
 import { groupUnits, removeUnit } from '../lib/myroom.js';
@@ -20,6 +21,10 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
   const speakers = state?.speakers ?? [];
   const scenes = state?.scenes ?? [];
   const now = groupNow(group, state);
+  // 2.29: only rooms of another Sonos system (S1 / S2) are left -> „Alle dazuschalten“ would do nothing
+  const chef = speakers.find((s) => s.uid === group.id);
+  const outside = speakers.filter((s) => !group.members.includes(s.uid));
+  const noneToAdd = outside.length > 0 && outside.every((s) => otherSystem(s, chef));
   const verbundOf = (u) => (u.key.startsWith('v:') ? scenes.find((s) => `v:${s.id}` === u.key) : null);
   // 2.24.3: Nest Mini & Co. of the Verbünde in this group – volume and echo test while the music plays
   const casts = units.map(verbundOf).filter(Boolean).flatMap((v) => (state?.casts?.devices ?? [])
@@ -155,9 +160,11 @@ export default function GroupCard({ group, state, command, onError, onSettings, 
             <Gear size={14} /> {verbundOf(units[0]) ? 'Verbund bearbeiten' : 'Einstellungen'}
           </button>
         )}
-        <button type="button" disabled={!!busy} onClick={() => run('all', 'group_all')} className={small}>
-          <Link size={14} /> {busy === 'all' ? 'Gruppiere …' : 'Alle dazuschalten'}
-        </button>
+        {!noneToAdd && (
+          <button type="button" disabled={!!busy} onClick={() => run('all', 'group_all')} className={small}>
+            <Link size={14} /> {busy === 'all' ? 'Gruppiere …' : 'Alle dazuschalten'}
+          </button>
+        )}
         {units.length > 1 && (
           <button type="button" disabled={!!busy} onClick={() => run('none', 'ungroup_all')} className={small}>
             <Unlink size={14} /> {busy === 'none' ? 'Trenne …' : 'Alle trennen'}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Chevron, Muted, Plus, Target, Volume } from './Icons.jsx';
 import CastMember from './CastMember.jsx';
+import { otherSystem } from './Controls.jsx';
 import RoomCard from './RoomCard.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
@@ -14,6 +15,8 @@ export default function VerbundCard({ verbund, speakers, groups, active, state, 
   const activeMembers = new Set(active?.members ?? []);
   const inActive = members.length > 0 && members.every((m) => activeMembers.has(m.uid));
   const isOwn = !!active && verbund.members.includes(active.id); // active group is led by this Verbund
+  // 2.29: the Verbund belongs to another Sonos system than the active group (S1 / S2) – it cannot join
+  const apart = !inActive && otherSystem(members[0], speakers.find((s) => s.uid === active?.id));
   const allMuted = members.length > 0 && members.every((m) => m.muted);
   const together = new Set(members.map((m) => m.group)).size <= 1;
   // 2.16: the group of the Verbund's main room tells what plays (not the first member's)
@@ -54,13 +57,14 @@ export default function VerbundCard({ verbund, speakers, groups, active, state, 
         {isOwn ? (
           <span className="chip shrink-0 bg-accent px-4 py-2 text-sm text-black"><Check size={16} /> Aktiv</span>
         ) : (
-          <button type="button" disabled={busy || !active}
+          <button type="button" disabled={busy || !active || apart}
             onClick={() => run(inActive ? 'detach_scene' : 'attach_scene')}
+            title={apart ? 'Anderes Sonos-System (S1/S2) – lässt sich nicht mit deiner Gruppe zusammenschalten' : undefined}
             className={`chip shrink-0 px-4 py-2 text-sm transition active:scale-95 disabled:opacity-40 ${
               inActive ? 'bg-accent text-black' : 'bg-white/10 ring-1 ring-white/15'}`}>
             {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-              : inActive ? <Check size={16} /> : <Plus size={16} />}
-            {inActive ? 'Dabei' : 'Dazuschalten'}
+              : inActive ? <Check size={16} /> : apart ? null : <Plus size={16} />}
+            {inActive ? 'Dabei' : apart ? 'Eigenes System' : 'Dazuschalten'}
           </button>
         )}
       </div>
@@ -100,6 +104,7 @@ export default function VerbundCard({ verbund, speakers, groups, active, state, 
             <RoomCard key={sp.uid} compact speaker={sp} group={groups.find((g) => g.id === sp.group)}
               now={groupNow(groups.find((g) => g.id === sp.group), state)}
               inActive={activeMembers.has(sp.uid)} activeGroupId={active?.id}
+              activeChef={speakers.find((s) => s.uid === active?.id)}
               soloActive={(active?.members.length ?? 0) <= 1}
               command={command} onError={onError} onSettings={onSettings} />
           ))}

@@ -1680,7 +1680,8 @@ def test_household():
 
 
 async def _two_systems():
-    """2.27.4: a One SL on S2 next to the S1 system must not become a room (nor be asked for groups)."""
+    """2.27.4 / 2.28.1 / 2.29: a Sonos system next to the main one (S2 home theater next to S1) – found every time,
+    its speakers are rooms of their own (groups read from their own system), never grouped with the main system."""
     import app.sonos as sonos_mod
     from app.sonos import main_household, system_of
 
@@ -1698,12 +1699,20 @@ async def _two_systems():
                 raise OSError("no answer")
             return {"CurrentHouseholdID": self.z.hh}
 
+    class Group:
+        def __init__(self, coordinator):
+            self.coordinator, self.members = coordinator, set()
+
+    joins = []
+
     class Zone:
         def __init__(self, uid, ip, hh, name, model="Sonos Play:5", ver="11.16.2"):
             self.uid, self.ip_address, self.hh, self.player_name = uid, ip, hh, name
             self.model, self.ver = model, ver
             self.deviceProperties = Props(self)
             self.is_soundbar = False
+            self.volume, self.mute, self.coord = 10, False, self
+            self.broken = False
 
         def get_speaker_info(self, refresh=False):
             return {"model_name": self.model, "display_version": self.ver}
@@ -1712,8 +1721,35 @@ async def _two_systems():
         def visible_zones(self):
             return {z for z in net if z.hh == self.hh}
 
+        @property
+        def all_groups(self):  # like SoCo: the groups of THIS speaker's Sonos system only
+            if self.broken:
+                raise OSError("no answer")
+            out = {}
+            for z in net:
+                if z.hh == self.hh:
+                    out.setdefault(z.coord.uid, Group(z.coord)).members.add(z)
+            return list(out.values())
+
+        def join(self, coord):
+            joins.append((self.uid, coord.uid))
+            self.coord = coord
+
+        def unjoin(self):
+            self.coord = self
+
+        def get_current_transport_info(self):
+            return {"current_transport_state": "STOPPED"}
+
+        def get_current_track_info(self):
+            return {}
+
+        def get_current_media_info(self):
+            return {}
+
     s1 = [Zone(f"S1_{i}", f"10.0.0.{i}", "Sonos_S1", f"Raum {i}") for i in range(1, 4)]
-    one_sl = Zone("SL", "10.0.0.9", "Sonos_S2", "One SL", "Sonos One SL", "17.2")
+    one_sl = Zone("SL", "10.0.0.9", "Sonos_S2", "Heimkino", "Sonos Playbase", "17.2")
+    ALL = {"S1_1", "S1_2", "S1_3", "SL"}
     net = {one_sl, *s1}
     by_ip = {z.ip_address: z for z in net}
     heard = set(net)  # who answers the SSDP search this round (2.28.1: all of them, not only the first)
@@ -1728,57 +1764,94 @@ async def _two_systems():
     try:
         mgr = SonosManager(Settings(), on_change=lambda: None)
         await mgr.discover()
-        assert set(mgr.zones) == {"S1_1", "S1_2", "S1_3"} and set(mgr.speakers) == set(mgr.zones)
-        assert next(iter(mgr.zones)) != "SL"  # the group poll asks an S1 speaker
+        assert set(mgr.zones) == ALL and set(mgr.speakers) == ALL and not mgr.foreign
+        assert next(iter(mgr.zones)) != "SL"  # favorites come from the main system
         assert mgr.household == "Sonos_S1"
-        f = mgr.foreign["SL"]
-        assert (f.name, f.model, f.system) == ("One SL", "Sonos One SL", "S2") and "SL" in mgr.foreign_zones
+        sl = mgr.speakers["SL"]
+        assert (sl.separate, sl.system, sl.model, sl.household) == (True, "S2", "Sonos Playbase", "Sonos_S2")
+        assert not mgr.speakers["S1_1"].separate and mgr.speakers["S1_1"].system == "S1"
+        assert sl.as_dict()["separate"] is True and sl.as_dict()["system"] == "S2"
+        # 2.29: the groups of both systems are read, each from its own system
+        await mgr.poll()
+        assert set(mgr.groups) == ALL and mgr.groups["SL"].members == ["SL"] and sl.group == "SL"
+        # grouping: S1 with S1 yes, S1 with S2 never (Sonos itself refuses)
+        for a, b in (("SL", "S1_1"), ("S1_1", "SL")):
+            try:
+                await mgr.join(a, b)
+                raise AssertionError("S1 and S2 must not be grouped")
+            except ValueError as e:
+                assert "anderen Sonos-System" in str(e)
+        assert not joins
+        await mgr.join("S1_2", "S1_1")
+        assert joins == [("S1_2", "S1_1")]
+        await mgr.group_all("S1_1")  # "alle Räume" = all rooms of that system
+        assert ("SL", "S1_1") not in joins and ("S1_3", "S1_1") in joins
+        await mgr.poll()
+        assert sorted(mgr.groups["S1_1"].members) == ["S1_1", "S1_2", "S1_3"] and "SL" in mgr.groups
+        for z in s1[1:]:
+            z.unjoin()
+        await mgr.poll()
+        joins.clear()
+        await mgr.set_group_members("S1_1", ["S1_2", "SL"], exact=True)  # a Verbund never pulls S2 in
+        assert joins == [("S1_2", "S1_1")]
+        s1[1].unjoin()
+        # the other system does not answer the group question -> its last groups stay, the main one is fine
+        one_sl.broken = True
+        await mgr.poll()
+        assert "SL" in mgr.groups and "S1_1" in mgr.groups
+        one_sl.broken = False
         # 2.28.1 (live bug): only the S2 speaker's answer arrives -> the S1 rooms must stay (asked directly)
         heard = {one_sl}
         for _ in range(2):
             await mgr.discover()
-            assert set(mgr.zones) == {"S1_1", "S1_2", "S1_3"} and mgr.household == "Sonos_S1", mgr.zones
-            assert "SL" in mgr.foreign
-        # ... and only the S1 answers arrive -> the S2 speaker stays known as a Mitspieler
+            assert set(mgr.zones) == ALL and mgr.household == "Sonos_S1", mgr.zones
+            assert mgr.speakers["SL"].separate and not mgr.speakers["S1_1"].separate
+        # ... and only the S1 answers arrive -> the home theater stays (asked directly)
         heard = set(s1)
         await mgr.discover()
-        assert set(mgr.zones) == {"S1_1", "S1_2", "S1_3"} and "SL" in mgr.foreign  # asked directly
-        # ... and the S2 speaker is really gone (unplugged) -> it disappears from the Mitspieler
+        assert set(mgr.zones) == ALL
+        # ... and it is really gone (unplugged) -> its room disappears
         net.discard(one_sl)
         await mgr.discover()
-        assert set(mgr.zones) == {"S1_1", "S1_2", "S1_3"} and "SL" not in mgr.foreign
+        assert set(mgr.zones) == ALL - {"SL"} and "SL" not in mgr.speakers
         net.add(one_sl)
         heard = set(net)
         await mgr.discover()
-        assert "SL" in mgr.foreign
-        # a speaker that does not answer the household question stays a room (as before)
+        assert mgr.speakers["SL"].separate
+        # a speaker that does not answer the household question stays a room of its system
         s1[0].hh = None
         await mgr.discover()
-        assert "S1_1" in mgr.zones and "SL" not in mgr.zones
+        assert "S1_1" in mgr.zones and not mgr.speakers["S1_1"].separate
         s1[0].hh = "Sonos_S1"
-        # the speaker is moved into the S1 system (downgrade) -> it becomes a room, no longer foreign
-        one_sl.hh = "Sonos_S1"
+        # the speaker is moved into the S1 system (downgrade) -> a normal room, system read again
+        one_sl.hh, one_sl.ver = "Sonos_S1", "11.16.2"
         await mgr.discover()
-        assert "SL" in mgr.zones and "SL" in mgr.speakers and not mgr.foreign and not mgr.foreign_zones
+        sl = mgr.speakers["SL"]
+        assert (sl.separate, sl.system, sl.household) == (False, "S1", "Sonos_S1")
+        await mgr.join("SL", "S1_1")
+        assert joins[-1] == ("SL", "S1_1")
+        one_sl.unjoin()
         # only the S2 speaker answers at first -> it is "the" system; once the S1 ones answer, they win
-        one_sl.hh = "Sonos_S2"
+        one_sl.hh, one_sl.ver = "Sonos_S2", "17.2"
         mgr2 = SonosManager(Settings(), on_change=lambda: None)
         net.clear()
         net.add(one_sl)
         await mgr2.discover()
-        assert set(mgr2.zones) == {"SL"}
+        assert set(mgr2.zones) == {"SL"} and not mgr2.speakers["SL"].separate
         net.update(s1)
         await mgr2.discover()
-        assert "SL" not in mgr2.zones and "SL" not in mgr2.speakers and "SL" in mgr2.foreign
-        # the S2 speaker answers first after a restart -> still the S1 system (all answers count)
+        assert set(mgr2.zones) == ALL and mgr2.household == "Sonos_S1" and next(iter(mgr2.zones)) != "SL"
+        assert mgr2.speakers["SL"].separate and not mgr2.speakers["S1_1"].separate
+        # the S2 speaker answers first after a restart -> still the S1 system is the main one (all answers count)
         mgr3 = SonosManager(Settings(), on_change=lambda: None)
         await mgr3.discover()
-        assert set(mgr3.zones) == {"S1_1", "S1_2", "S1_3"} and "SL" in mgr3.foreign
+        assert set(mgr3.zones) == ALL and mgr3.household == "Sonos_S1" and mgr3.speakers["SL"].separate
         mgr2.executor.shutdown(wait=False)
         mgr3.executor.shutdown(wait=False)
     finally:
         sonos_mod.ssdp_search, sonos_mod.soco.SoCo, sonos_mod.soco.discover = old
         mgr.executor.shutdown(wait=False)
+    print("two Sonos systems: home theater = own room (2.29) ok")
 
 
 def test_zone_ports():
@@ -2396,7 +2469,6 @@ if __name__ == "__main__":
     test_verbund_plan_name_only()
     test_household()
     asyncio.run(_two_systems())
-    print("two Sonos systems (2.27.4) ok")
     test_play_mode()
     test_zone_ports()
     test_yt_search_items()

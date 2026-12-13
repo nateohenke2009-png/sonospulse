@@ -48,10 +48,11 @@ async def self_test(ctx) -> list[dict]:
     add("Alle Lautsprecher erreichbar", not unreachable, ", ".join(unreachable) if unreachable else "ja")
     if sonos.last_error:
         add("Letzter Sonos-Fehler", False, sonos.last_error)
-    foreign = list(getattr(sonos, "foreign", {}).values())
-    if foreign:  # 2.27.4: e.g. a One SL on S2 next to the S1 system – info only, never a room
-        add("Anderes Sonos-System im Netz", None, ", ".join(
-            f"{f.name} ({' · '.join(x for x in (f.model, f.system) if x)})" for f in foreign) + " – kein eigener Raum")
+    separate = [sp for sp in sonos.speakers.values() if getattr(sp, "separate", False)]
+    if separate:  # 2.29: e.g. an S2 home theater next to the S1 system – its own room(s), info only
+        add("Zweites Sonos-System im Netz", None, ", ".join(
+            f"{sp.name} ({' · '.join(x for x in (sp.model, sp.system) if x)})" for sp in separate)
+            + " – eigener Raum, nicht mit den anderen Räumen gruppierbar")
 
     mux = await ctx.muxer.status()
     add("Audio-Stream (Muxer)", bool(mux and mux.get("encoder_running")),

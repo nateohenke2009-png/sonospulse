@@ -125,5 +125,12 @@ export function bondChips(speaker) {
   if (roles.has('pair_left') || roles.has('pair_right')) chips.push('Stereopaar');
   if (roles.has('surround_left') || roles.has('surround_right')) chips.push('Surround');
   if (roles.has('sub')) chips.push('+ Sub');
+  // 2.29: a room of the second Sonos system (S2 home theater next to S1) – its own room, never grouped
+  if (speaker?.separate) chips.push(`Sonos ${speaker.system || 'S2'} · eigenes System`);
   return chips;
+}
+
+// 2.29: rooms of two different Sonos systems (S1 / S2) cannot be grouped
+export function otherSystem(a, b) {
+  return !!a?.household && !!b?.household && a.household !== b.household;
 }

@@ -106,6 +106,7 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
                 inActive={!!active?.members.includes(sp.uid)}
                 soloActive={(active?.members.length ?? 0) <= 1}
                 activeGroupId={active?.id}
+                activeChef={speakers.find((s) => s.uid === active?.id)}
                 command={command}
                 onError={onError}
                 onSettings={(s) => setSettingsFor(s.uid)}
