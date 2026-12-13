@@ -317,10 +317,14 @@ class CastSpeakers:
         members = {c["entity"] for c in self._members()}
         for entity, f in listed.items():
             dev = self.devices.get(entity)
+            # 2.28.2: discovery just reached it -> ready to be picked (members get their real state in
+            # refresh_members; before, a not-yet-member showed "offline" in the Verbund editor)
             if dev is None:
-                self.devices[entity] = CastDevice(entity, f.name, kind="sonos", system=f.system)
+                self.devices[entity] = CastDevice(entity, f.name, state="idle", kind="sonos", system=f.system)
             else:
                 dev.name, dev.system = f.name, f.system
+                if entity not in members and not dev.available:
+                    dev.state = "idle"
         for entity in [e for e in self.devices if is_sonos_member(e) and e not in listed]:
             if entity in members:
                 self.devices[entity].state = "unavailable"  # a member stays listed, just offline

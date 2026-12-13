@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.28.2 – S2-Sonos im Verbund-Editor nicht mehr „offline“
+- **Fix:** Ein Sonos aus dem anderen System (z. B. Heimkino auf S2) stand im Verbund-Editor als „offline“, solange
+  er noch kein Mitspieler war – obwohl er im Netz ist. Jetzt steht er dort als bereit.
+
 ## 2.28.1 – Räume verschwinden nicht mehr, wenn ein S2-Sonos im Netz ist
 - **Fix:** Mit einem zweiten Sonos-System im WLAN (z. B. Heimkino auf S2) waren alle paar Minuten für eine Minute
   nur noch dessen Lautsprecher als Raum zu sehen – die S1-Räume fehlten, Spotify/YouTube-Empfänger starteten neu.

@@ -2797,6 +2797,9 @@ if __name__ == "__main__":
             son.foreign_zones = {"RINCON_SL": zone}
             cs = CastSpeakers(Settings(), son, R, lambda: None, NoHA())
             assert cs.available  # no Home Assistant needed
+            await cs.tick()  # 2.28.2: in the network, not a member yet -> "ready" in the editor, not "offline"
+            snap = {x["entity"]: x for x in cs.snapshot()["devices"]}[SL]
+            assert snap["status"] == "ready" and snap["available"] and not zone.log, snap
             v = R.scenes.create({"name": "Bedroom Nate", "verbund": True, "members": ["P5"], "casts": [SL]})
             assert v["casts"] == [{"entity": SL, "offset_ms": 0, "ratio": 1.0}]
             # the Verbund plays our stream -> the One SL gets the same one, at the Sonos' volume
