@@ -177,6 +177,44 @@ class GroupState:
 
 
 @dataclass
+class ForeignSpeaker:
+    """2.27.4: a Sonos of ANOTHER Sonos system in the same network (e.g. a One SL on S2). It is never a room
+    of ours and never asked for groups – S1 and S2 cannot be grouped. 2.28 lets it play along in a Verbund."""
+    uid: str
+    name: str
+    ip: str
+    model: str = ""
+    household: str = ""
+    system: str = ""  # "S1" / "S2" from the firmware version (11.x = S1, 12+ = S2)
+
+    def as_dict(self) -> dict:
+        return {"uid": self.uid, "name": self.name, "ip": self.ip, "model": self.model, "system": self.system}
+
+
+def system_of(display_version: str) -> str:
+    """'11.16.2' -> 'S1', '16.4' -> 'S2', anything unreadable -> ''."""
+    try:
+        return "S1" if int(str(display_version).split(".", 1)[0]) < 12 else "S2"
+    except ValueError:
+        return ""
+
+
+def main_household(households: dict[str, str], previous: str = "") -> str:
+    """2.27.4: the Sonos system SonosPulse works with = the one with the most speakers (a tie keeps the
+    previous one). Speakers whose household could not be read ('') do not vote."""
+    counts: dict[str, int] = {}
+    for hh in households.values():
+        if hh:
+            counts[hh] = counts.get(hh, 0) + 1
+    if not counts:
+        return previous
+    best = max(counts.values())
+    if counts.get(previous) == best:
+        return previous
+    return sorted(h for h, n in counts.items() if n == best)[0]
+
+
+@dataclass
 class _GroupDrag:
     base: dict[str, int]
     base_master: int
@@ -227,6 +265,10 @@ class SonosManager:
         self.executor = ThreadPoolExecutor(max_workers=16, thread_name_prefix="soco")
         self.zones: dict[str, soco.SoCo] = {}
         self.speakers: dict[str, SpeakerState] = {}
+        # 2.27.4: only speakers of ONE Sonos system are rooms; the others (e.g. a One SL on S2) wait here
+        self.household = ""
+        self.foreign: dict[str, ForeignSpeaker] = {}
+        self.foreign_zones: dict[str, soco.SoCo] = {}
         self.groups: dict[str, GroupState] = {}
         self.favorites: list[dict] = []
         self._fav_objects: dict[str, Any] = {}
@@ -336,6 +378,7 @@ class SonosManager:
                 zones[uid] = z
             except Exception as exc:  # noqa: BLE001
                 log.warning("speaker %s unreachable: %s", z.ip_address, exc)
+        zones = await self._split_households(zones)
         # complete the list with every visible zone known to the household
         if zones:
             any_zone = next(iter(zones.values()))
@@ -368,6 +411,43 @@ class SonosManager:
             if uid not in zones:
                 del self.speakers[uid]
         self.on_change()
+
+    async def _read_household(self, z: soco.SoCo) -> str:
+        # read fresh every time (SoCo caches household_id forever – a downgraded speaker moves system)
+        try:
+            out = await self.call(lambda: z.deviceProperties.GetHouseholdID())
+            return str(out.get("CurrentHouseholdID") or "")
+        except Exception as exc:  # noqa: BLE001
+            log.debug("household of %s unreadable: %s", z.ip_address, exc)
+            return ""
+
+    async def _split_households(self, zones: dict[str, soco.SoCo]) -> dict[str, soco.SoCo]:
+        """2.27.4: SSDP also finds Sonos speakers of another system (S2 next to our S1). They must never
+        become rooms: the group poll asks ONE speaker, and if that were the S2 one, all S1 rooms would lose
+        their groups. Keeps the speakers of the main system (most speakers), parks the rest in `foreign`."""
+        households = {uid: await self._read_household(z) for uid, z in zones.items()}
+        main = main_household(households, self.household)
+        self.household = main
+        ours = {uid: z for uid, z in zones.items() if not households[uid] or households[uid] == main}
+        others = {uid: z for uid, z in zones.items() if uid not in ours}
+        for uid, z in others.items():
+            old = self.foreign.get(uid)
+            try:
+                name = await self.call(lambda z=z: z.player_name)
+                info = await self.call(lambda z=z: z.get_speaker_info(refresh=True))
+                model, system = info.get("model_name", ""), system_of(info.get("display_version", ""))
+            except Exception:  # noqa: BLE001
+                name = old.name if old else z.ip_address
+                model, system = (old.model, old.system) if old else ("", "")
+            if old is None:
+                log.info("%s (%s, %s) belongs to another Sonos system %s – not used as a room",
+                         name, model or "?", system or "?", households[uid])
+            self.foreign[uid] = ForeignSpeaker(uid, name, z.ip_address, model, households[uid], system)
+        for uid in [u for u in self.foreign if u not in others]:
+            log.info("%s is no longer a separate Sonos system speaker", self.foreign[uid].name)
+            del self.foreign[uid]
+        self.foreign_zones = others
+        return ours
 
     # ------------------------------------------------------------------ polling
     async def poll(self) -> None:

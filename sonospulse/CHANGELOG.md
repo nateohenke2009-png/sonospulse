@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.27.4 – Zweites Sonos-System im Netz stört nicht mehr
+- **Sonos S2 neben S1:** Steht im WLAN ein Sonos-Lautsprecher, der zu einem anderen Sonos-System gehört
+  (z. B. ein One SL auf S2), konnte SonosPulse zufällig ihn nach den Gruppen fragen – dann wären alle deine
+  S1-Räume plötzlich ohne Gruppe gewesen. Jetzt arbeitet SonosPulse nur mit dem System, das die meisten
+  Lautsprecher hat. Der andere Lautsprecher wird kein eigener Raum und steht nur in der Diagnose.
+
 ## 2.27.3 – Kein endloser stiller Stream nach einem Update
 - **Stiller Stream nach Neustart:** War die Musik pausiert, als SonosPulse neu startete (z. B. bei jedem Update),
   spielte der Raum danach endlos einen stillen Stream weiter – niemand fühlte sich mehr dafür zuständig.

@@ -1679,6 +1679,78 @@ def test_household():
     print("household (2.18) ok")
 
 
+async def _two_systems():
+    """2.27.4: a One SL on S2 next to the S1 system must not become a room (nor be asked for groups)."""
+    import app.sonos as sonos_mod
+    from app.sonos import main_household, system_of
+
+    assert system_of("11.16.2") == "S1" and system_of("16.4") == "S2" and system_of("") == ""
+    assert main_household({"a": "S1", "b": "S1", "c": "S2"}) == "S1"
+    assert main_household({"a": "S1", "c": "S2"}, previous="S2") == "S2"  # a tie keeps the old one
+    assert main_household({"a": "", "b": ""}, previous="X") == "X"
+
+    class Props:
+        def __init__(self, z):
+            self.z = z
+
+        def GetHouseholdID(self):
+            if self.z.hh is None:
+                raise OSError("no answer")
+            return {"CurrentHouseholdID": self.z.hh}
+
+    class Zone:
+        def __init__(self, uid, ip, hh, name, model="Sonos Play:5", ver="11.16.2"):
+            self.uid, self.ip_address, self.hh, self.player_name = uid, ip, hh, name
+            self.model, self.ver = model, ver
+            self.deviceProperties = Props(self)
+            self.is_soundbar = False
+
+        def get_speaker_info(self, refresh=False):
+            return {"model_name": self.model, "display_version": self.ver}
+
+        @property
+        def visible_zones(self):
+            return {z for z in net if z.hh == self.hh}
+
+    s1 = [Zone(f"S1_{i}", f"10.0.0.{i}", "Sonos_S1", f"Raum {i}") for i in range(1, 4)]
+    one_sl = Zone("SL", "10.0.0.9", "Sonos_S2", "One SL", "Sonos One SL", "17.2")
+    net = {one_sl, *s1}
+    old = sonos_mod.soco.discover
+    sonos_mod.soco.discover = lambda **_kw: [one_sl, *s1]  # the S2 speaker answers first
+    try:
+        mgr = SonosManager(Settings(), on_change=lambda: None)
+        await mgr.discover()
+        assert set(mgr.zones) == {"S1_1", "S1_2", "S1_3"} and set(mgr.speakers) == set(mgr.zones)
+        assert next(iter(mgr.zones)) != "SL"  # the group poll asks an S1 speaker
+        assert mgr.household == "Sonos_S1"
+        f = mgr.foreign["SL"]
+        assert (f.name, f.model, f.system) == ("One SL", "Sonos One SL", "S2") and "SL" in mgr.foreign_zones
+        # a speaker that does not answer the household question stays a room (as before)
+        s1[0].hh = None
+        await mgr.discover()
+        assert "S1_1" in mgr.zones and "SL" not in mgr.zones
+        s1[0].hh = "Sonos_S1"
+        # the speaker is moved into the S1 system (downgrade) -> it becomes a room, no longer foreign
+        one_sl.hh = "Sonos_S1"
+        await mgr.discover()
+        assert "SL" in mgr.zones and "SL" in mgr.speakers and not mgr.foreign and not mgr.foreign_zones
+        # only the S2 speaker answers at first -> it is "the" system; once the S1 ones answer, they win
+        one_sl.hh = "Sonos_S2"
+        mgr2 = SonosManager(Settings(), on_change=lambda: None)
+        net.clear()
+        net.add(one_sl)
+        sonos_mod.soco.discover = lambda **_kw: [one_sl]
+        await mgr2.discover()
+        assert set(mgr2.zones) == {"SL"}
+        net.update(s1)
+        sonos_mod.soco.discover = lambda **_kw: [one_sl, *s1]
+        await mgr2.discover()
+        assert "SL" not in mgr2.zones and "SL" not in mgr2.speakers and "SL" in mgr2.foreign
+    finally:
+        sonos_mod.soco.discover = old
+        mgr.executor.shutdown(wait=False)
+
+
 def test_zone_ports():
     """2.19: a zone never gets Home Assistant's port 8123 (DIAL 8110 + 13) or a port taken on the host."""
     from app.zones import DIAL_PORT_BASE, RESERVED_PORTS, pick_port_index
@@ -2293,6 +2365,8 @@ if __name__ == "__main__":
     test_scene_store()
     test_verbund_plan_name_only()
     test_household()
+    asyncio.run(_two_systems())
+    print("two Sonos systems (2.27.4) ok")
     test_play_mode()
     test_zone_ports()
     test_yt_search_items()
