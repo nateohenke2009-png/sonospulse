@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.28.0 – Sonos S2 spielt im Verbund mit
+- **Sonos S2 als Mitspieler:** Ein Sonos, der nur mit der neuen Sonos-App läuft (z. B. ein One SL), lässt sich bei Sonos
+  nicht mit S1-Räumen gruppieren. Jetzt spielt er trotzdem mit – genau wie der Nest Mini: Im Verbund-Editor unter
+  **Mitspieler** anhaken, dann bekommt er dieselbe SonosPulse-Musik, folgt der Lautstärke und Stumm, hat einen
+  eigenen Regler und den Hall-Test für den Gleichlauf. Läuft keine SonosPulse-Musik mehr, hört er auf.
+  Home Assistant ist dafür nicht nötig.
+- Im Haus-Plan und im Editor zeigt ein eigenes Symbol, ob ein Mitspieler ein Google- oder ein Sonos-Lautsprecher ist.
+
 ## 2.27.4 – Zweites Sonos-System im Netz stört nicht mehr
 - **Sonos S2 neben S1:** Steht im WLAN ein Sonos-Lautsprecher, der zu einem anderen Sonos-System gehört
   (z. B. ein One SL auf S2), konnte SonosPulse zufällig ihn nach den Gruppen fragen – dann wären alle deine

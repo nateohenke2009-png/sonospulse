@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiSend, artUrl } from '../lib/api.js';
 import { dominantColor } from '../lib/color.js';
 import { useLongPress, useSwipe } from '../lib/gestures.js';
-import { Cast, Check, Close, Crown, Down, Pause, Play, Plus, Up } from './Icons.jsx';
+import { Check, Close, Crown, Down, Pause, Play, Plus, Up } from './Icons.jsx';
+import { MemberIcon } from './CastMember.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
 import { groupNow } from '../lib/groups.js';
 import { groupUnits, unitOf } from '../lib/myroom.js';
@@ -12,7 +13,8 @@ import { PlanEditLayer, PlanLayer } from './Plan.jsx';
 const FLOOR_KEY = 'sonospulse.floor';
 const Spinner = () => <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />;
 // 2.25: Google Cast speakers (Nest Mini) stand in the plan under their Home Assistant id
-const isCast = (key) => key.startsWith('media_player.');
+// 2.28: + a Sonos of another system (S2) as "sonos:<uid>" – it plays along the same way
+const isCast = (key) => key.startsWith('media_player.') || key.startsWith('sonos:');
 const castOf = (state, key) => (state?.casts?.devices ?? []).find((d) => d.entity === key);
 const verbundOfCast = (state, dev) => (dev?.verbund ? (state?.scenes ?? []).find((s) => s.id === dev.verbund) : null);
 const imgUrl = (image) => (image ? `./api/house/img/${image}` : '');
@@ -124,7 +126,7 @@ function CastMarker({ dev, pos, verbund, readOnly, onSelect }) {
       style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%` }}>
       <span className={`flex h-7 w-7 items-center justify-center rounded-full ring-2 ${
         playing ? 'bg-accent text-black ring-white' : 'bg-black/60 text-white ring-white/40'}`}>
-        <Cast size={14} />
+        <MemberIcon device={dev} size={14} />
       </span>
       <span className="max-w-[9rem] truncate rounded-lg bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold backdrop-blur">{dev.name}</span>
     </button>
@@ -787,15 +789,15 @@ function HouseEditor({ house, update, state, command, onError, onDone }) {
                 ))}
                 {unplacedCasts.map((d) => (
                   <button key={d.entity} type="button" onPointerDown={startDrag(d.entity)} style={{ touchAction: 'none' }}
-                    title="Google-Lautsprecher – neben einen Sonos ziehen, dann spielt er dort mit"
+                    title="Mitspieler – neben einen Sonos ziehen, dann spielt er dort mit"
                     className="chip cursor-grab bg-white/10 px-3 py-1.5 text-sm ring-1 ring-white/10 active:cursor-grabbing">
-                    <Cast size={14} /> {d.name}
+                    <MemberIcon device={d} size={14} /> {d.name}
                   </button>
                 ))}
                 {!unplaced.length && !unplacedCasts.length && <span className="text-xs text-white/40">Alle Räume sind platziert ✓</span>}
               </div>
               {unplacedCasts.length > 0 && (
-                <p className="text-xs text-white/40">Google-Lautsprecher (z. B. Nest Mini) neben einen Sonos ziehen – SonosPulse fragt dann, ob er dort mitspielen soll.</p>
+                <p className="text-xs text-white/40">Mitspieler (Nest Mini, Sonos S2) neben einen Sonos ziehen – SonosPulse fragt dann, ob er dort mitspielen soll.</p>
               )}
             </>
           )}
@@ -853,7 +855,7 @@ function HouseEditor({ house, update, state, command, onError, onDone }) {
                       style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%`, touchAction: 'none', pointerEvents: drawing ? 'none' : undefined }}
                       className={`absolute z-10 flex -translate-x-1/2 -translate-y-1/2 cursor-grab flex-col items-center gap-1 ${drag?.uid === uid ? 'opacity-30' : ''}`}>
                       {isCast(uid) ? (
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent text-black ring-2 ring-white"><Cast size={13} /></span>
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent text-black ring-2 ring-white"><MemberIcon device={castOf(state, uid)} size={13} /></span>
                       ) : !areaOf(floor, uid) && <span className="h-4 w-4 rounded-full bg-accent ring-2 ring-white" />}
                       <span className="rounded-lg bg-black/70 px-2 py-0.5 text-xs font-semibold">{nameOf(uid)}</span>
                     </button>

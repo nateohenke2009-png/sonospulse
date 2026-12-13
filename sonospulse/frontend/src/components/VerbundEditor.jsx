@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { bondChips, Sheet, Toggle } from './Controls.jsx';
-import { Cast, Check } from './Icons.jsx';
+import { Check } from './Icons.jsx';
+import { MemberIcon, memberKind } from './CastMember.jsx';
 
 // Create / edit a Verbund (fixed room made of several Sonos rooms).
 // 2.15: `preset` = a suggestion ({name, members, coordinator}) filled in, still editable before saving.
@@ -92,7 +93,7 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
 
       {castDevices.length > 0 && (
         <>
-          <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/45">Google-Lautsprecher (z. B. Nest Mini)</div>
+          <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/45">Mitspieler (Nest Mini, Sonos S2)</div>
           <div className="mb-2 flex flex-col gap-1.5">
             {castDevices.map((d) => {
               const on = castMembers.includes(d.entity);
@@ -102,9 +103,9 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
                   className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-left ring-1 transition disabled:opacity-35 ${
                     on ? 'bg-accent/15 ring-accent/50' : 'bg-white/5 ring-white/10'}`}>
                   <span className="flex min-w-0 items-center gap-2">
-                    <Cast size={16} className="shrink-0 text-white/60" />
+                    <MemberIcon device={d} size={16} className="shrink-0 text-white/60" />
                     <span className="truncate font-medium">{d.name}</span>
-                    <span className="shrink-0 text-xs text-white/45">{d.available ? 'Google Cast' : 'nicht erreichbar'}</span>
+                    <span className="shrink-0 text-xs text-white/45">{d.available ? memberKind(d) : 'nicht erreichbar'}</span>
                   </span>
                   <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${on ? 'bg-accent text-black' : 'bg-white/10'}`}>
                     {on && <Check size={14} />}

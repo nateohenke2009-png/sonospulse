@@ -285,6 +285,16 @@ Passt ein Raum zu einem schon angelegten Verbund, heißt der Vorschlag **Dazuneh
   ziehen. SonosPulse fragt dann, ob er dort mitspielen soll (in den Verbund des Sonos – oder es legt einen Verbund
   an). Im Plan steht er mit eigenem Symbol, das leuchtet, wenn er mitspielt; antippen = sein Verbund.
 
+**Sonos S2 als Mitspieler (ab 2.28)** – z. B. ein Sonos One SL, der nur mit der neuen Sonos-App (S2) läuft
+- S1 und S2 lassen sich bei Sonos nicht gruppieren. SonosPulse lässt so einen Lautsprecher deshalb wie den Nest Mini
+  **mitspielen**: gleicher Stream, gleiche Lautstärke-Regeln, gleicher Hall-Test, gleiches Stoppen.
+- Voraussetzung: Den Lautsprecher einmal mit der **neuen Sonos-App** einrichten (ins gleiche WLAN). Home Assistant ist
+  dafür nicht nötig – SonosPulse findet ihn selbst und zeigt ihn unter **Mitspieler** im Verbund-Editor und im Haus-Plan.
+- Er wird **kein eigener Raum** in SonosPulse (seit 2.27.4 stört ein zweites Sonos-System die S1-Gruppen nicht mehr).
+- Mit dabei ist nur SonosPulse-Musik (Spotify, YouTube, YouTube Music, Warteschlange) – nicht Sonos-Favoriten oder Sonos-Radio.
+- Ein Lautsprecher, den du auf S1 herunterstufen kannst (z. B. Playbase), gehört besser richtig ins S1-System: dann
+  lässt er sich ganz normal gruppieren.
+
 **Klang & Name:** Tippe auf den **Raumnamen** (⚙). Dort stellst du Bass, Höhen, Loudness und –
 falls vorhanden – Sub und Soundbar-Funktionen ein. Der neue Name gilt im ganzen Sonos-System.
 

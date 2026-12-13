@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Cast } from './Icons.jsx';
+import { Cast, Speaker } from './Icons.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
+
+// 2.28: a member is a Google Cast speaker (Nest Mini) or a Sonos of another system (One SL on S2)
+export const isSonosMember = (d) => d?.kind === 'sonos';
+export const memberKind = (d) => (isSonosMember(d) ? `Sonos${d.system ? ` ${d.system}` : ''}` : 'Google Cast');
+export function MemberIcon({ device, size = 18, className }) {
+  return isSonosMember(device) ? <Speaker size={size} className={className} /> : <Cast size={size} className={className} />;
+}
 
 // 2.24: a Google Cast speaker (Nest Mini) playing along in a Verbund – status, own volume, echo tuning.
 const STATUS = {
@@ -92,10 +99,10 @@ export default function CastMember({ device, verbund, sonosName, command, onErro
   return (
     <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
       <div className="flex items-center gap-2">
-        <Cast size={18} className="shrink-0 text-white/70" />
+        <MemberIcon device={device} size={18} className="shrink-0 text-white/70" />
         <div className="min-w-0 flex-1">
           <div className="truncate font-medium">{device.name}</div>
-          <div className={`truncate text-xs ${st.tone}`}>Google Cast · {st.text}</div>
+          <div className={`truncate text-xs ${st.tone}`}>{memberKind(device)} · {st.text}</div>
         </div>
       </div>
 

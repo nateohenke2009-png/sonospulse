@@ -43,10 +43,11 @@ class SceneStore:
 
     @staticmethod
     def _cast(c) -> dict | None:
-        """2.24: a Google Cast member of a Verbund – {entity, offset_ms, ratio} (a plain entity id is fine too)."""
+        """2.24: a Google Cast member of a Verbund – {entity, offset_ms, ratio} (a plain entity id is fine too).
+        2.28: also a Sonos of another system (S2) as "sonos:<uid>"."""
         if isinstance(c, str):
             c = {"entity": c}
-        if not isinstance(c, dict) or not str(c.get("entity") or "").startswith("media_player."):
+        if not isinstance(c, dict) or not str(c.get("entity") or "").startswith(("media_player.", "sonos:")):
             return None
         try:
             offset = max(-8000, min(8000, int(c.get("offset_ms") or 0)))

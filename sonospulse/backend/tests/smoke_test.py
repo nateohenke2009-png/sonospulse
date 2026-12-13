@@ -2715,6 +2715,111 @@ if __name__ == "__main__":
     asyncio.run(_cast())
     print("cast speakers (2.24) ok")
 
+    async def _sonos_member():
+        """2.28: a Sonos of another system (One SL on S2) plays along in a Verbund like the Nest – over SoCo."""
+        from app.cast import STOP_AFTER_S, SonosOther
+        from app.sonos import ForeignSpeaker
+
+        class SLZone:
+            def __init__(self):
+                self.state, self.uri, self.volume, self.mute = "STOPPED", "", 20, False
+                self.log = []
+
+            @property
+            def group(self):
+                class G:
+                    coordinator = self
+                return G()
+
+            def get_current_transport_info(self):
+                return {"current_transport_state": self.state}
+
+            def get_current_track_info(self):
+                return {"uri": self.uri}
+
+            def get_current_media_info(self):
+                return {"uri": self.uri}
+
+            def play_uri(self, uri, title=""):
+                self.log.append(("play", uri, title))
+                self.state, self.uri = "PLAYING", uri
+
+            def stop(self):
+                self.log.append(("stop",))
+                self.state = "STOPPED"
+
+        SL = "sonos:RINCON_SL"
+        assert SonosOther.to_sonos("http://1.2.3.4:8090/x.mp3?delay=5") == "x-rincon-mp3radio://1.2.3.4:8090/x.mp3?delay=5"
+        assert SonosOther.from_sonos("x-rincon-mp3radio://1.2.3.4:8090/x.mp3") == "http://1.2.3.4:8090/x.mp3"
+        with tempfile.TemporaryDirectory() as d:
+            class R:
+                lan_ip = "192.168.1.5"
+                scenes = SceneStore(d)
+
+            class NoHA(FakeHA):
+                available = False
+
+                async def state(self, entity):
+                    raise AssertionError("no Home Assistant call for a Sonos member")
+
+            son, zone = CastSonos(), SLZone()
+            son.foreign = {"RINCON_SL": ForeignSpeaker("RINCON_SL", "One SL", "1.2.3.9", "Sonos One SL", "HH2", "S2")}
+            son.foreign_zones = {"RINCON_SL": zone}
+            cs = CastSpeakers(Settings(), son, R, lambda: None, NoHA())
+            assert cs.available  # no Home Assistant needed
+            v = R.scenes.create({"name": "Bedroom Nate", "verbund": True, "members": ["P5"], "casts": [SL]})
+            assert v["casts"] == [{"entity": SL, "offset_ms": 0, "ratio": 1.0}]
+            # the Verbund plays our stream -> the One SL gets the same one, at the Sonos' volume
+            await cs.tick()
+            assert zone.log[-1] == ("play", "x-rincon-mp3radio://192.168.1.5:8090/zone/v-abc.mp3", "SonosPulse · Bedroom Nate")
+            assert zone.volume == 30
+            await cs.tick()
+            snap = {x["entity"]: x for x in cs.snapshot()["devices"]}[SL]
+            assert snap["status"] == "playing" and snap["kind"] == "sonos" and snap["system"] == "S2", snap
+            assert len([x for x in zone.log if x[0] == "play"]) == 1  # no restart while it plays along
+            # echo tuning: the One SL restarts 200 ms later
+            await cs.set_offset(SL, 200)
+            await cs.tick()
+            assert zone.log[-1][1] == "x-rincon-mp3radio://192.168.1.5:8090/zone/v-abc.mp3?delay=200"
+            # turned up on the One SL itself -> new balance
+            cs._sent_volume[SL] = (30, _time.monotonic() - 10)
+            zone.volume = 45
+            await cs.tick()
+            assert R.scenes.get(v["id"])["casts"][0]["ratio"] == 1.5
+            # the Verbund is muted -> the One SL too, and back
+            son.speakers["P5"].muted = True
+            await cs.tick()
+            assert zone.mute is True
+            son.speakers["P5"].muted = False
+            await cs.tick()
+            assert zone.mute is False
+            # somebody plays something else on it with the Sonos app -> left alone
+            zone.uri = "x-sonos-spotify:spotify%3atrack%3a1"
+            zone.log.clear()
+            await cs.tick()
+            assert not [x for x in zone.log if x[0] == "play"]
+            snap = {x["entity"]: x for x in cs.snapshot()["devices"]}[SL]
+            assert snap["status"] == "busy"
+            # our stream back on it, then the Verbund stops -> the One SL stops a moment later
+            zone.uri = "x-rincon-mp3radio://192.168.1.5:8090/zone/v-abc.mp3?delay=200"
+            son.groups["P5"].transport = "STOPPED"
+            await cs.tick()
+            cs._lost_since[SL] = _time.monotonic() - STOP_AFTER_S - 1
+            await cs.tick()
+            assert zone.log[-1] == ("stop",)
+            # it leaves the network -> still a member, shown offline
+            son.foreign, son.foreign_zones = {}, {}
+            await cs.tick()
+            snap = {x["entity"]: x for x in cs.snapshot()["devices"]}[SL]
+            assert snap["status"] == "offline" and snap["name"] == "One SL"
+            # a Sonos of another system that is no member disappears from the list with it
+            R.scenes.update(v["id"], {"casts": []})
+            await cs.tick()
+            assert SL not in {x["entity"] for x in cs.snapshot()["devices"]}
+
+    asyncio.run(_sonos_member())
+    print("Sonos of another system plays along (2.28) ok")
+
     async def _echo():
         """2.26: the echo test works without music too and puts everything back afterwards."""
         with tempfile.TemporaryDirectory() as d:

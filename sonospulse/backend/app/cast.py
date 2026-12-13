@@ -17,6 +17,9 @@
 * Only inside Home Assistant (needs SUPERVISOR_TOKEN); elsewhere the feature is simply not offered.
 * 2.26: the echo test works without music too – SonosPulse then plays a short tick-only stream on the
   Verbund (other rooms of its group are muted meanwhile) and puts everything back afterwards.
+* 2.28: a Sonos of ANOTHER Sonos system (e.g. a One SL on S2 next to the S1 rooms – S1 and S2 cannot be
+  grouped) plays along exactly the same way, as member "sonos:<uid>". It is driven straight over SoCo/UPnP
+  (`SonosOther`), no Home Assistant needed; it gets the stream as x-rincon-mp3radio:// like our own rooms.
 """
 from __future__ import annotations
 
@@ -96,6 +99,15 @@ class HomeAssistant:
         return r.text
 
 
+SONOS_PREFIX = "sonos:"  # 2.28: member id of a Sonos of another system, e.g. "sonos:RINCON_…"
+RADIO = "x-rincon-mp3radio://"
+SONOS_STATES = {"PLAYING": "playing", "TRANSITIONING": "buffering", "PAUSED_PLAYBACK": "paused", "STOPPED": "idle"}
+
+
+def is_sonos_member(entity: str) -> bool:
+    return str(entity).startswith(SONOS_PREFIX)
+
+
 @dataclass
 class CastDevice:
     entity: str
@@ -104,6 +116,8 @@ class CastDevice:
     volume: int | None = None  # 0–100
     muted: bool = False
     content_id: str = ""
+    kind: str = "cast"  # 2.28: "cast" (Google Cast via Home Assistant) or "sonos" (a Sonos of another system)
+    system: str = ""  # 2.28: "S2" for such a Sonos
 
     @classmethod
     def from_state(cls, st: dict) -> "CastDevice":
@@ -123,6 +137,82 @@ class CastDevice:
         return self.state not in ("unavailable", "unknown")
 
 
+class SonosOther:
+    """2.28: the few calls for a Sonos of another Sonos system (SonosManager.foreign / foreign_zones), straight
+    over SoCo. Transport goes to the coordinator of its own group (a One SL alone is its own coordinator),
+    volume and mute to the speaker itself. content_id is reported as http://… so it compares with url_for()."""
+
+    def __init__(self, sonos) -> None:
+        self.sonos = sonos
+
+    def listed(self) -> dict[str, Any]:
+        """entity -> ForeignSpeaker for every Sonos of another system SonosManager knows right now."""
+        return {f"{SONOS_PREFIX}{uid}": f for uid, f in (getattr(self.sonos, "foreign", None) or {}).items()}
+
+    def _zone(self, entity: str):
+        z = (getattr(self.sonos, "foreign_zones", None) or {}).get(entity[len(SONOS_PREFIX):])
+        if z is None:
+            raise KeyError(f"Sonos „{entity}“ ist gerade nicht im Netz")
+        return z
+
+    @staticmethod
+    def _lead(z):
+        try:
+            g = z.group
+            return g.coordinator if g is not None and g.coordinator is not None else z
+        except Exception:  # noqa: BLE001
+            return z
+
+    @staticmethod
+    def to_sonos(url: str) -> str:
+        return RADIO + url[len("http://"):] if url.startswith("http://") else url
+
+    @staticmethod
+    def from_sonos(uri: str) -> str:
+        return "http://" + uri[len(RADIO):] if uri.startswith(RADIO) else uri
+
+    async def state(self, entity: str, old: CastDevice | None) -> CastDevice:
+        f = self.listed().get(entity)
+        name = f.name if f else (old.name if old else entity)
+        system = f.system if f else (old.system if old else "")
+        dev = CastDevice(entity, name, kind="sonos", system=system)
+        if f is None:
+            return dev  # not in the network right now -> unavailable
+
+        def _read():
+            z = self._zone(entity)
+            lead = self._lead(z)
+            tr = lead.get_current_transport_info()
+            ti = lead.get_current_track_info()
+            uri = ti.get("uri") or lead.get_current_media_info().get("uri") or ""
+            return tr.get("current_transport_state", "STOPPED"), uri, int(z.volume), bool(z.mute)
+
+        try:
+            st, uri, vol, mute = await asyncio.to_thread(_read)
+        except Exception as exc:  # noqa: BLE001
+            log.debug("%s: state unreadable: %s", entity, exc)
+            return dev
+        dev.state = SONOS_STATES.get(st, "idle")
+        dev.content_id, dev.volume, dev.muted = self.from_sonos(uri), vol, mute
+        return dev
+
+    async def play(self, entity: str, url: str, title: str) -> None:
+        z = self._zone(entity)
+        await asyncio.to_thread(lambda: self._lead(z).play_uri(self.to_sonos(url), title=title))
+
+    async def stop(self, entity: str) -> None:
+        z = self._zone(entity)
+        await asyncio.to_thread(lambda: self._lead(z).stop())
+
+    async def volume(self, entity: str, value: int) -> None:
+        z = self._zone(entity)
+        await asyncio.to_thread(setattr, z, "volume", int(value))
+
+    async def mute(self, entity: str, on: bool) -> None:
+        z = self._zone(entity)
+        await asyncio.to_thread(setattr, z, "mute", bool(on))
+
+
 class CastSpeakers:
     def __init__(self, settings, sonos, router, notify, ha: HomeAssistant | None = None) -> None:
         self.settings = settings
@@ -130,7 +220,8 @@ class CastSpeakers:
         self.router = router
         self.notify = notify
         self.ha = ha or HomeAssistant()
-        self.devices: dict[str, CastDevice] = {}  # every Cast speaker Home Assistant knows
+        self.other = SonosOther(sonos)  # 2.28: Sonos speakers of another system (S2)
+        self.devices: dict[str, CastDevice] = {}  # every Cast speaker Home Assistant knows (+ 2.28: other Sonos)
         self._listed = 0.0
         self._want: dict[str, str | None] = {}  # stream URL each Cast member should play right now
         self._lost_since: dict[str, float] = {}
@@ -153,10 +244,12 @@ class CastSpeakers:
     # ------------------------------------------------------------------ lifecycle
     @property
     def available(self) -> bool:
-        return self.ha.available
+        # 2.28: a Sonos of another system can play along without Home Assistant too
+        return self.ha.available or bool(self.other.listed())
 
     def start(self) -> None:
-        if self.available:
+        # 2.28: a real SonosManager may find a Sonos of another system any time -> the loop always runs then
+        if self.ha.available or hasattr(self.sonos, "foreign"):
             self._task = asyncio.create_task(self._loop())
 
     async def stop(self) -> None:
@@ -189,8 +282,9 @@ class CastSpeakers:
     async def tick(self) -> None:
         async with self._lock:
             self._last_run = time.monotonic()
-            if time.monotonic() - self._listed > LIST_EVERY_S or not self._listed:
+            if self.ha.available and (time.monotonic() - self._listed > LIST_EVERY_S or not self._listed):
                 await self.refresh_list()
+            self._list_sonos()
             await self.refresh_members()
             await self.reconcile()
 
@@ -211,20 +305,70 @@ class CastSpeakers:
             log.debug("cast entity list via template failed: %s", exc)
             cast_ids = {e for e, s in players.items()
                         if "sonos" not in e and "sonos" not in str((s.get("attributes") or {}).get("friendly_name", "")).lower()}
-        self.devices = {e: CastDevice.from_state(players[e]) for e in sorted(cast_ids) if e in players}
+        sonos = {e: d for e, d in self.devices.items() if is_sonos_member(e)}  # 2.28: kept, listed elsewhere
+        self.devices = {**{e: CastDevice.from_state(players[e]) for e in sorted(cast_ids) if e in players}, **sonos}
         for entry in self._members():
-            if entry["entity"] not in self.devices:
+            if entry["entity"] not in self.devices and not is_sonos_member(entry["entity"]):
                 self.devices[entry["entity"]] = CastDevice(entry["entity"], entry.get("name") or entry["entity"])
+
+    def _list_sonos(self) -> None:
+        """2.28: the Sonos speakers of another system (from SonosManager's discovery – no network call here)."""
+        listed = self.other.listed()
+        members = {c["entity"] for c in self._members()}
+        for entity, f in listed.items():
+            dev = self.devices.get(entity)
+            if dev is None:
+                self.devices[entity] = CastDevice(entity, f.name, kind="sonos", system=f.system)
+            else:
+                dev.name, dev.system = f.name, f.system
+        for entity in [e for e in self.devices if is_sonos_member(e) and e not in listed]:
+            if entity in members:
+                self.devices[entity].state = "unavailable"  # a member stays listed, just offline
+            else:
+                del self.devices[entity]
 
     async def refresh_members(self) -> None:
         # members + speakers that just played along (taken out of their Verbund -> they must stop)
         entities = {c["entity"] for c in self._members()} | {e for e, w in self._want.items() if w}
         for entity in sorted(entities):
-            st = await self.ha.state(entity)
+            if is_sonos_member(entity):
+                self.devices[entity] = await self.other.state(entity, self.devices.get(entity))
+                continue
+            st = await self.ha.state(entity) if self.ha.available else None
             if st:
                 self.devices[entity] = CastDevice.from_state(st)
             elif entity in self.devices:
                 self.devices[entity].state = "unavailable"
+
+    # ------------------------------------------------------------------ 2.28: one way for both kinds
+    async def _do_play(self, entity: str, url: str, title: str) -> None:
+        if is_sonos_member(entity):
+            await self.other.play(entity, url, title)
+            return
+        await self.ha.call("media_player", "play_media", {
+            "entity_id": entity,
+            "media_content_id": url,
+            "media_content_type": "audio/mpeg",
+            "extra": {"stream_type": "LIVE", "title": title},
+        })
+
+    async def _do_stop(self, entity: str) -> None:
+        if is_sonos_member(entity):
+            await self.other.stop(entity)
+        else:
+            await self.ha.call("media_player", "media_stop", {"entity_id": entity})
+
+    async def _do_volume(self, entity: str, value: int) -> None:
+        if is_sonos_member(entity):
+            await self.other.volume(entity, value)
+        else:
+            await self.ha.call("media_player", "volume_set", {"entity_id": entity, "volume_level": round(value / 100, 2)})
+
+    async def _do_mute(self, entity: str, on: bool) -> None:
+        if is_sonos_member(entity):
+            await self.other.mute(entity, on)
+        else:
+            await self.ha.call("media_player", "volume_mute", {"entity_id": entity, "is_volume_muted": on})
 
     # ------------------------------------------------------------------ Verbund members
     def _members(self) -> list[dict]:
@@ -342,9 +486,10 @@ class CastSpeakers:
 
     async def refresh(self) -> dict:
         """The editor asks for the list again (e.g. a new speaker was just set up in Home Assistant)."""
-        if self.available:
-            async with self._lock:
+        async with self._lock:
+            if self.ha.available:
                 await self.refresh_list()
+            self._list_sonos()
         self.notify()
         return self.snapshot()
 
@@ -364,14 +509,9 @@ class CastSpeakers:
                 await self._set_volume(entity, target)
             if sp is not None and sp.muted:
                 # a muted Verbund: mute the Nest before it starts, not a moment after
-                await self.ha.call("media_player", "volume_mute", {"entity_id": entity, "is_volume_muted": True})
+                await self._do_mute(entity, True)
                 self._we_muted.add(entity)
-            await self.ha.call("media_player", "play_media", {
-                "entity_id": entity,
-                "media_content_id": url,
-                "media_content_type": "audio/mpeg",
-                "extra": {"stream_type": "LIVE", "title": f"SonosPulse · {v['name']}"},
-            })
+            await self._do_play(entity, url, f"SonosPulse · {v['name']}")
             log.info("%s plays along in %s (%s)", entity, v["name"], url)
         except Exception as exc:  # noqa: BLE001
             log.warning("%s: could not start the stream: %s", entity, exc)
@@ -380,7 +520,7 @@ class CastSpeakers:
 
     async def _stop(self, entity: str) -> None:
         try:
-            await self.ha.call("media_player", "media_stop", {"entity_id": entity})
+            await self._do_stop(entity)
             log.info("%s stopped (no SonosPulse music in its Verbund any more)", entity)
         except Exception as exc:  # noqa: BLE001
             log.warning("%s: stop failed: %s", entity, exc)
@@ -389,7 +529,7 @@ class CastSpeakers:
 
     async def _set_volume(self, entity: str, value: int) -> None:
         self._sent_volume[entity] = (value, time.monotonic())
-        await self.ha.call("media_player", "volume_set", {"entity_id": entity, "volume_level": round(value / 100, 2)})
+        await self._do_volume(entity, value)
         dev = self.devices.get(entity)
         if dev:
             dev.volume = value
@@ -414,10 +554,10 @@ class CastSpeakers:
         if abs(dev.volume - target) >= 1 and not (recent and sent and sent[0] == target):
             await self._set_volume(entity, target)
         if sp.muted and not dev.muted:
-            await self.ha.call("media_player", "volume_mute", {"entity_id": entity, "is_volume_muted": True})
+            await self._do_mute(entity, True)
             self._we_muted.add(entity)
         elif not sp.muted and dev.muted and entity in self._we_muted:
-            await self.ha.call("media_player", "volume_mute", {"entity_id": entity, "is_volume_muted": False})
+            await self._do_mute(entity, False)
             self._we_muted.discard(entity)
 
     def _save_ratio(self, v: dict, entity: str, ratio: float) -> float:
@@ -434,7 +574,7 @@ class CastSpeakers:
         sp = self.anchor(v)
         if sp and sp.volume > 0:
             entry["ratio"] = self._save_ratio(v, entity, volume / sp.volume)
-        if self.available:
+        if self.ha.available or is_sonos_member(entity):
             await self._set_volume(entity, volume)
         self.notify()
         return {"volume": volume, "ratio": entry.get("ratio", 1.0)}
@@ -506,7 +646,7 @@ class CastSpeakers:
             stale = path == ECHO_PATH  # a test stream left over (e.g. after a restart) – nothing to put back
             if g.transport == "PLAYING" and not stale:
                 raise ValueError(
-                    f"In „{v['name']}“ läuft gerade Musik, bei der der Google-Lautsprecher nicht mitspielen kann "
+                    f"In „{v['name']}“ läuft gerade Musik, bei der der Mitspieler nicht mitspielen kann "
                     "(z. B. ein Sonos-Favorit). Pausiere sie kurz – dann geht der Hall-Test auch ohne Musik.")
             await self.muxer.add_zone(ECHO_ZONE)
             await self.muxer.clicks(ECHO_ZONE, seconds + 3)
@@ -581,6 +721,7 @@ class CastSpeakers:
             v, c = members.get(entity, (None, None))
             out.append({
                 "entity": entity, "name": dev.name, "state": dev.state, "available": dev.available,
+                "kind": dev.kind, "system": dev.system,  # 2.28: "cast" / "sonos" (+ "S2")
                 "volume": dev.volume, "muted": dev.muted,
                 "verbund": v["id"] if v else None,
                 "offset_ms": int(c.get("offset_ms") or 0) if c else 0,
