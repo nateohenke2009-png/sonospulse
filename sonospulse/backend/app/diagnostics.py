@@ -34,6 +34,19 @@ def tail_log(lines: int = 300) -> list[str]:
     return data.splitlines()[-lines:]
 
 
+def youtube_cast_check(bridge, zones: list[dict]) -> tuple[bool, str]:
+    """2.29.3: the yt-bridge stays up when YouTube refuses its cast receiver – say what still works."""
+    if not bridge.state.online:
+        return False, "offline"
+    no_cast = [z["name"] for z in zones if z.get("youtube_online") and not z.get("youtube_cast", True)]
+    if getattr(bridge, "cast_ok", True) and not no_cast:
+        return True, "bereit"
+    why = getattr(bridge, "cast_error", None)
+    where = f" (Räume: {', '.join(no_cast)})" if no_cast else ""
+    return False, ("YouTube aus SonosPulse geht · Casten vom Handy gerade gestört" + where
+                   + (f": {why}" if why else "") + " – neuer Versuch läuft von selbst")
+
+
 async def self_test(ctx) -> list[dict]:
     """Each check: name, ok (True/False/None = info), detail."""
     checks: list[dict] = []
@@ -68,12 +81,11 @@ async def self_test(ctx) -> list[dict]:
 
     sp = ctx.spotify.state
     add("Spotify-Gerät", sp.online, ("verbunden" if sp.active else "bereit") if sp.online else "offline")
-    yt = ctx.youtube.state
-    add("YouTube-Cast-Empfänger", yt.online, "bereit" if yt.online else "offline")
-
     zones = ctx.zones.snapshot() if ctx.router.settings.multiroom else []
+    enabled = [z for z in zones if z["enabled"]]
+    add("YouTube-Cast-Empfänger", *youtube_cast_check(ctx.youtube, enabled))
+
     if zones:
-        enabled = [z for z in zones if z["enabled"]]
         offline = [z["name"] for z in enabled if z["running"] and not (z["spotify_online"] and z["youtube_online"])]
         add("Raum-Geräte (Mehrraum)", not offline,
             f"{len(enabled)} aktiv" + (f", noch nicht bereit: {', '.join(offline)}" if offline else ""))

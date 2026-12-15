@@ -9,6 +9,9 @@
 //      GET  /zones/<id>/status                     POST /zones/<id>/control/<action>
 //  * events  -> POST <backend>/internal/youtube {zone, event, status}  (fire-and-forget)
 //  * legacy routes /status and /control/<action> address the default zone
+//  * 2.29.3: a cast receiver that cannot reach YouTube (e.g. YouTube changes its API) no longer takes the
+//    zone or the whole bridge down: playback from SonosPulse itself keeps working, status() reports
+//    cast:false and the receiver retries in the background (30 s, 1, 2, 5 min, then every 5 min).
 import http from 'node:http';
 import path from 'node:path';
 import YouTubeCastReceiver, * as ytcr from 'yt-cast-receiver';
@@ -43,6 +46,16 @@ function senderName(sender) {
   return sender?.name || sender?.user?.name || sender?.device?.name || 'Gerät';
 }
 
+// 2.29.3: pause before the next attempt to start a cast receiver (the last value repeats)
+const CAST_RETRY_MS = [30_000, 60_000, 120_000, 300_000];
+
+function shortError(err) {
+  // yt-cast-receiver wraps its errors (AppError -> SessionError -> ...): the innermost one says what happened
+  let e = err;
+  for (let i = 0; i < 10 && e?.cause; i += 1) e = e.cause;
+  return String(e?.message ?? e ?? 'unbekannter Fehler').trim().slice(0, 200);
+}
+
 // ------------------------------------------------------------------ one cast receiver
 class CastZone {
   constructor({ id, name, dialPort, fifo, dataDir, pairing = false }) {
@@ -53,7 +66,13 @@ class CastZone {
     this.dataDir = dataDir;
     this.senders = new Map();
     this.pairingCode = null;
+    this.pairingService = null;
     this.receiver = null;
+    // 2.29.3: phone casting can be down while dashboard playback (this.player) keeps working
+    this.cast = { ok: false, error: null, attempts: 0 };
+    this.castGen = 0; // events of an older receiver are ignored
+    this.retryTimer = null;
+    this.stopped = false;
     this.player = new SonosPulsePlayer((event) => this.notify(event), { fifo, zone: id });
     this.direct = null; // {list, index, client} when started from the dashboard (2.1)
     this.player.directNext = () => this.directStep(1);
@@ -122,6 +141,8 @@ class CastZone {
       senders: [...this.senders.values()],
       pairingCode: this.pairingCode,
       deviceName: this.name,
+      cast: this.cast.ok,
+      castError: this.cast.ok ? null : this.cast.error,
     };
   }
 
@@ -129,14 +150,22 @@ class CastZone {
     post({ zone: this.id, event, status: this.status() });
   }
 
+  /** Start the cast receiver. Never fails because of YouTube: the zone plays from the dashboard either way. */
   async start() {
-    this.receiver = new YouTubeCastReceiver(this.player, {
+    await this.startCast();
+  }
+
+  /** A fresh receiver for every attempt (like the old whole-bridge restart): no state left over from a failed one. */
+  buildReceiver(gen) {
+    const receiver = new YouTubeCastReceiver(this.player, {
       device: { name: this.name, screenName: this.name, brand: 'SonosPulse', model: 'Sonos S1 Bridge' },
       dial: { port: this.dialPort },
-      dataStore: new JsonFileDataStore(this.dataDir),
+      dataStore: new JsonFileDataStore(this.dataDir), // keeps screen id + secret: paired phones stay paired
       logLevel: logLevel(),
     });
-    this.receiver.on('senderConnect', (sender) => {
+    const current = () => gen === this.castGen;
+    receiver.on('senderConnect', (sender) => {
+      if (!current()) return;
       const n = senderName(sender);
       this.senders.set(sender?.id ?? n, n);
       this.direct = null; // a phone takes over – its queue wins
@@ -144,20 +173,79 @@ class CastZone {
       log.info(`[${this.id}] sender connected: ${n}`);
       this.notify('senderConnect');
     });
-    this.receiver.on('senderDisconnect', (sender, implicit) => {
+    receiver.on('senderDisconnect', (sender, implicit) => {
+      if (!current()) return;
       this.senders.delete(sender?.id ?? senderName(sender));
       log.info(`[${this.id}] sender disconnected: ${senderName(sender)}${implicit ? ' (implicit)' : ''}`);
       this.notify('senderDisconnect');
     });
-    this.receiver.on('error', (err) => log.error(`[${this.id}] receiver error:`, err?.message ?? err));
-    this.receiver.on('terminate', (err) => {
-      log.error(`[${this.id}] receiver terminated:`, err?.message ?? err);
-      if (this.id === 'default') process.exit(1); // supervisor restarts the whole bridge
-      zones.delete(this.id); // the backend re-adds missing zones within seconds
+    receiver.on('error', (err) => log.error(`[${this.id}] receiver error:`, err?.message ?? err));
+    receiver.on('terminate', (err) => {
+      // 2.29.3: only phone casting is gone (this used to end the whole bridge = no YouTube from
+      // SonosPulse either, "All connection attempts failed") – try again later
+      if (!current()) return;
+      receiver.spTerminated = err ?? new Error('receiver terminated');
+      log.error(`[${this.id}] receiver terminated:`, shortError(err));
+      if (!this.cast.ok) return; // still starting: startCast() sees the flag and counts it as a failed attempt
+      this.castDown(err);
+      this.scheduleCastRetry();
     });
-    await this.receiver.start();
-    log.info(`[${this.id}] cast receiver "${this.name}" listening (DIAL port ${this.dialPort})`);
+    return receiver;
+  }
+
+  async startCast() {
+    this.retryTimer = null;
+    if (this.stopped) return;
+    const gen = ++this.castGen;
+    const old = this.receiver;
+    if (old) {
+      try { await old.stop(); } catch { /* not running */ }
+    }
+    const receiver = this.buildReceiver(gen);
+    this.receiver = receiver;
+    let failure = null;
+    try {
+      await receiver.start();
+      // yt-cast-receiver can lose its YouTube session while start() is still running and then
+      // report "started" anyway – that is a failed attempt, too
+      if (receiver.spTerminated) failure = receiver.spTerminated;
+    } catch (err) {
+      failure = err;
+    }
+    if (gen !== this.castGen) return; // a newer attempt took over
+    if (this.stopped || failure) {
+      try { await receiver.stop(); } catch { /* not running */ }
+    }
+    if (this.stopped) return; // the zone was removed meanwhile
+    if (failure) {
+      this.cast.attempts += 1;
+      this.castDown(failure);
+      log.error(`[${this.id}] cast receiver could not start (attempt ${this.cast.attempts}): ${this.cast.error}`
+        + ' – playback from SonosPulse still works');
+      this.scheduleCastRetry();
+      return;
+    }
+    const again = this.cast.attempts > 0;
+    this.cast = { ok: true, error: null, attempts: 0 };
+    log.info(`[${this.id}] cast receiver "${this.name}" listening (DIAL port ${this.dialPort})${again ? ' – casting works again' : ''}`);
     if (this.pairing) this.startPairingCodeService();
+  }
+
+  // no event to the backend on purpose: its 5 s status poll picks up `cast`, and an extra event
+  // would run through the queue logic for nothing
+  castDown(err) {
+    this.cast.ok = false;
+    this.cast.error = shortError(err);
+    this.senders.clear();
+    this.pairingCode = null;
+  }
+
+  scheduleCastRetry() {
+    if (this.stopped || this.retryTimer) return;
+    const i = Math.max(0, Math.min(this.cast.attempts, CAST_RETRY_MS.length) - 1);
+    const wait = CAST_RETRY_MS[i];
+    log.info(`[${this.id}] next cast receiver attempt in ${Math.round(wait / 1000)} s`);
+    this.retryTimer = setTimeout(() => { void this.startCast(); }, wait);
   }
 
   startPairingCodeService() {
@@ -165,7 +253,14 @@ class CastZone {
       log.warn('this yt-cast-receiver version has no pairing-code service');
       return;
     }
+    // 2.29.3: every new receiver has its own TV-code service – the old one is done
     const service = this.receiver.getPairingCodeRequestService();
+    if (this.pairingService === service) {
+      service.start();
+      return;
+    }
+    try { this.pairingService?.stop(); } catch { /* ignore */ }
+    this.pairingService = service;
     service.on('response', (code) => {
       const digits = String(code).replace(/\D/g, '');
       this.pairingCode = digits.length >= 9 ? digits.match(/.{1,3}/g).join(' ') : String(code);
@@ -177,6 +272,8 @@ class CastZone {
       this.pairingCode = null;
       this.notify('pairing_code');
       setTimeout(() => {
+        // a newer receiver brings its own service; while casting is down startCast() takes care of it
+        if (this.stopped || !this.cast.ok || this.pairingService !== service) return;
         try { service.start(); } catch (e) { log.warn('pairing code restart failed:', e.message); }
       }, 30_000);
     });
@@ -184,6 +281,10 @@ class CastZone {
   }
 
   async stop() {
+    this.stopped = true;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    try { this.pairingService?.stop(); } catch { /* ignore */ }
     try { await this.player.pipeline.stop(); } catch { /* ignore */ }
     try { await this.receiver?.stop(); } catch { /* ignore */ }
   }
@@ -297,7 +398,8 @@ addZone({
   id: 'default', name: config.deviceName, dialPort: config.dialPort, fifo: config.fifo,
   dataDir: config.dataDir, pairing: true,
 }).catch((err) => {
-  log.error('failed to start receiver:', err?.stack ?? err);
+  // 2.29.3: YouTube problems no longer get here (the zone retries itself) – only a broken setup does
+  log.error('failed to set up the default zone:', err?.stack ?? err);
   process.exit(1);
 });
 setInterval(() => {

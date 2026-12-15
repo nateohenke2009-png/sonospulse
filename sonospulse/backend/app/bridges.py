@@ -263,6 +263,9 @@ class YouTubeBridge:
         self.on_missing = on_missing  # called when the bridge does not know this zone (restarted)
         self.pairing_code: str | None = None
         self.senders: list[str] = []
+        # 2.29.3: phone casting can be down while playback from SonosPulse still works
+        self.cast_ok = True
+        self.cast_error: str | None = None
         self._task: asyncio.Task | None = None
         self.last_volume_change = 0.0
 
@@ -311,6 +314,8 @@ class YouTubeBridge:
         self.senders = st.get("senders") or []
         s.active = bool(self.senders) or state in ("playing", "paused", "loading")
         self.pairing_code = st.get("pairingCode")
+        self.cast_ok = st.get("cast", True) is not False  # older bridges do not send it
+        self.cast_error = None if self.cast_ok else (st.get("castError") or "unbekannter Fehler")
         s.extra = {"client": meta.get("client"), "videoId": meta.get("videoId")}
 
     async def handle_webhook(self, payload: dict) -> None:

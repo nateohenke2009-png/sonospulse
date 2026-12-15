@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.29.3 – YouTube bleibt, auch wenn das Casten ausfällt
+- **Fix:** Konnte sich der YouTube-Empfänger nicht mit YouTube verbinden (wie Mitte Dezember), stürzte der ganze
+  YouTube-Teil ab – dann ging auch YouTube aus SonosPulse selbst nicht mehr („All connection attempts failed“).
+  Jetzt fällt nur das **Casten vom Handy** aus: YouTube und YouTube Music aus SonosPulse spielen weiter, und der
+  Empfänger versucht es im Hintergrund von selbst wieder (nach 30 Sekunden, 1, 2 und dann alle 5 Minuten).
+- Die Diagnose sagt in dem Fall genau das: „YouTube aus SonosPulse geht · Casten vom Handy gerade gestört“.
+- Dabei behoben: Ein fehlgeschlagener Verbindungsversuch hörte nicht auf, YouTube Abmelde-Nachrichten zu schicken
+  (Tausende pro Minute). Er räumt jetzt sauber auf.
+
 ## 2.29.2 – YouTube geht wieder
 - **Fix:** Seit Mitte Dezember 2026 verlangt YouTube beim Verbinden ein zusätzliches „Geheimwort“ für jeden
   Empfänger. Ohne das lehnte YouTube ab, der YouTube-Teil von SonosPulse startete alle 30 Sekunden neu – und

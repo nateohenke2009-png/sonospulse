@@ -658,6 +658,9 @@ class ZoneManager:
                 "group": coord_sp.group if (zone and zone.active and coord_sp) else None,
                 "spotify_online": bool(zone and zone.spotify and zone.spotify.state.online),
                 "youtube_online": bool(zone and zone.youtube and zone.youtube.state.online),
+                # 2.29.3: casting from a phone to this room works (YouTube from SonosPulse may work without it)
+                "youtube_cast": bool(zone and zone.youtube and zone.youtube.state.online
+                                     and getattr(zone.youtube, "cast_ok", True)),
                 "now_playing": self.zone_now_playing(zone) if (zone and zone.active) else None,
             })
         return out

@@ -1205,6 +1205,36 @@ def test_history_house():
     print("history + house ok")
 
 
+def test_yt_cast_down():
+    """2.29.3: YouTube refuses the cast receiver -> the bridge stays online, the self-test says what still works."""
+    from app.bridges import YouTubeBridge
+    from app.diagnostics import youtube_cast_check
+
+    async def _events(*_a):
+        return None
+
+    yt = YouTubeBridge(Settings(), _events)
+    assert youtube_cast_check(yt, []) == (False, "offline")
+    yt.apply_status({"state": "idle", "cast": True, "castError": None})
+    assert yt.state.online and yt.cast_ok and youtube_cast_check(yt, []) == (True, "bereit")
+    # an older bridge does not send "cast" at all -> counts as working
+    yt.apply_status({"state": "idle"})
+    assert yt.cast_ok and yt.cast_error is None
+    yt.apply_status({"state": "playing", "cast": False, "castError": "Invalid or missing screen id secret"})
+    assert yt.state.online and yt.state.playing and not yt.cast_ok  # YouTube from SonosPulse still plays
+    ok, detail = youtube_cast_check(yt, [])
+    assert ok is False and "YouTube aus SonosPulse geht" in detail and "screen id secret" in detail, detail
+    # only a room's receiver is down -> named
+    yt.apply_status({"state": "idle", "cast": True})
+    zones = [{"name": "Küche", "youtube_online": True, "youtube_cast": False},
+             {"name": "Bad", "youtube_online": True, "youtube_cast": True},
+             {"name": "Aus", "youtube_online": False, "youtube_cast": False}]
+    ok, detail = youtube_cast_check(yt, zones)
+    assert ok is False and "(Räume: Küche)" in detail and "Bad" not in detail and "Aus" not in detail, detail
+    asyncio.run(yt.http.aclose())
+    print("yt cast receiver down, playback still up (2.29.3) ok")
+
+
 def test_yt_headers():
     from app.music import normalize_yt_headers as _norm
 
@@ -2688,6 +2718,7 @@ if __name__ == "__main__":
     asyncio.run(_queue())
     test_lyrics()
     test_yt_headers()
+    test_yt_cast_down()
     test_history_house()
     test_align_volumes()
     test_move_paused_stream()

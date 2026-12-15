@@ -8,6 +8,12 @@
 // and sends screenIdSecret=<secret>&enforce_screen_id_secret_validation=true with every bind
 // request and with get_pairing_code. Details: patrickkfkan/yt-cast-receiver issue #11.
 //
+// 2.29.3, two library bugs that only show once the bridge retries in-process instead of restarting:
+// * a session that never got established still tries to say "goodbye" to YouTube when it ends;
+//   that message can never be sent, its retry refreshes the token and ends the session again ->
+//   an endless loop (thousands of requests a minute, a tight loop when the network is down)
+// * end() leaves the 13-day lounge-token refresh timer of a dead session running
+//
 // The patch is applied after `npm install` (Dockerfile). Every step checks its anchor and the
 // script fails loudly if the library changed, so a new version can never ship half-patched.
 // Running it twice is fine (already patched files are skipped).
@@ -56,6 +62,25 @@ const patches = {
     [
       `screenId: ${S}.id\n    };`,
       `screenId: ${S}.id,\n        screenIdSecret: ${S}.secret ${MARK}\n    };`,
+    ],
+    // 6. ending a session also stops its lounge-token refresh timer
+    [
+      '__classPrivateFieldGet(this, _Session_taskQueue, "f").clear();',
+      `__classPrivateFieldGet(this, _Session_taskQueue, "f").clear();
+            __classPrivateFieldGet(this, _Session_instances, "m", _Session_clearLoungeTokenRefreshTimer).call(this); ${MARK}`,
+    ],
+    // 7. "goodbye" only for a session that was established (else: endless send/refresh/end loop)
+    [
+      'await this.sendMessage(new Message.LoungeScreenDisconnected());',
+      `if (!(${B}.SID && ${B}.gsessionid)) { ${MARK}
+                    throw new Error('session was never established – nothing to say goodbye to');
+                }
+                await this.sendMessage(new Message.LoungeScreenDisconnected());`,
+    ],
+    // 8. a refresh without an old RPC connection (never established) must not throw a TypeError
+    [
+      'oldRPC.removeAllListeners();\n        oldRPC.close();',
+      `oldRPC?.removeAllListeners(); ${MARK}\n        oldRPC?.close();`,
     ],
   ],
   'BindParams.js': [
