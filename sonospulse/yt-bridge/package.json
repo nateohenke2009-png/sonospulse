@@ -12,6 +12,6 @@
     "start": "node src/index.js"
   },
   "dependencies": {
-    "yt-cast-receiver": "^2.1.0"
+    "yt-cast-receiver": "2.1.0"
   }
 }

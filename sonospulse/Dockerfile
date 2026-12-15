@@ -56,6 +56,8 @@ COPY yt-bridge/package.json /app/yt-bridge/package.json
 RUN cd /app/yt-bridge && npm install --omit=dev --no-audit --no-fund
 
 COPY yt-bridge/ /app/yt-bridge/
+# 2.29.2: YouTube wants a screen id secret since Dec 2026 – patch yt-cast-receiver (fails the build if it no longer fits)
+RUN node /app/yt-bridge/scripts/patch-yt-cast-receiver.mjs
 COPY backend/ /app/backend/
 COPY homeassistant/custom_components/sonospulse/ /app/ha-integration/sonospulse/
 COPY --from=librespot /out/go-librespot /usr/local/bin/go-librespot

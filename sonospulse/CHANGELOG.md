@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.29.2 – YouTube geht wieder
+- **Fix:** Seit Mitte Dezember 2026 verlangt YouTube beim Verbinden ein zusätzliches „Geheimwort“ für jeden
+  Empfänger. Ohne das lehnte YouTube ab, der YouTube-Teil von SonosPulse startete alle 30 Sekunden neu – und
+  YouTube-Songs brachen mit „All connection attempts failed“ ab. Jetzt holt SonosPulse das Geheimwort wie ein
+  echter Fernseher und schickt es immer mit. YouTube, YouTube Music, Casten vom Handy und der TV-Code gehen wieder.
+
 ## 2.29.1 – Fernseher heißt „Fernseher“
 - **Fix:** Lief im Heimkino der Fernseher, zeigte SonosPulse als Titel eine Gerätenummer („RINCON_…“) und hätte den
   Fernseher im Monats-Rückblick als Song gezählt. Jetzt steht dort „Fernseher“, und er zählt nicht als Musik.
