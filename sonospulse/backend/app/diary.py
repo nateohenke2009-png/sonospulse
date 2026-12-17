@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from collections import Counter, defaultdict
 from datetime import datetime
@@ -21,6 +22,7 @@ MIN_SECONDS = 30  # shorter = skipped, not listened
 PAUSE_KEEP = 600  # a paused song that resumes within 10 min is the same listen
 CLAIM_HOURS = 8  # a user "owns" the music of a group this long after starting it
 MAX_STEP = 30  # never count more than this between two ticks (server asleep, slow poll)
+_DEVICE_ID = re.compile(r"^RINCON_[0-9A-F]{12,}$", re.I)  # a Sonos device id, never a song
 
 
 def _key(title: str, artist: str) -> str:
@@ -123,9 +125,12 @@ class Diary:
         try:
             for line in path.read_text(encoding="utf-8").splitlines():
                 try:
-                    out.append(json.loads(line))
+                    e = json.loads(line)
                 except ValueError:
                     continue
+                if _DEVICE_ID.match(str(e.get("title") or "")):
+                    continue  # 2.29.4: a soundbar's TV, written before 2.29.1 with its device id as title – no music
+                out.append(e)
         except OSError:
             pass
         # songs still running count too (the recap of the running month is live)

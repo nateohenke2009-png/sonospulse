@@ -258,7 +258,8 @@ class SystemLinks:
         name = self.sonos.speakers[guest].name
         try:
             self._set_volume(guest, lead, self._target(guest, hg))
-            if self._muted(hg):
+            # 2.29.4: muted on its own already -> it stays the guest's mute (not unmuted again when the music ends)
+            if self._muted(hg) and not self._muted(self.sonos.groups.get(lead)):
                 await self._set_mute(lead, True)
                 self._we_muted.add(guest)
             await self.sonos.play_guest(lead, uri)

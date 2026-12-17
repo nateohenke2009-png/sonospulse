@@ -2012,6 +2012,19 @@ async def _links():
         L._lost["HK"] -= STOP_AFTER_S + 1
         await L.tick()
         assert ("stop", "HK") in calls
+        # 2.29.4: muted on its own before the muted group starts -> SonosPulse leaves its mute alone at the end
+        son.speakers["BAD"].muted = son.speakers["HK"].muted = True
+        son.groups["BAD"].transport = "PLAYING"
+        L._want.pop("HK", None)
+        await L.tick()
+        assert "HK" not in L._we_muted
+        son.groups["BAD"].transport = "STOPPED"
+        await L.tick()
+        L._lost["HK"] -= STOP_AFTER_S + 1
+        calls.clear()
+        await L.tick()
+        assert ("stop", "HK") in calls and ("mute", "HK", False) not in calls and son.speakers["HK"].muted
+        son.speakers["BAD"].muted = son.speakers["HK"].muted = False
         # taken out: stops our stream, the link is gone; offset and balance are remembered
         son.groups["BAD"].transport = "PLAYING"
         await L.tick()
@@ -2146,6 +2159,7 @@ def test_yt_search_items():
 
 def test_diary_recap():
     """2.21: a song counts after 30 s, a short pause does not count it twice, the user who started it owns it."""
+    import json
     import tempfile
     from app.diary import Diary, default_month, group_listening
     from datetime import datetime
@@ -2172,6 +2186,11 @@ def test_diary_recap():
         assert r["hours"][20] == 2 and r["weekdays"][5] == 2  # Saturday evening
         assert di.recap("2026-11", "someone")["plays"] == 0
         assert di.months() == ["2026-11"]
+        # 2.29.4: the TV, written before 2.29.1 with the soundbar's device id as title, is no song in the recap
+        with open(Path(d) / "diary" / "2026-11.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": int(t0), "d": 250, "title": "RINCON_B8E93742116F01400", "artist": "",
+                                "rooms": ["Media Room"]}) + "\n")
+        assert di.recap("2026-11")["plays"] == 1 and di.recap("2026-11")["minutes"] == 2
         try:
             di.recap("11-2026")
             raise AssertionError("bad month accepted")

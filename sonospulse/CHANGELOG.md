@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.29.4 – Kleine Fehler aus dem Wochen-Test
+- **Fix:** Im Monats-Rückblick stand eine Gerätenummer („RINCON_…“) als Song in den Top-Songs. Das war der
+  Fernseher im Heimkino, gezählt bevor 2.29.1 das behoben hat. Solche alten Einträge zählen jetzt nicht mehr.
+- **Fix:** War das Heimkino (S2) schon selbst stumm, als es bei stummer Musik mitspielte, hob SonosPulse die
+  Stummschaltung danach wieder auf. Jetzt bleibt es stumm, wie du es eingestellt hast.
+- **Fix:** Im hellen Design waren die nicht gewählten Reiter (z. B. „Haus“, „Songtext“, „Räume“) etwas zu blass.
+  Jetzt gut lesbar.
+
 ## 2.29.3 – YouTube bleibt, auch wenn das Casten ausfällt
 - **Fix:** Konnte sich der YouTube-Empfänger nicht mit YouTube verbinden (wie Mitte Dezember), stürzte der ganze
   YouTube-Teil ab – dann ging auch YouTube aus SonosPulse selbst nicht mehr („All connection attempts failed“).
