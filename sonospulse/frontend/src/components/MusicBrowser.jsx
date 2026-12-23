@@ -146,7 +146,7 @@ function Avatar({ name, onClick }) {
  * Music page and search page. Both stay in place while the other (or the house) is shown;
  * each has its own stack of opened albums, playlists and artists.
  */
-export default function MusicBrowser({ state, np, command, onError, onNotice, wide, page, source, setSource, sources, searchTick, quiet, onSettings }) {
+export default function MusicBrowser({ state, np, command, onError, onNotice, wide, page, source, setSource, sources, searchTick, goSearch, quiet, onSettings }) {
   const [menu, setMenu] = useState(null); // 2.4: long-press menu
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState(null);
@@ -215,7 +215,7 @@ export default function MusicBrowser({ state, np, command, onError, onNotice, wi
   const pick = (text) => { setQuery(text); rememberSearch(text); setTyping(false); input.current?.blur(); };
   const videoProps = {
     users: state?.users, np, deviceGroup, onOpen: openItem, onError, onNotice,
-    onSearch: (text) => { setFilter('video'); pick(text); },
+    onSearch: (text) => { goSearch(!text); setFilter('video'); if (text) pick(text); },
   };
   const openedPage = (item) => (item.service === 'video'
     ? (item.kind === 'channel' ? <VideoChannel key={item.id} item={item} {...videoProps} onBack={back} /> : <VideoPlaylist key={item.id} item={item} {...videoProps} onBack={back} />)
@@ -224,7 +224,7 @@ export default function MusicBrowser({ state, np, command, onError, onNotice, wi
       : <Detail key={item.id} item={item} onBack={back} onError={onError} />);
 
   const name = owner === '' ? null : ownerUser(state?.users ?? [], owner)?.name ?? null;
-  const tabs = searchTabs(q && !search.stale ? search.merged : null, filter, videoOn && Boolean(q));
+  const tabs = searchTabs(q && !search.stale ? search.merged : null, filter, videoOn && (Boolean(q) || filter === 'video'));
   const header = (
     <>
       <div className={`flex items-center justify-between gap-4 ${wide ? 'pb-6 pt-9' : 'pb-1 pt-5'}`}>
@@ -255,7 +255,7 @@ export default function MusicBrowser({ state, np, command, onError, onNotice, wi
           <div className={`sticky top-0 z-10 -mx-page bg-page px-page pb-1 ${wide ? 'pt-8' : 'pt-4'}`}>
             <div className="relative">
               <Search size={20} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-2" />
-              <input ref={input} value={query} placeholder="Songs, Künstler, Alben" aria-label="Suchen" enterKeyHint="search" type="text" inputMode="search" autoComplete="off" spellCheck={false}
+              <input ref={input} value={query} placeholder={filter === 'video' ? 'Videos und Kanäle auf YouTube' : 'Songs, Künstler, Alben'} aria-label="Suchen" enterKeyHint="search" type="text" inputMode="search" autoComplete="off" spellCheck={false}
                 onChange={(e) => { setQuery(e.target.value); setTyping(true); }} onBlur={() => setTimeout(() => setTyping(false), 150)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') { rememberSearch(query); setTyping(false); e.currentTarget.blur(); }
@@ -266,7 +266,7 @@ export default function MusicBrowser({ state, np, command, onError, onNotice, wi
                   className="btn-icon absolute right-1 top-1/2 h-11 w-11 -translate-y-1/2 text-fg-2"><Close size={20} /></button>
               )}
             </div>
-            {q && tabs.length > 0 ? <TextTabs tabs={tabs} value={filter} onChange={setFilter} label="Ergebnisse filtern" className="mt-1" /> : <div className="h-3" />}
+            {(q || filter === 'video') && tabs.length > 0 ? <TextTabs tabs={tabs} value={filter} onChange={setFilter} label="Ergebnisse filtern" className="mt-1" /> : <div className="h-3" />}
           </div>
           <div className="pt-3">
             {typing && query.trim() && filter !== 'video' && featureOn(state, 'youtube') && (

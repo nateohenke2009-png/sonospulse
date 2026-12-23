@@ -22,7 +22,8 @@ export function allRooms(state) {
     const group = groups.find((g) => g.id === speaker?.group) ?? null;
     const link = linkOf(uid, state);
     const linked = Boolean(link && mineGroup && link.group === mineGroup.id);
-    const now = groupNow(group, state);
+    // a room of the other Sonos system playing along: its light is on when mine plays
+    const now = linked ? (link.status === 'playing' ? groupNow(mineGroup, state) : { playing: false, paused: false, title: '', artist: '', cover: '' }) : groupNow(group, state);
     out.push({
       key, name, uid, verbund, speaker, group, members, link,
       now,

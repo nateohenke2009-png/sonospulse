@@ -6,8 +6,8 @@ import { apiGet, apiPost, artUrl } from '../lib/api.js';
 import { ownerUser, useOwner } from '../lib/owner.js';
 import { useLongPress } from '../lib/gestures.js';
 import { Sheet } from './Controls.jsx';
-import { Eq } from './ui.jsx';
-import { ListSkeleton } from './MusicParts.jsx';
+import { Eq, SectionHead, Spinner } from './ui.jsx';
+import { BackButton, ListSkeleton } from './MusicParts.jsx';
 import { Check, Chevron, Close, More, Play, PlayNext, Plus, Refresh, Star } from './Icons.jsx';
 
 const PICK_KEY = 'sonospulse.videouser';
@@ -125,39 +125,23 @@ export function YtLogo({ size = 18, muted = false }) {
 const isSaved = (me, item) => (me?.saved ?? []).some((s) => s.kind === item.kind && s.id === item.id);
 const playingVideo = (item, np) => Boolean(np?.playing && np?.title && item?.title && np.title === item.title);
 
-function SectionTitle({ children, right }) {
-  return (
-    <div className="mb-2 flex items-end justify-between gap-2 px-1">
-      <h3 className="text-meta font-semibold text-fg-2">{children}</h3>
-      {right}
-    </div>
-  );
-}
+const SectionTitle = ({ children, right }) => <SectionHead title={children} action={right} />;
 
 /** "Wer hört zu?" – only on a device without an owner. */
 function ListenerBar({ users, user, locked, pick }) {
-  if (locked) {
-    return (
-      <div className="mb-4 flex items-center gap-2 px-1 text-meta text-fg-2">
-        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-fill text-meta font-bold text-fg">{user.name.slice(0, 1).toUpperCase()}</span>
-        Dein YouTube, <b className="font-semibold text-fg">{user.name}</b> – nur auf deinen Geräten sichtbar
-      </div>
-    );
-  }
+  if (locked) return null;
   if (!(users ?? []).length) {
     return (
-      <div className="bg-fill mb-4 rounded-md p-3 text-body text-fg-2">
-        Lege unter <b>⚙ → Personen</b> an, wer hier wohnt – dann merkt sich jede Person ihr eigenes „Weiterhören“.
-      </div>
+      <p className="note mb-6">Lege in den Einstellungen an, wer hier wohnt. Dann merkt sich SonosPulse für jede Person, wo es weitergeht.</p>
     );
   }
   return (
     <div className="mb-4">
-      <div className="mb-1.5 px-1 text-meta font-semibold text-fg-2">Wer hört zu?</div>
+      <div className="label mb-2">Wer hört zu?</div>
       <div className="flex flex-wrap gap-2">
         {users.map((u) => (
           <button key={u.id} type="button" onClick={() => pick(u.id)} aria-pressed={user?.id === u.id}
-            className={`chip px-4 py-2 text-body transition ${user?.id === u.id ? 'bg-fg text-page' : 'bg-fill text-fg'}`}>
+            className={`btn ${user?.id === u.id ? 'btn-main' : ''}`}>
             {u.name}
           </button>
         ))}
@@ -203,24 +187,24 @@ function VideoRow({ item, np, busy, onPlay, onMenu, pos }) {
   const playing = playingVideo(item, np);
   const progress = pos && item.duration ? Math.min(100, (pos / item.duration) * 100) : 0;
   return (
-    <div className="group flex items-center gap-1 rounded-md p-1.5 transition hover:bg-fill" {...press}>
+    <div className="group flex items-center py-1.5" {...press}>
       <button type="button" disabled={!!busy} onClick={() => onPlay(item)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <Thumb src={item.cover} className="aspect-video w-32 sm:w-36">
-          {item.duration > 0 && <span className="absolute bottom-1 right-1 rounded-md bg-pure-black/75 px-1.5 py-0.5 text-meta font-semibold tabular-nums text-pure-white">{fmtLen(item.duration)}</span>}
-          {progress > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-fill"><span className="block h-full bg-[#ff0033]" style={{ width: `${progress}%` }} /></span>}
+          {item.duration > 0 && <span className="absolute bottom-1 right-1 rounded-sm bg-pure-black/75 px-1.5 py-0.5 text-meta font-semibold tabular-nums text-pure-white">{fmtLen(item.duration)}</span>}
+          {progress > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-fill"><span className="block h-full bg-fg" style={{ width: `${progress}%` }} /></span>}
           <span className={`absolute inset-0 flex items-center justify-center bg-pure-black/45 text-pure-white transition ${busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-            {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-line border-t-white" /> : <Play size={22} />}
+            {busy ? <Spinner /> : <Play size={22} />}
           </span>
         </Thumb>
         <div className="min-w-0 flex-1">
-          <div className={`line-clamp-2 text-body font-medium leading-snug ${playing ? 'text-fg' : ''}`}>
+          <div className={`line-clamp-2 text-body font-semibold leading-snug ${playing ? 'text-fg' : ''}`}>
             {playing && <Eq className="mr-1.5 inline-flex" />}{item.title}
           </div>
           <div className="mt-0.5 truncate text-meta text-fg-2">{item.subtitle}</div>
         </div>
       </button>
       <button type="button" aria-label="Mehr" title="Mehr" onClick={() => onMenu(item)}
-        className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><More size={18} /></button>
+        className="btn-icon -mr-3 h-11 w-11 text-fg-2"><More size={18} /></button>
     </div>
   );
 }
@@ -229,7 +213,7 @@ function ChannelBubble({ item, onOpen }) {
   return (
     <button type="button" onClick={() => onOpen(item)} className="group flex w-20 shrink-0 flex-col items-center gap-1.5 text-center sm:w-24">
       <Thumb src={item.cover} round className="h-16 w-16 transition group-active:scale-95 sm:h-20 sm:w-20" />
-      <span className="line-clamp-2 text-meta font-medium leading-tight text-fg">{item.title}</span>
+      <span className="line-clamp-2 text-meta font-semibold leading-tight text-fg">{item.title}</span>
     </button>
   );
 }
@@ -243,7 +227,7 @@ function PlaylistCard({ item, onOpen }) {
           Playlist
         </span>
       </Thumb>
-      <div className="mt-1.5 line-clamp-2 text-body font-medium leading-snug">{item.title}</div>
+      <div className="mt-1.5 line-clamp-2 text-body font-semibold leading-snug">{item.title}</div>
       <div className="truncate text-meta text-fg-2">{item.subtitle}</div>
     </button>
   );
@@ -258,58 +242,39 @@ function ResumeCard({ r, np, busy, onPlay, onMenu }) {
     <div className="group relative w-60 shrink-0 sm:w-64" {...press}>
       <button type="button" disabled={!!busy} onClick={() => onPlay(r)} className="block w-full text-left">
         <Thumb src={r.cover} className="aspect-video w-full rounded-md transition group-">
-          <span className="absolute inset-0 bg-gradient-to-t from-pure-black/70 via-transparent to-transparent" />
+          <span className="absolute inset-0 hidden" />
           <span className="absolute bottom-2.5 left-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-pure-white text-pure-black">
-            {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/20 border-t-black" /> : playing ? <Eq /> : <Play size={18} />}
+            {busy ? <Spinner /> : playing ? <Eq /> : <Play size={18} />}
           </span>
-          <span className="absolute bottom-3 right-2.5 rounded-md bg-pure-black/70 px-1.5 py-0.5 text-meta font-semibold text-pure-white">
+          <span className="absolute bottom-3 right-2.5 rounded-sm bg-pure-black/75 px-1.5 py-0.5 text-meta font-semibold text-pure-white">
             {r.done ? <span className="inline-flex items-center gap-1"><Check size={12} /> Gehört</span> : left(r)}
           </span>
-          <span className="absolute inset-x-0 bottom-0 h-1 bg-fill"><span className="block h-full bg-[#ff0033]" style={{ width: `${pct}%` }} /></span>
+          <span className="absolute inset-x-0 bottom-0 h-1 bg-fill"><span className="block h-full bg-fg" style={{ width: `${pct}%` }} /></span>
         </Thumb>
         <div className={`mt-2 line-clamp-2 text-body font-semibold leading-snug ${playing ? 'text-fg' : ''}`}>{r.title}</div>
         <div className="truncate text-meta text-fg-2">{r.subtitle}</div>
       </button>
       <button type="button" aria-label="Mehr" title="Mehr" onClick={() => onMenu(r)}
-        className="btn-icon absolute right-1.5 top-1.5 h-9 w-9 bg-pure-black/45 text-pure-white opacity-90">
+        className="btn-icon absolute right-1 top-1 h-11 w-11 bg-pure-black/60 text-pure-white hover:bg-pure-black/80">
         <More size={16} />
       </button>
     </div>
   );
 }
 
-const Row = ({ children }) => <div className="scroll-row -mx-1 flex gap-3 overflow-x-auto px-1 pb-2">{children}</div>;
+const Row = ({ children }) => <div className="scroll-row -mx-page mb-9 flex items-start gap-3.5 overflow-x-auto px-page">{children}</div>;
 
 // ----------------------------------------------------------------- the tab
 const TOPICS = ['Hörbücher', 'Hörspiele', 'Gute-Nacht-Geschichten', 'Krimi-Hörspiele', 'Märchen', 'Podcasts'];
 
-/** 2.23.1: search right on the page + topics to tap – the tab never looks empty. */
+/** 2.23.1: topics to tap – the page never looks empty. 3.0: searching happens on the search page, for videos, too. */
 function DiscoverBar({ onSearch, big }) {
-  const [text, setText] = useState('');
-  const go = (t) => { const q = (t ?? text).trim(); if (q) onSearch(q); };
   return (
-    <div className={big ? 'bg-fill mb-6 rounded-md p-5 text-center sm:p-6' : 'mb-6'}>
-      {big && (<>
-        <div className="mb-3 flex justify-center"><YtLogo size={44} /></div>
-        <div className="text-head font-bold">YouTube zum Zuhören</div>
-        <p className="mx-auto mb-4 mt-1 max-w-md text-body text-fg-2">
-          Hörbücher, Hörspiele, Geschichten, Podcasts – als Ton auf deinen Sonos.
-          SonosPulse merkt sich die Stelle – beim nächsten Mal geht es <b className="text-fg">genau dort weiter</b>.
-        </p>
-      </>)}
-      <form onSubmit={(e) => { e.preventDefault(); go(); }} className="relative mx-auto max-w-xl">
-        <svg className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-2" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Hörbuch oder Kanal suchen" aria-label="YouTube durchsuchen"
-          enterKeyHint="search" type="text" inputMode="search" autoComplete="off" spellCheck={false}
-          className="w-full select-text rounded-md bg-fill py-3 pl-11 pr-24 outline-none transition placeholder:text-fg-2 focus:bg-fill f focus:ring-fg" />
-        <button type="submit" disabled={!text.trim()}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-fill-2 px-3.5 py-2 text-body font-semibold text-page transition disabled:opacity-40">Suchen</button>
-      </form>
-      <div className={`mt-3 flex flex-wrap gap-2 ${big ? 'justify-center' : ''}`}>
-        {TOPICS.map((t) => (
-          <button key={t} type="button" onClick={() => go(t)}
-            className="chip bg-fill px-3.5 py-1.5 text-body text-fg transition hover:text-fg ">{t}</button>
-        ))}
+    <div className="mb-9">
+      {big && <p className="mb-3 max-w-prose text-row text-fg-2">Hörbücher, Hörspiele und Podcasts von YouTube, als Ton auf deinen Lautsprechern. Beim nächsten Mal geht es an derselben Stelle weiter.</p>}
+      <div className={big ? 'flex flex-wrap gap-2' : 'scroll-row -mx-page flex gap-2 overflow-x-auto px-page'}>
+        <button type="button" onClick={() => onSearch('')} className="btn btn-main shrink-0"><Search size={18} /> Suchen</button>
+        {TOPICS.map((t) => <button key={t} type="button" onClick={() => onSearch(t)} className="btn shrink-0">{t}</button>)}
       </div>
     </div>
   );
@@ -332,9 +297,9 @@ function useVideoLibrary(user) {
 function NowCard({ n, here, busy, onTake, onOpenPlayer }) {
   const pct = n.item.duration && n.pos ? Math.min(100, (n.pos / n.item.duration) * 100) : 0;
   return (
-    <div className="bg-fill mb-3 flex items-center gap-3 overflow-hidden rounded-md p-2.5 pr-3">
+    <div className="mb-3 flex items-center gap-3">
       <Thumb src={n.item.cover} className="aspect-video w-28 sm:w-32">
-        {pct > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-fill"><span className="block h-full bg-[#ff0033]" style={{ width: `${pct}%` }} /></span>}
+        {pct > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-fill"><span className="block h-full bg-fg" style={{ width: `${pct}%` }} /></span>}
       </Thumb>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 text-meta font-semibold text-fg-2">
@@ -349,7 +314,7 @@ function NowCard({ n, here, busy, onTake, onOpenPlayer }) {
       ) : (
         <button type="button" disabled={busy} onClick={onTake}
           className="flex shrink-0 items-center gap-1.5 rounded-md bg-fill-2 px-3 py-2 text-body font-semibold text-page transition disabled:opacity-50">
-          {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/20 border-t-black" /> : <Play size={16} />}
+          {busy ? <Spinner /> : <Play size={16} />}
           Hier weiterhören
         </button>
       )}
@@ -404,21 +369,21 @@ function History({ items, yt, np, act, onMenu }) {
   };
   const tab = (key, label) => (
     <button type="button" onClick={() => { setMode(key); setAll(false); }} aria-pressed={view === key}
-      className={`rounded-md px-2.5 py-1 text-meta font-semibold transition ${view === key ? 'bg-fill text-fg' : 'text-fg-2 hover:text-fg'}`}>{label}</button>
+      className={`-my-3 py-3 text-body font-semibold transition ${view === key ? 'text-fg underline decoration-2 underline-offset-[6px]' : 'text-fg-2 hover:text-fg'}`}>{label}</button>
   );
   return (
-    <section className="mb-6">
-      <SectionTitle right={linked && <div className="flex gap-0.5 rounded-md bg-fill p-0.5">{tab('yt', 'YouTube')}{tab('here', 'In SonosPulse')}</div>}>Verlauf</SectionTitle>
+    <section className="mb-9">
+      <SectionTitle right={linked && <div className="flex gap-4">{tab('yt', 'YouTube')}{tab('here', 'Hier')}</div>}>Verlauf</SectionTitle>
       {view === 'yt' && !yt?.sections?.length && (
-        yt?.error ? <div className="rounded-md bg-fill px-3 py-2.5 text-meta text-fg">{yt.error}</div>
-          : yt?.message ? <div className="rounded-md bg-fill px-3 py-2.5 text-meta text-fg-2">{yt.message}</div>
-            : yt ? <div className="px-1 text-body text-fg-2">Auf YouTube ist noch nichts im Verlauf.</div>
+        yt?.error ? <div className="note">{yt.error}</div>
+          : yt?.message ? <div className="note">{yt.message}</div>
+            : yt ? <div className="text-body text-fg-2">Auf YouTube ist noch nichts im Verlauf.</div>
               : <ListSkeleton n={3} size="aspect-video w-32" />
       )}
-      {view === 'here' && !items.length && <div className="px-1 text-body text-fg-2">In SonosPulse noch nichts gehört.</div>}
+      {view === 'here' && !items.length && <div className="text-body text-fg-2">In SonosPulse noch nichts gehört.</div>}
       <div className="space-y-0.5">
         {shown.map((r, i) => (r.head
-          ? <div key={`d${i}`} className="px-1.5 pb-1 pt-3 text-meta font-semibold text-fg-2 first:pt-0">{r.head}</div>
+          ? <div key={`d${i}`} className="label pb-1 pt-4 first:pt-0">{r.head}</div>
           : (
             <VideoRow key={`${view}${r.it.id}`} item={r.it} np={np} busy={act.busy === `h${r.it.id}`} pos={posOf(r.it)}
               onMenu={(it) => onMenu(own[it.id] ? { ...it, pos: own[it.id].pos, done: own[it.id].done } : it)}
@@ -445,13 +410,13 @@ function Suggestions({ onOpen, act, np, onMenu }) {
   if (!res) return <ListSkeleton n={3} size="aspect-video w-32" />;
   return (<>
     {res.playlists?.length > 0 && (
-      <section className="mb-6">
+      <section className="mb-9">
         <SectionTitle>Hörbücher als Playlist</SectionTitle>
         <Row>{res.playlists.map((p) => <PlaylistCard key={p.id} item={p} onOpen={onOpen} />)}</Row>
       </section>
     )}
     {res.videos?.length > 0 && (
-      <section className="mb-6">
+      <section className="mb-9">
         <SectionTitle>Vorschläge</SectionTitle>
         <div className="space-y-0.5">
           {res.videos.slice(0, 6).map((v) => <VideoRow key={v.id} item={v} np={np} busy={act.busy === v.id} onPlay={(x) => act.play(x)} onMenu={onMenu} />)}
@@ -484,7 +449,7 @@ export function VideoHome({ users, np, deviceGroup, onOpen, onSearch, onPlayed, 
       {listener.user && !me && <ListSkeleton size="aspect-video w-32" />}
 
       {now.length > 0 && (
-        <section className="mb-6">
+        <section className="mb-9">
           <SectionTitle>Läuft gerade</SectionTitle>
           {now.map((n) => (
             <NowCard key={n.coord} n={n} here={n.coord === deviceGroup} busy={act.busy === `take:${n.coord}`}
@@ -494,7 +459,7 @@ export function VideoHome({ users, np, deviceGroup, onOpen, onSearch, onPlayed, 
       )}
 
       {resume.length > 0 && (
-        <section className="mb-6">
+        <section className="mb-9">
           <SectionTitle>Weiterhören</SectionTitle>
           <Row>
             {resume.map((r) => (
@@ -506,28 +471,28 @@ export function VideoHome({ users, np, deviceGroup, onOpen, onSearch, onPlayed, 
       )}
 
       {ownLists.length > 0 && (
-        <section className="mb-6">
+        <section className="mb-9">
           <SectionTitle>Deine YouTube-Playlists</SectionTitle>
           <Row>{ownLists.map((p) => <PlaylistCard key={p.id} item={p} onOpen={onOpen} />)}</Row>
         </section>
       )}
       {lib && lib.linked === false && listener.user && (
-        <div className="mb-6 rounded-md bg-fill px-3 py-2.5 text-meta text-fg-2">
+        <div className="mb-6 note">
           Deine eigenen YouTube-Playlists erscheinen hier, sobald {listener.user.name} unter <b className="text-fg">⚙ → Personen</b> ein
           YouTube-Music-Profil verknüpft hat (YouTube und YouTube Music teilen sich die Playlists).
         </div>
       )}
-      {lib?.error && <div className="mb-6 rounded-md bg-fill px-3 py-2.5 text-meta text-fg">{lib.error}</div>}
+      {lib?.error && <div className="mb-6 note">{lib.error}</div>}
 
       {channels.length > 0 && (
-        <section className="mb-6">
+        <section className="mb-9">
           <SectionTitle>Deine Kanäle</SectionTitle>
           <Row>{channels.map((c) => <ChannelBubble key={c.id} item={c} onOpen={onOpen} />)}</Row>
         </section>
       )}
 
       {kept.length > 0 && (
-        <section className="mb-6">
+        <section className="mb-9">
           <SectionTitle>Gemerkt</SectionTitle>
           <div className="space-y-0.5">
             {kept.map((it) => (it.kind === 'playlist'
@@ -549,19 +514,19 @@ export function VideoHome({ users, np, deviceGroup, onOpen, onSearch, onPlayed, 
 
 function PlaylistRow({ item, onOpen, onMenu }) {
   return (
-    <div className="flex items-center gap-1 rounded-md p-1.5 transition hover:bg-fill">
+    <div className="flex items-center py-1.5">
       <button type="button" onClick={() => onOpen(item)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <Thumb src={item.cover} className="aspect-video w-32 sm:w-36">
           <span className="absolute inset-y-0 right-0 flex w-2/5 items-center justify-center bg-pure-black/65 text-meta font-semibold text-pure-white">Playlist</span>
         </Thumb>
         <div className="min-w-0 flex-1">
-          <div className="line-clamp-2 text-body font-medium leading-snug">{item.title}</div>
+          <div className="line-clamp-2 text-body font-semibold leading-snug">{item.title}</div>
           <div className="mt-0.5 truncate text-meta text-fg-2">{item.subtitle}</div>
         </div>
         <Chevron size={16} className="mr-1 shrink-0 -rotate-90 text-fg-2" />
       </button>
       <button type="button" aria-label="Mehr" title="Mehr" onClick={() => onMenu(item)}
-        className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><More size={18} /></button>
+        className="btn-icon -mr-3 h-11 w-11 text-fg-2"><More size={18} /></button>
     </div>
   );
 }
@@ -587,7 +552,7 @@ export function VideoSearch({ q, users, np, onOpen, onPlayed, onError, onNotice 
     <div>
       <div className="mb-3 flex items-center gap-2 px-1 text-meta text-fg-2"><YtLogo size={16} /> Videos auf YouTube{user ? <> · für <b className="text-fg-2">{user.name}</b></> : null}</div>
       {!res && <ListSkeleton size="aspect-video w-32" />}
-      {res?.error && <div className="bg-fill rounded-md p-4 text-center text-body text-bad">{res.error}</div>}
+      {res?.error && <div className="note text-bad">{res.error}</div>}
       {res?.channels?.length > 0 && (
         <section className="mb-5">
           <SectionTitle>Kanäle</SectionTitle>
@@ -617,9 +582,7 @@ export function VideoSearch({ q, users, np, onOpen, onPlayed, onError, onNotice 
 // ----------------------------------------------------------------- channel + playlist pages
 function Back({ onBack }) {
   return (
-    <button type="button" onClick={onBack} className="mb-3 flex items-center gap-1 rounded-md px-1 py-1 text-body font-semibold text-fg-2 hover:text-fg">
-      <Chevron size={18} className="rotate-90" /> Zurück
-    </button>
+    <BackButton onClick={onBack} />
   );
 }
 
@@ -662,12 +625,12 @@ export function VideoChannel({ item, users, np, onBack, onOpen, onPlayed, onErro
       <div className="mb-5 flex gap-2">
         <button type="button" disabled={!videos.length || act.busy !== null} onClick={() => act.play(videos[0], { tracks: videos, key: 'all' })}
           className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill-2 py-2.5 font-semibold text-page transition disabled:opacity-40">
-          {act.busy === 'all' ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/20 border-t-black" /> : <Play size={18} />} Neueste abspielen
+          {act.busy === 'all' ? <Spinner /> : <Play size={18} />} Neueste abspielen
         </button>
         <SaveButton item={{ ...ch, service: 'video', kind: 'channel' }} me={me} act={act} />
       </div>
       {!data && <ListSkeleton size="aspect-video w-32" />}
-      {data?.error && <div className="bg-fill rounded-md p-4 text-center text-body text-bad">{data.error}</div>}
+      {data?.error && <div className="note text-bad">{data.error}</div>}
       {data?.playlists?.length > 0 && (
         <section className="mb-5">
           <SectionTitle>Playlists</SectionTitle>
@@ -719,12 +682,12 @@ export function VideoPlaylist({ item, users, np, onBack, onOpen, onPlayed, onErr
       <div className="mb-5 flex gap-2">
         <button type="button" disabled={!videos.length || act.busy !== null} onClick={() => act.play(pl, { tracks: videos, key: 'all' })}
           className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill-2 py-2.5 font-semibold text-page transition disabled:opacity-40">
-          {act.busy === 'all' ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/20 border-t-black" /> : <Play size={18} />} Alle abspielen
+          {act.busy === 'all' ? <Spinner /> : <Play size={18} />} Alle abspielen
         </button>
         <SaveButton item={{ ...pl, service: 'video', kind: 'playlist' }} me={me} act={act} />
       </div>
       {!data && <ListSkeleton size="aspect-video w-32" />}
-      {data?.error && <div className="bg-fill rounded-md p-4 text-center text-body text-bad">{data.error}</div>}
+      {data?.error && <div className="note text-bad">{data.error}</div>}
       {data && !data.error && !videos.length && <div className="py-6 text-center text-body text-fg-2">Keine Videos in dieser Playlist.</div>}
       <div className="space-y-0.5">
         {videos.map((v, i) => (

@@ -85,7 +85,7 @@ export default function BigPlayer({ open, onClose, wide, np, group, lyrics, lyri
               {[...panels, ...(sleepOn ? [['sleep', sleeping ?? 'Schlafen', Moon]] : [])].map(([id, label, Icon]) => (
                 <button key={id} type="button" onClick={() => setSheet(id)}
                   className={`flex h-16 flex-col items-center justify-center gap-1 text-meta font-semibold transition ${id === 'sleep' && sleepTimer ? 'text-fg' : 'text-fg-2 hover:text-fg'}`}>
-                  <Icon size={22} /> <span className="tabular-nums">{label}</span>
+                  <Icon size={22} /> <span className="tabular-nums">{id === 'queue' ? 'Liste' : label}</span>
                 </button>
               ))}
             </div>

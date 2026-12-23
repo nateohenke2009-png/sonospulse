@@ -92,17 +92,16 @@ function SideBar({ page, setPage, source, setSource, sources, state, command, on
   return (
     <aside className="fixed inset-y-0 left-0 z-20 flex w-60 flex-col border-r border-line pt-safe" style={{ paddingBottom: 'var(--bottom-h, 5rem)' }}>
       <nav aria-label="Bereiche" className="shrink-0 px-3 pt-5">
-        {PAGES.map(([id, label, Icon]) => (
-          <button key={id} type="button" aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)} className={item(page === id && id !== 'music')}>
-            <Icon size={20} /> {label}
-          </button>
-        )).sort((a, b) => ['search', 'house', 'music'].indexOf(a.key) - ['search', 'house', 'music'].indexOf(b.key))}
+        {[PAGES[2], PAGES[1]].map(([id, label, Icon]) => (
+          <button key={id} type="button" aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)} className={item(page === id)}><Icon size={20} /> {label}</button>
+        ))}
+        <h2 className="label mb-1 mt-4 px-3">Musik</h2>
         {sources.map(([id, label]) => (
           <button key={id} type="button" aria-current={page === 'music' && source === id ? 'page' : undefined}
-            onClick={() => { setPage('music'); setSource(id); }} className={`${item(page === 'music' && source === id)} pl-11`}>{label}</button>
+            onClick={() => { setPage('music'); setSource(id); }} className={item(page === 'music' && source === id)}>{label}</button>
         ))}
       </nav>
-      <div className="scroll-thin mt-4 min-h-0 flex-1 overflow-y-auto border-t border-line px-3 pt-4">
+      <div className="scroll-thin mt-4 min-h-0 flex-1 overflow-y-auto px-3">
         <h2 className="label mb-1 px-3">Dein Raum</h2>
         {rooms.map((r) => (
           <button key={r.key} type="button" disabled={r.offline} aria-pressed={r.mine} onClick={() => command('activate_group', { uid: r.uid }).catch(onError)}
@@ -112,7 +111,7 @@ function SideBar({ page, setPage, source, setSource, sources, state, command, on
           </button>
         ))}
       </div>
-      <div className="shrink-0 px-3 py-3">
+      <div className="shrink-0 px-3 py-2">
         <button type="button" onClick={onSettings} className={item(false)}><Gear size={20} /> Einstellungen</button>
       </div>
     </aside>
@@ -134,8 +133,8 @@ export default function App() {
   const source = sources.some(([id]) => id === pickedSource) ? pickedSource : 'home';
   const [searchTick, setSearchTick] = useState(0); // the search tab tapped again: back into the field
   const scrolls = useRef({}); // every page keeps its place
-  const setPage = (id) => {
-    if (id === 'search') setSearchTick((n) => n + 1);
+  const setPage = (id, focus = true) => {
+    if (id === 'search' && focus) setSearchTick((n) => n + 1);
     if (id === page) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     scrolls.current[page] = window.scrollY;
     setPageRaw(id);
@@ -225,7 +224,7 @@ export default function App() {
           <div hidden={page === 'house'}>
             <MusicBrowser state={state} np={np} command={command} onError={onError} onNotice={say} wide={wide} page={page} source={source}
               setSource={setSource} sources={sources} searchTick={searchTick} quiet={quiet} onSettings={() => setSettingsOpen(true)}
-              onLeaveSearch={() => setPage('music')} />
+              goSearch={(focus) => setPage('search', focus)} />
           </div>
           {page === 'house' && <HousePage state={state} command={command} onError={onError} solo={solo} setSolo={setSolo} quiet={quiet} wide={wide} />}
         </div>

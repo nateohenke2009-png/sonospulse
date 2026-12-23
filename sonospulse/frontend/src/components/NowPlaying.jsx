@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { artUrl } from '../lib/api.js';
 import { useCoverGestures } from '../lib/gestures.js';
-import { Muted, Next, Pause, Play, Prev, Volume } from './Icons.jsx';
+import { Music, Muted, Next, Pause, Play, Prev, Volume } from './Icons.jsx';
 import ProgressBar from './ProgressBar.jsx';
 import { Spinner } from './ui.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
@@ -39,7 +39,7 @@ export default function NowPlaying({ np, group, clockOffset, command, onError, o
         {cover && cover !== brokenCover ? (
           <img key={cover} src={cover} alt="" className="cover-in h-full w-full object-cover" draggable={false}
             style={{ '--fly': `${dir.current * 46}px` }} onError={() => setBrokenCover(cover)} />
-        ) : <span className="line-clamp-5 absolute inset-x-6 bottom-6 text-title font-bold leading-tight tracking-tight">{np?.title}</span>}
+        ) : <span className="flex h-full w-full items-center justify-center text-fg-2"><Music size={88} strokeWidth={1.25} /></span>}
         {gesture.shown != null && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-pure-black/60 text-pure-white" role="status" aria-live="polite">
             {gesture.shown === 0 ? <Muted size={32} /> : <Volume size={32} />}

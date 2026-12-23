@@ -3,6 +3,8 @@ import { apiGet, apiPost } from '../lib/api.js';
 import { useOwner } from '../lib/owner.js';
 import { useTheme } from '../lib/theme.js';
 import { Sheet, Toggle } from './Controls.jsx';
+import UserSheet from './UserSheet.jsx';
+import { ActionRow } from './ui.jsx';
 import Diagnostics from './Diagnostics.jsx';
 import Updates from './Updates.jsx';
 import SpotifySetup, { useSpotifyApp } from './SpotifySetup.jsx';
@@ -13,27 +15,20 @@ import { openSetup } from './SetupWizard.jsx';
 import RecapSheet from './Recap.jsx';
 import PartySheet from './Party.jsx';
 import { featureOn } from '../lib/features.js';
-import { Activity, Cast, Chevron, Music, Phone, QrCode, Sliders } from './Icons.jsx';
+import { Activity, Cast, Chevron, Clock, Music, PersonIcon, Phone, QrCode, Sliders, Users } from './Icons.jsx';
 
-// 2.20.1: "Einstellungen" (⚙ instead of ⓘ) – one tidy list of sections that fold open, each with a short
-// summary on the right so you see the state without opening it.
+// 2.20.1: one tidy list of sections that fold open, each with a short summary so you see the state without opening it.
+// 3.0: the person on top, then what one does now and then, then what one sets once.
 
-const label = 'text-meta font-semibold text-fg-2';
-const btn = 'shrink-0 rounded-md bg-fill px-4 py-2 text-body font-semibold transition disabled:opacity-50';
+const label = 'label';
+const btn = 'btn shrink-0';
 
 function Fold({ id, icon, title, summary, open, onToggle, children }) {
   return (
-    <section className="bg-fill mb-2.5 overflow-hidden rounded-md">
-      <button type="button" aria-expanded={open} aria-controls={`set-${id}`} onClick={() => onToggle(id)}
-        className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition hover:bg-fill">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-fill text-fg">{icon}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold">{title}</span>
-          {summary && <span className="block truncate text-meta text-fg-2">{summary}</span>}
-        </span>
-        <Chevron size={18} className={`shrink-0 text-fg-2 transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && <div id={`set-${id}`} className="animate-in border-t border-line px-4 pb-4 pt-2">{children}</div>}
+    <section className="border-t border-line">
+      <ActionRow icon={icon} hint={summary} aria-expanded={open} aria-controls={`set-${id}`} onClick={() => onToggle(id)} className="min-h-[60px]"
+        right={<Chevron size={20} className={`shrink-0 text-fg-2 transition-transform ${open ? 'rotate-180' : ''}`} />}>{title}</ActionRow>
+      {open && <div id={`set-${id}`} className="animate-in pb-5 pt-1 sm:pl-9">{children}</div>}
     </section>
   );
 }
@@ -48,46 +43,21 @@ function Row({ label: name, children }) {
 }
 
 function Dot({ ok }) {
-  return <span className={`mr-2 inline-block h-2 w-2 rounded-full ${ok ? 'bg-emerald-400' : 'bg-red-400'}`} />;
+  return <span className={`mr-2 inline-block h-2 w-2 rounded-full ${ok ? 'bg-fg' : 'bg-bad'}`} />;
 }
 
 // ---------------------------------------------------------------------------------- this device
-function DeviceSection({ state, tabletMode, setTabletMode }) {
+function DeviceSection({ tabletMode, setTabletMode }) {
   const [frameHouse, setFrameHouse] = useFrameHouse();
-  const [owner, setOwner] = useOwner();
   const [themePref, setThemePref] = useTheme();
-  const users = state?.users ?? []; // 2.18: people (name only, YouTube optional)
   return (
     <>
-      <div className={label}>Darstellung</div>
-      <div className="bg-fill mt-2 flex gap-1 rounded-md p-1">
+      <div className={label}>Hell oder dunkel</div>
+      <div className="mt-2 flex flex-wrap gap-2">
         {[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([id, name]) => (
-          <button key={id} type="button" onClick={() => setThemePref(id)} aria-pressed={themePref === id}
-            className={`flex-1 rounded-md py-2 text-body font-semibold transition ${themePref === id ? 'bg-fg text-page' : 'text-fg-2 hover:text-fg'}`}>
-            {name}
-          </button>
+          <button key={id} type="button" onClick={() => setThemePref(id)} aria-pressed={themePref === id} className={`btn ${themePref === id ? 'btn-main' : ''}`}>{name}</button>
         ))}
       </div>
-      <p className="mt-2 text-meta text-fg-2">„Automatisch“ folgt deinem Handy bzw. Computer. Der Bilderrahmen bleibt immer dunkel.</p>
-
-      {users.length > 0 && (
-        <div className="mt-4">
-          <div className={label}>Dieses Gerät gehört</div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {[...users.map((u) => [u.id, u.name]), ['', 'niemand']].map(([id, name]) => (
-              <button key={id || 'none'} type="button" onClick={() => setOwner(id)} aria-pressed={owner === id}
-                className={`chip px-4 py-2 text-body transition ${owner === id ? 'bg-fg text-page' : 'bg-fill'}`}>
-                {name}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-meta text-fg-2">
-            Begrüßt diese Person und zeigt ihre Mixes. „niemand“ z. B. für das Wohnzimmer-Tablet.
-            Neue Benutzer: auf der Startseite rechts neben der Begrüßung.
-          </p>
-        </div>
-      )}
-
       <div className="mt-3 divide-y divide-line">
         <Toggle label="Tablet-Modus"
           hint="Nach 3 Minuten ohne Berührung: großes Cover mit Uhr. In der Android-App bleibt das Display an."
@@ -102,12 +72,9 @@ function DeviceSection({ state, tabletMode, setTabletMode }) {
   );
 }
 
-function useDeviceSummary(state, tabletMode) {
+function useDeviceSummary(tabletMode) {
   const [themePref] = useTheme();
-  const [owner] = useOwner();
-  const theme = { auto: 'Automatisch', light: 'Hell', dark: 'Dunkel' }[themePref] ?? 'Automatisch';
-  const user = (state?.users ?? []).find((u) => u.id === owner);
-  return [theme, user ? `gehört ${user.name}` : null, tabletMode ? 'Tablet-Modus' : null].filter(Boolean).join(' · ');
+  return [{ auto: 'Hell und dunkel automatisch', light: 'Immer hell', dark: 'Immer dunkel' }[themePref], tabletMode ? 'Tablet-Modus' : null].filter(Boolean).join(' · ');
 }
 
 // ---------------------------------------------------------------------------------- features
@@ -159,7 +126,7 @@ function ServicesSection({ state }) {
         <div className="min-w-0">
           <div className={label}>Spotify</div>
           <div className="mt-0.5 text-body">
-            {sp?.connected ? <>Eigene Verbindung ✓{sp.user ? ` · ${sp.user}` : ''}</> : 'Läuft – einrichten nur, wenn „Limit erreicht“ erscheint'}
+            {sp?.connected ? <>Eigene Verbindung{sp.user ? ` · ${sp.user}` : ''}</> : 'Läuft – einrichten nur, wenn „Limit erreicht“ erscheint'}
           </div>
         </div>
         <button type="button" onClick={() => setSpOpen(true)} className={btn}>{sp?.connected ? 'Verwalten' : 'Einrichten'}</button>
@@ -171,7 +138,7 @@ function ServicesSection({ state }) {
         <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
           <div className="min-w-0">
             <div className={label}>YouTube-Anmeldung</div>
-            <div className="mt-0.5 text-body">Eigene Google-App ✓ – Profile per Code anmelden</div>
+            <div className="mt-0.5 text-body">Eigene Google-App, Profile per Code anmelden</div>
           </div>
           <button type="button" onClick={() => setYtOpen(true)} className={btn}>Verwalten</button>
         </div>
@@ -180,7 +147,7 @@ function ServicesSection({ state }) {
 
       <div className="mt-3 border-t border-line pt-3">
         <div className={label}>YouTube „Mit TV-Code verknüpfen“</div>
-        <div className="mt-1 font-mono text-title font-bold tracking-[0.15em] text-fg">{yt.pairing_code || '— — —'}</div>
+        <div className="mt-1 font-mono text-title font-bold tracking-[0.08em] text-fg">{yt.pairing_code || '— — —'}</div>
         <p className="mt-1 text-meta text-fg-2">
           YouTube-App → Einstellungen → Fernseher ansehen → Mit TV-Code verknüpfen. Im selben WLAN erscheint
           „{yt.device_name || 'SonosPulse'}“ auch direkt im Cast-Menü.
@@ -211,7 +178,7 @@ function ZonesSection({ zones, command, onError }) {
               onChange={(v) => command('set_zone_enabled', { id: z.id, enabled: v }).catch(onError)} />
             {z.active && (
               <button type="button" onClick={() => command('end_zone', { id: z.id }).catch(onError)}
-                className="mb-2 text-meta font-semibold text-fg">Beenden &amp; Räume zurückgeben</button>
+                className="btn mb-2">Beenden und Räume zurückgeben</button>
             )}
           </div>
         ))}
@@ -245,10 +212,12 @@ function SystemSection({ state, connected, onError }) {
 export default function InfoSheet({ open, onClose, state, connected, command, onError, tabletMode, setTabletMode }) {
   const [openIds, setOpenIds] = useState(() => new Set());
   const [qr, setQr] = useState(false);
-  const [extra, setExtra] = useState(null); // 2.21: 'recap' | 'party'
+  const [extra, setExtra] = useState(null); // 2.21: 'recap' | 'party' · 3.0: 'person'
+  const [owner] = useOwner();
+  const user = (state?.users ?? []).find((u) => u.id === owner);
   const catalog = useCatalog();
   const [spApp] = useSpotifyApp([open]);
-  const deviceSummary = useDeviceSummary(state, tabletMode);
+  const deviceSummary = useDeviceSummary(tabletMode);
   useEffect(() => { if (!open) setOpenIds(new Set()); }, [open]); // closed again next time – tidy
   const toggle = (id) => setOpenIds((s) => {
     const n = new Set(s);
@@ -266,31 +235,21 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
 
   return (
     <Sheet open={open} onClose={onClose} title="Einstellungen">
-      <Updates onError={onError} />
-
-      {(featureOn(state, 'recap') || featureOn(state, 'party')) && (
-        <div className="mb-2.5 grid grid-cols-2 gap-2.5">
-          {featureOn(state, 'recap') && (
-            <button type="button" onClick={() => setExtra('recap')} className="bg-fill rounded-md p-3.5 text-left transition ">
-              <span className="block text-title" aria-hidden>📅</span>
-              <span className="mt-1 block font-semibold">Monatsrückblick</span>
-              <span className="block text-meta text-fg-2">Was lief wann und wo</span>
-            </button>
-          )}
-          {featureOn(state, 'party') && (
-            <button type="button" onClick={() => setExtra('party')} className="bg-fill rounded-md p-3.5 text-left transition ">
-              <span className="block text-title" aria-hidden>🎉</span>
-              <span className="mt-1 block font-semibold">Party-Modus</span>
-              <span className="block text-meta text-fg-2">{state?.party?.active ? 'Läuft gerade' : 'Gäste wünschen Songs'}</span>
-            </button>
-          )}
-        </div>
-      )}
+      <button type="button" onClick={() => setExtra('person')} className="row mb-2">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-fill text-head font-bold">{user ? user.name[0].toUpperCase() : <PersonIcon size={24} />}</span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-row font-semibold">{user?.name ?? 'Für alle'}</span>
+          <span className="block text-meta text-fg-2">{user ? 'Dieses Gerät zeigt deine Musik' : 'Dieses Gerät gehört niemandem allein'}</span></span>
+        <span className="text-body font-semibold text-fg-2">Wechseln</span>
+      </button>
+      <UserSheet open={extra === 'person'} mode="pick" onClose={() => setExtra(null)} users={state?.users ?? []} onError={onError} />
+      {featureOn(state, 'party') && <ActionRow icon={<Users size={20} />} onClick={() => setExtra('party')} hint={state?.party?.active ? 'Läuft gerade' : 'Gäste wünschen sich Songs'}>Party</ActionRow>}
+      {featureOn(state, 'recap') && <ActionRow icon={<Clock size={20} />} onClick={() => setExtra('recap')} hint="Was lief wann und wo">Rückblick</ActionRow>}
+      <div className="h-3" />
       <RecapSheet open={extra === 'recap'} onClose={() => setExtra(null)} state={state} onError={onError} />
       <PartySheet open={extra === 'party'} onClose={() => setExtra(null)} state={state} onError={onError} />
 
       <Fold {...f('device')} icon={<Phone />} title="Dieses Gerät" summary={deviceSummary}>
-        <DeviceSection state={state} tabletMode={tabletMode} setTabletMode={setTabletMode} />
+        <DeviceSection tabletMode={tabletMode} setTabletMode={setTabletMode} />
       </Fold>
 
       {catalog.length > 0 && (
@@ -305,7 +264,7 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
       </Fold>
 
       {zones.length > 0 && (
-        <Fold {...f('zones')} icon={<Cast />} title="Geräte für Spotify & YouTube"
+        <Fold {...f('zones')} icon={<Cast />} title="Räume in Spotify und YouTube"
           summary={`${zonesOn} von ${zones.length} an${zonesPlaying ? ` · ${zonesPlaying} spielt` : ''}`}>
           <ZonesSection zones={zones} command={command} onError={onError} />
         </Fold>
@@ -319,10 +278,11 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
         {qr && <div className="mt-4"><PhoneApp /></div>}
       </Fold>
 
-      <Fold {...f('system')} icon={<Activity />} title="System & Diagnose"
+      <Fold {...f('system')} icon={<Activity />} title="System"
         summary={<><Dot ok={allOk} />{allOk ? 'Alles läuft' : connected ? 'Etwas braucht Aufmerksamkeit' : 'Verbinde …'}</>}>
         <SystemSection state={state} connected={connected} onError={onError} />
       </Fold>
+      <Updates onError={onError} />
     </Sheet>
   );
 }

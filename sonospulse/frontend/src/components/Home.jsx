@@ -85,7 +85,7 @@ export default function Home({ state, np, command, onError, status, quiet, heade
     apiGet('history').then(setHistory).catch(() => setHistory([]));
   }, [np?.title]);
   useEffect(() => {
-    if (ytOn) apiGet('music/youtube/profiles').then(setProfiles).catch(() => setProfiles([]));
+    if (ytOn) apiGet('music/youtube/profiles').then(setProfiles).catch((e) => setYt({ error: e.message }));
   }, [ytOn]);
   const pid = profile?.id;
   const loadYt = useCallback(() => (pid
