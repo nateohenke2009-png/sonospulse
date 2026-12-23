@@ -128,7 +128,8 @@ export default function App() {
   const serverVersion = rawState?.version;
   useEffect(() => { if (needsReload(serverVersion)) window.location.reload(); }, [serverVersion]);
   const wide = useIsDesktop();
-  const [page, setPageRaw] = useState('music');
+  // a wall tablet that was left on the house comes back to the house; a phone always starts with the music
+  const [page, setPageRaw] = useState(() => (wide && localStorage.getItem('sonospulse.view') === 'house' ? 'house' : 'music'));
   const [pickedSource, setSource] = useState('home');
   const sources = SOURCES.filter(([id]) => id === 'home' || featureOn(state, id)); // 2.18: switched off -> no tab
   const source = sources.some(([id]) => id === pickedSource) ? pickedSource : 'home';
@@ -139,6 +140,7 @@ export default function App() {
     if (id === page) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     scrolls.current[page] = window.scrollY;
     setPageRaw(id);
+    localStorage.setItem('sonospulse.view', id === 'house' ? 'house' : 'home');
     requestAnimationFrame(() => window.scrollTo({ top: scrolls.current[id] ?? 0 }));
   };
   useBack(page !== 'music', () => setPage('music')); // back from house or search leads to the start page
@@ -201,6 +203,13 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(null), bad ? 5000 : 2500);
   }, []);
   const onError = useCallback((e) => say(e?.message || String(e), true), [say]);
+
+  // 3.0: a song broke off or could not start by itself – the server names it, every device of the room says so once
+  const problem = state?.queue?.problem;
+  const told = useRef(null);
+  useEffect(() => {
+    if (problem?.id && told.current !== problem.id) { told.current = problem.id; say(problem.text, true); }
+  }, [problem?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const quiet = useQuiet(state, command, onError);
   const bottomBar = useBarVar('--bottom-h');

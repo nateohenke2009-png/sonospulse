@@ -866,7 +866,10 @@ async def _yt_alternative(self: MusicService, item: dict) -> str | None:
     by_artist = [r for r in candidates
                  if artist and any(norm_title(a.get("name")) in norm_title(artist) or norm_title(artist) in norm_title(a.get("name"))
                                    for a in r.get("artists") or [] if a.get("name"))]
-    pick = (by_artist or candidates or [None])[0]
+    # 3.0: another uploader's video only counts when it names the artist – a short title alone
+    # ("Mein Heroin") is also the name of somebody else's song
+    named = [r for r in candidates if artist and norm_title(artist.split(",")[0]) in norm_title(r.get("title"))]
+    pick = (by_artist or named or (candidates if not artist else None) or [None])[0]
     if pick is None:
         log.info("no free version of %r found", title)
     return pick["videoId"] if pick else None

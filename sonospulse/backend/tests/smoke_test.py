@@ -464,6 +464,70 @@ async def _queue():
         assert q.items == [] and PlayQueue(d, start, pause, lambda: None).items == []
 
 
+async def _queue_problems():
+    """3.0: a song that breaks off or cannot start by itself is named and skipped – never silence."""
+    from app.bridges import BridgeState
+    from app.playqueue import PlayQueue
+
+    with tempfile.TemporaryDirectory() as d:
+        started, broken = [], {"B", "C"}
+
+        async def start(item):
+            started.append(item["ref"])
+            if item["ref"] in broken:
+                raise RuntimeError(f"„{item['title']}“ lässt sich nicht abspielen: gesperrt")
+
+        async def pause(_source):
+            pass
+
+        yt = lambda ref: {"source": "youtube", "ref": ref, "title": f"Song {ref}", "duration": 200}  # noqa: E731
+
+        def at(ref, error=None):
+            st = BridgeState("youtube")
+            st.extra, st.duration = {"videoId": ref, "error": error}, 200
+            return st
+
+        # two locked songs in a row -> skipped, the third one plays
+        q = PlayQueue(d, start, pause, notify=lambda: None)
+        await q.play_now([yt(x) for x in "ABCD"])
+        assert q.snapshot()["problem"] is None
+        await q.on_bridge_event("youtube", "ended", at("A"))
+        assert started == ["A", "B", "C", "D"] and q.active and q.current["ref"] == "D", started
+        assert "Song C" in q.snapshot()["problem"]["text"]
+
+        # the stream breaks off: the bridge says "error", then "ended" (last song -> nothing left)
+        await q.on_bridge_event("youtube", "error", at("D", "HTTP 403"))
+        assert q.snapshot()["problem"]["text"] == "„Song D“ ist abgebrochen"
+        await q.on_bridge_event("youtube", "ended", at("D"))
+        assert not q.active
+        q.problem["at"] -= 60
+        assert q.snapshot()["problem"] is None, "old messages disappear"
+
+        # a whole list of locked songs: gives up after three, "repeat one" does not hammer YouTube
+        broken.update("EFGHI")
+        await q.play_now([yt(x) for x in "AEFGHI"])
+        started.clear()
+        await q.on_bridge_event("youtube", "ended", at("A"))
+        assert started == ["E", "F", "G"] and not q.active, started
+        broken.discard("E")
+        await q.play_now([yt("E")])
+        broken.add("E")
+        q.set_repeat("one")
+        started.clear()
+        await q.on_bridge_event("youtube", "ended", at("E"))
+        assert started == ["E"] and not q.active
+
+        # chosen by hand: the person who tapped gets the error as the answer, no second message
+        q.set_repeat("off")
+        q.problem = None
+        try:
+            await q.play_now([yt("B")])
+            raise AssertionError("must fail")
+        except RuntimeError as exc:
+            assert "Song B" in str(exc)
+        assert q.snapshot()["problem"] is None
+
+
 def test_forget_spotify_login():
     """2.21.2: a login Spotify rejects (INVALID_CREDENTIALS) is dropped – the device id stays."""
     import json as _json
@@ -870,6 +934,26 @@ async def _yt_premium_fallback():
     assert not m.same_song("Hey You", "Pink Floyd - Hey You (Live 1980)", "Pink Floyd")
     assert m.same_song("Hey You (Live)", "Pink Floyd - Hey You (Live)", "Pink Floyd"), "unless the song is live itself"
     assert m.same_song("Keiner so wie du", "Keiner so wie du", "Karina Rose, Ikarus")
+
+    # 3.0: the same short title by somebody else is another song
+    class OtherYtm:
+        def get_watch_playlist(self, *_a):
+            return {"tracks": []}
+
+        def search(self, *_a):
+            return [{"videoId": "WRONG", "title": "Mein Heroin (feat. Mach One)", "artists": [{"name": "Akte One"}]},
+                    {"videoId": "RIGHT", "title": "Danger Dan - Mein Heroin", "artists": [{"name": "Musikfan"}]}][:self.n]
+
+    other = OtherYtm()
+    other.n = 1
+
+    async def other_ytm():
+        return other
+
+    locked = {"ref": "PREM", "title": "Mein Heroin", "subtitle": "Danger Dan"}
+    assert await m._yt_alternative(SimpleNamespace(_ytmusic=other_ytm), locked) is None
+    other.n = 2
+    assert await m._yt_alternative(SimpleNamespace(_ytmusic=other_ytm), locked) == "RIGHT"
 
     # nothing found -> clear German error
     played.clear()
@@ -2734,6 +2818,8 @@ if __name__ == "__main__":
     test_install_integration()
     test_setup_flag()
     asyncio.run(_zones())
+    asyncio.run(_queue_problems())
+    print("queue names and skips broken songs (3.0) ok")
     asyncio.run(_queue())
     test_lyrics()
     test_yt_headers()

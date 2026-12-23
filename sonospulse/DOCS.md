@@ -23,7 +23,7 @@ Gruppen und Klang steuert SonosPulse direkt über das Heimnetz – so wie die or
    gefundenen Räume, wie Spotify und YouTube sofort funktionieren, QR-Codes fürs Handy und macht einen Selbsttest.
 3. Fertig. Mehr musst du nicht einstellen – alle Optionen unten sind nur für Sonderfälle.
 
-**Auf dem Tablet oder Handy:** ⚙ **Einstellungen → App aufs Handy** → QR-Code mit der Kamera scannen → „Zum Startbildschirm
+**Auf dem Tablet oder Handy:** **Einstellungen → Weiteres Handy** → QR-Code mit der Kamera scannen → „Zum Startbildschirm
 hinzufügen“. Für ein festes Wohnzimmer-Tablet am besten die automatische Bildschirmsperre ausschalten.
 
 **Läuft auf:** normalen PCs/Mini-PCs (amd64) und ab 2.14 auch auf Raspberry Pi 4/5, Home Assistant Green
@@ -36,16 +36,17 @@ Spotify Premium ist nötig. Die Verbindung wird gespeichert.
 
 **YouTube / YouTube Music:** Cast-Symbol → **„Wohnzimmer Sonos“**.
 Taucht es nicht auf: YouTube-App → Einstellungen → *Fernseher ansehen* → *Mit TV-Code verknüpfen*.
-Den Code zeigt SonosPulse unter ⚙ **Einstellungen → Musikdienste** (Zahnrad oben rechts).
+Den Code zeigt SonosPulse unter **Einstellungen → Musikdienste** (dein Buchstabe oder das Zahnrad oben rechts,
+am Tablet und PC links unten).
 
-**Favoriten & Radio:** Oben rechts **Musik** → **Favoriten** – ein Tipp startet einen gespeicherten Sonos-Favoriten.
+**Favoriten & Radio:** Auf der Startseite unter **Sonos-Favoriten** – ein Tipp startet einen gespeicherten Favoriten.
 
 ## Eigene Spotify-Verbindung (ab 2.7)
 
 Ohne eigene Verbindung fragt SonosPulse Spotify mit einer Kennung, die viele freie Spotify-Programme
 teilen – dann kann Spotify bremsen („Limit erreicht“). Mit einer eigenen, kostenlosen Spotify-App nicht.
 
-1. ⚙ Einstellungen → **Musikdienste → Spotify → Einrichten** (am besten am PC).
+1. Einstellungen → **Musikdienste → Spotify → Einrichten** (am besten am PC).
 2. Auf **developer.spotify.com/dashboard** anmelden → **Create app** → bei *Redirect URIs* die Adresse
    aus dem Assistenten eintragen (`http://127.0.0.1:8077/api/spotify/callback`) → *Web API* ankreuzen → Save.
 3. Unter *Settings* die **Client ID** kopieren → in SonosPulse einfügen → **Weiter**.
@@ -58,43 +59,45 @@ nicht mehr heraus; eigene Playlists, Lieblingssongs, Alben und Suche gehen.
 
 ## Hell oder dunkel (ab 2.6)
 
-⚙ Einstellungen → **Dieses Gerät → Darstellung**: Automatisch, Hell oder Dunkel – für jedes Gerät einzeln. „Automatisch“
+Einstellungen → **Dieses Gerät → Darstellung**: Automatisch, Hell oder Dunkel – für jedes Gerät einzeln. „Automatisch“
 folgt dem Handy/Computer. In der Android-App braucht „Automatisch“ das App-Update 2.6 (die App
 meldet sich selbst mit „Update verfügbar“). Der Bilderrahmen bleibt immer dunkel.
 
 ## Startseite und Player (ab 2.4)
 
-**Startseite:** Begrüßung mit Szenen-Schnellstart, **Weiterhören**, **Räume** (antippen = Raum
-wählen, ⏯ und Lautstärke direkt auf der Karte), deine YouTube-Music-Mixes, Spotify-Playlists und
-Sonos-Favoriten. Ordner-Favoriten (z. B. Künstler-Seiten) kann Sonos nur öffnen, nicht abspielen –
+**Startseite:** oben, was gerade **auch im Haus** läuft, dann **Weiterhören**, deine YouTube-Music-Mixes,
+Spotify-Playlists und Sonos-Favoriten. Ordner-Favoriten (z. B. Künstler-Seiten) kann Sonos nur öffnen, nicht abspielen –
 speichere in der Sonos-App lieber ein Album oder eine Playlist daraus als Favorit.
+**Neu laden:** am Seitenanfang nach unten ziehen. „Neue Vorschläge“ holt frische YouTube-Mixe.
 
-**Ab 2.22:** Räume mit Musik stehen groß mit Cover oben, freie Räume darunter als kleine Kacheln – so siehst du
-das ganze Haus auf einen Blick. **Neu laden:** oben am Seitenanfang nach unten ziehen (Handy/Tablet) oder ↻ neben
-der Begrüßung tippen. „Neue Vorschläge“ bei deinen YouTube-Mixes holt frische Vorschläge.
+**Raum wählen (ab 3.0):** Der Lautsprecher-Knopf in der Musikzeile zeigt alle Räume. Oben stehen die, die zusammen
+spielen, mit eigener Lautstärke; **＋** schaltet einen Raum dazu, **✕** nimmt ihn heraus. Einen anderen Raum antippen:
+**Musik hierher mitnehmen** (der alte Raum wird still) oder dorthin wechseln.
 
 **Mini-Player** (unten): Tippen oder nach oben wischen öffnet den großen Player. Nach links wischen =
 nächster Song, nach rechts = voriger. Im großen Player nach unten wischen = schließen.
 
-**Benutzer (ab 2.18):** Rechts neben der Begrüßung fügt **+ Benutzer** eine Person hinzu – ein Name reicht,
-ein YouTube-Music-Profil kann verknüpft werden. Auf den Namen tippen = wählen, wem dieses Gerät gehört
-(oder **Niemand**, z. B. für ein Tablet), Namen ändern oder jemanden entfernen.
+**Personen (ab 2.18):** Einstellungen → ganz oben **Wechseln** wählt, wem dieses Gerät gehört (oder **Niemand**,
+z. B. für ein Tablet). Dort fügst du auch jemanden hinzu, verknüpfst ein YouTube-Music-Profil oder änderst den Namen.
 
-**Funktionen (ab 2.18):** ⚙ Einstellungen → **Funktionen** schaltet Spotify, YouTube Music, YouTube (Videos), Songtexte und den Schlaf-Timer
+**Funktionen (ab 2.18):** Einstellungen → **Funktionen** schaltet Spotify, YouTube Music, YouTube (Videos), Songtexte und den Schlaf-Timer
 für den ganzen Haushalt ein oder aus. Was aus ist, verschwindet aus der App. Räume, Player, Gruppen, Szenen und
 das Haus sind immer da.
 
 **Lange drücken** auf eine Kachel (am PC Rechtsklick): Abspielen, Öffnen, Als Nächstes,
 Zur Warteschlange oder **In anderem Raum spielen**.
 
-**Menüs** (⚙ Einstellungen, Warteschlange, Raum-Einstellungen …) gleiten von unten herein. Zum Schließen den
+**Zurück-Taste (ab 3.0):** Die Zurück-Taste oder -Geste schließt immer das, was gerade offen ist: Menü, Player, Album, Haus.
+
+**Menüs** (Einstellungen, Warteschlange, Raum-Einstellungen …) gleiten von unten herein. Zum Schließen den
 Griff oben nach unten ziehen, daneben tippen, ✕ drücken oder am PC die Esc-Taste (Esc schließt nur
 das oberste Menü, nicht zugleich den großen Player dahinter).
 
 ## Haus-Ansicht (ab 2.5)
 
-PC: oben **Musik | Haus**. Handy/Tablet: unten in der Player-Insel **Haus**. Ein Stockwerk wird groß gezeigt, rechts
-wechselst du das Stockwerk (oder wischst hoch/runter). Ein Punkt ● am Stockwerk heißt: dort läuft Musik.
+Handy: unten **Haus**. Tablet und PC: links **Haus**. Über dem Plan wechselst du das Stockwerk (oder wischst zur Seite).
+Räume mit Musik sind hell, stille dunkel. Eine gelbe Lampe am Stockwerk heißt: dort läuft Musik.
+**Alles pausieren (ab 3.0)** hält alle Räume auf einmal an, **Weiterspielen** holt genau diese zurück.
 
 **Einrichten:** Haus → **Bearbeiten** → Stockwerke anlegen (Reihenfolge oben → unten) → pro
 Stockwerk **Bild hochladen** → Räume aus der Liste links auf die richtige Stelle im Bild ziehen.
@@ -114,7 +117,7 @@ Raster (G) lässt alles sauber einrasten, Alt gedrückt = frei. Strg+Z = zurück
 einem Sonos-Raum, wenn du links den Raum wählst oder den Raum in die Fläche ziehst. Flächen ohne
 Sonos (z. B. Flur) bekommen einen Namen. **Kopieren** übernimmt Wände und Flächen auf ein neues Stockwerk.
 Ein hochgeladenes Bild kann als **Vorlage** dienen (nur beim Zeichnen sichtbar). Im Haus leuchtet ein
-spielender Raum in der Cover-Farbe, je lauter, desto kräftiger; Fläche antippen = Raum wählen.
+spielender Raum, je lauter, desto heller; Fläche antippen = Raum wählen.
 Am Handy wird der Plan nur angezeigt.
 
 **Bilder mit Gemini erzeugen** – pro Stockwerk ein Bild, alle im selben Gespräch:
@@ -129,7 +132,7 @@ Perspektive**: Schlafzimmer, Bad, …“. Tipps: dunkler Hintergrund passt zum S
 Räume grob in der echten Lage beschreiben („Küche links hinten, Wohnzimmer vorne“); genau muss es
 nicht sein – die Punkte setzt du selbst.
 
-**Bilderrahmen:** ⚙ Einstellungen → Dieses Gerät → Tablet-Modus → „Bilderrahmen zeigt das Haus“.
+**Bilderrahmen:** Einstellungen → Dieses Gerät → Tablet-Modus → „Haus statt Cover“.
 
 ## YouTube-Music-Anmeldung
 
@@ -158,7 +161,7 @@ So hält er am längsten:
 seit 2026 an den Computer („Device Bound Session Credentials“). Ein aus Chrome kopierter Cookie läuft
 dann oft schon nach Stunden ab. Die Schritte stehen im YouTube-Reiter unter „＋ Profil“ bzw. „neu anmelden“.
 
-**Seit wann abgemeldet?** ⚙ Einstellungen → System & Diagnose zeigt bei jedem Profil „nicht angemeldet seit …
+**Seit wann abgemeldet?** Einstellungen → System zeigt bei jedem Profil „nicht angemeldet seit …
 (zuletzt angemeldet …)“. So siehst du, wie lange eine Anmeldung hält.
 
 ## Normales YouTube zum Zuhören (ab 2.23)
@@ -171,12 +174,12 @@ Keine Anmeldung nötig.
 - **Verlauf:** „YouTube“ (ab 2.23.3) = der echte YouTube-Verlauf des Kontos wie in der App, nach Tagen, mit rotem
   Fortschrittsbalken; startet an der Stelle aus der App. „In SonosPulse“ = was hier gehört wurde (ab 2.23.1).
   Ist der Verlauf im Google-Konto pausiert, steht dort YouTubes Hinweis.
-- **Deine YouTube-Playlists (ab 2.23.1):** kommen aus dem eigenen Konto, wenn die Person unter ⚙ → Personen ein
+- **Deine YouTube-Playlists (ab 2.23.1):** kommen aus dem eigenen Konto, wenn die Person unter Einstellungen → Wechseln ein
   YouTube-Music-Profil verknüpft hat (gleiches Google-Konto = gleiche Playlists). Private Playlists gehen auch.
 - **Läuft gerade (ab 2.23.1):** Läuft ein Video dieser Person in einem anderen Raum, steht es oben.
   „Hier weiterhören“ pausiert es dort und spielt es im Raum dieses Geräts an derselben Stelle weiter.
 - **Kanäle:** Kanal antippen → neueste Videos und Playlists. „Merken“ legt ihn unter „Deine Kanäle“ ab.
-- **Für jede Person getrennt:** Gehört ein Gerät einer Person (⚙ → Dieses Gerät), zeigt der Reiter nur deren Liste.
+- **Für jede Person getrennt:** Gehört ein Gerät einer Person (Einstellungen → Wechseln), zeigt der Reiter nur deren Liste.
   Auf gemeinsamen Geräten fragt er „Wer hört zu?“. Gespeichert wird in `/data/videos.json`.
 
 ## Suchen, Warteschlange und Songtexte (ab 2.2)
@@ -188,7 +191,8 @@ den Sonos-Favoriten. Seit 2.19:
   nicht nach Dienst. Das kleine Logo (grün = Spotify, rot = YouTube Music) zeigt, woher ein Treffer kommt.
 - Gibt es einen Song bei **Spotify und YouTube**, steht er nur **einmal** da (zwei Logos). Gespielt wird dann über Spotify.
 - **Filter** unter dem Suchfeld: Alle · Songs · Künstler · Alben · Playlists · Favoriten.
-- **Beim Tippen** erscheinen Vorschläge (von YouTube Music), **leeres Feld** = deine letzten Suchen (pro Gerät, löschbar).
+- **Beim Tippen** erscheinen Vorschläge (von YouTube Music), **leeres Feld** = deine letzten Suchen (pro Gerät, löschbar)
+  und zuletzt gehörte Künstler.
 - Ergebnisse kommen, **sobald der erste Dienst antwortet** – der andere wird nachgeladen.
 - **Künstler antippen** öffnet die Künstler-Seite: großes Bild, beliebte Songs, Alben, Singles, **Mix starten**
   (YouTube: Künstler-Radio; Spotify: beliebte Songs gemischt), **Alle abspielen**.
@@ -206,8 +210,8 @@ Apple Music lässt sich nicht durchsuchen: Apple-Music-Playlists in der Sonos-S1
 Songs. **Alle abspielen**, **Zufällig** oder ein Tipp auf einen Song (spielt ab dort weiter).
 Der ▶-Knopf daneben spielt die ganze Playlist sofort, ohne sie zu öffnen.
 
-**Warteschlange:** Listen-Symbol links neben ⏮. Songs aus Spotify und YouTube Music dürfen gemischt
-sein. Mit ↑/↓ verschieben, ✕ entfernen, Tippen springt zum Song; dazu Zufall, Wiederholen
+**Warteschlange:** im großen Player unten **Liste**. Songs aus Spotify und YouTube Music dürfen gemischt
+sein. Am Griff rechts ziehen = verschieben, ✕ entfernen, Tippen springt zum Song; dazu Zufall, Wiederholen
 (aus → alle → Song) und Leeren. Spielt jemand vom Handy aus etwas anderes, pausiert die
 Warteschlange – ein Tipp auf einen Song setzt sie fort.
 
@@ -301,7 +305,7 @@ Passt ein Raum zu einem schon angelegten Verbund, heißt der Vorschlag **Dazuneh
 - Das Hauptsystem ist das mit den meisten Lautsprechern; Sonos-Favoriten kommen von dort.
 - (2.28 hatte so einen Lautsprecher nur als „Mitspieler“ im Verbund – das braucht es seit 2.29 nicht mehr.)
 
-**Klang & Name:** Tippe auf den **Raumnamen** (⚙). Dort stellst du Bass, Höhen, Loudness und –
+**Klang & Name:** Raum antippen → **Klang und Name**. Dort stellst du Bass, Höhen, Loudness und –
 falls vorhanden – Sub und Soundbar-Funktionen ein. Der neue Name gilt im ganzen Sonos-System.
 
 **Neue Lautsprecher**, Stereopaare und Subs richtest du einmalig in der Sonos-S1-App ein.
@@ -322,7 +326,7 @@ Beispiel:
 **Wichtig:** Jede Person braucht ihr eigenes Spotify-Premium-Konto (z. B. Spotify Family). Mit
 demselben Konto erlaubt Spotify nur eine Wiedergabe gleichzeitig.
 
-Welche Geräte angeboten werden, stellst du im Dashboard unter **⚙ Einstellungen → Geräte für Spotify & YouTube**
+Welche Geräte angeboten werden, stellst du im Dashboard unter **Einstellungen → Räume in Spotify und YouTube**
 ein. Dort kannst du eine laufende Zone auch beenden und die Räume zurückgeben. Räume eines Verbunds
 erscheinen nicht einzeln, sondern als der Verbund. Mit der Option `multiroom: false` gibt es nur das
 Hauptgerät wie in 1.x.
@@ -347,7 +351,7 @@ Hauptgerät wie in 1.x.
 
 ## Als App auf dem Handy
 
-- **Am einfachsten:** ⚙ **Einstellungen → App aufs Handy** → QR-Code mit der Handy-Kamera scannen (ab 2.14).
+- **Am einfachsten:** **Einstellungen → Weiteres Handy** → QR-Code mit der Handy-Kamera scannen (ab 2.14).
 - **Android-App:** Im selben Menü unter „Android-App“. Beim ersten Start sucht die App SonosPulse selbst im WLAN.
 - **Android (Browser):** `http://<IP>:8077` in Chrome öffnen → ⋮ → **Zum Startbildschirm hinzufügen**.
   Eine „echte“ Installation erlaubt Chrome nur über https; die Verknüpfung verhält sich aber gleich.
@@ -470,12 +474,12 @@ actions:
 
 ## Party, Monatsrückblick und Suche aus Home Assistant (ab 2.21)
 
-- **Party:** ⚙ Einstellungen → Party-Modus. Die Party läuft in der Gruppe, die gerade auf diesem Gerät spielt
-  (ein Verbund zählt als ein Raum, mitspielende Räume gehören dazu) – „Andere Gruppe wählen“ nimmt eine andere.
+- **Party:** Einstellungen → **Party**. Die Party läuft in der Gruppe, die gerade auf diesem Gerät spielt
+  (ein Verbund zählt als ein Raum, mitspielende Räume gehören dazu) – „Anderer Raum“ nimmt eine andere.
   Gäste scannen den QR-Code (gleiches WLAN) und wünschen sich Songs. Ein Wunsch läuft direkt nach dem aktuellen Song,
   mehrere Wünsche der Reihe nach. Läuft gerade etwas, das nicht über SonosPulse kommt (z. B. Radio), löst der erste
   Wunsch es ab.
-- **Monatsrückblick:** ⚙ Einstellungen → Monatsrückblick (erste Woche im Monat auch auf der Startseite).
+- **Rückblick:** Einstellungen → **Rückblick** (erste Woche im Monat auch auf der Startseite).
 - **Suchen und abspielen aus HA:**
 
 ```yaml
@@ -513,7 +517,7 @@ actions:
 | YouTube: „Bestätige, dass du kein Bot bist“ | `cookies.txt` exportieren, nach `/share/sonospulse/` legen, `youtube_cookies_path` setzen. |
 | Lautstärke reagiert minimal verzögert | Normal – SonosPulse bremst Befehle bewusst auf ~8 pro Sekunde, das mögen die S1-Lautsprecher. |
 
-**Diagnose:** ⚙ Einstellungen → **System & Diagnose → Selbsttest starten** prüft Lautsprecher, Stream, Spotify, YouTube, Profile
+**Diagnose:** Einstellungen → **System → Selbsttest starten** prüft Lautsprecher, Stream, Spotify, YouTube, Profile
 und Versionen. **Bericht kopieren** legt Ergebnis und Protokoll in die Zwischenablage – zum Einfügen,
 wenn du Hilfe brauchst.
 

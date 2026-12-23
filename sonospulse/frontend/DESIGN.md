@@ -35,6 +35,17 @@ Alles andere ist neutral, und die Cover bringen die Farbe mit. Das Lampengelb he
 - **Großer Player:** die einzige Stelle, an der Farbe die Fläche übernimmt, als eine flache, dunkle Farbe aus dem Cover.
 - **Haus:** der Grundriss im Dunkeln, Räume mit Musik hell, heller bei mehr Lautstärke.
 
+## Bausteine
+`btn` · `btn btn-main` (höchstens einer je Ansicht) · `btn-icon` · `field` · `label` · `row` · `RowShelf` (Songs als Dreier-Spalten,
+nie zwei solche Reihen hintereinander) · `Sheet` · `Message` (leer oder Fehler, mit höchstens einem Knopf) · `Digits` (Zeiten ohne Lücke am Doppelpunkt).
+
+## Zurück
+Was sich öffnet, meldet sich mit `useBack(offen, schließen)` an (`lib/back.js`). Zurück-Taste und Zurück-Geste schließen immer das Oberste.
+
+## Fehler
+Ein Satz, was nicht geht, und höchstens ein Knopf. Nie „nichts gefunden“, wenn niemand geantwortet hat. Nie still stehen bleiben:
+Bricht ein Song von selbst ab, meldet der Server das (`queue.problem`), und die nächste Musik beginnt.
+
 ## Zwei neue Dinge
 1. **Musik mitnehmen:** Die Musik zieht mit einem Tipp in den Raum um, in den man geht (dazuschalten + alten Raum herausnehmen, vorhandene Befehle).
 2. **Ruhe im Haus:** alle spielenden Räume auf einmal anhalten und genau diese später wieder weiterspielen lassen. Der Fernseher bleibt unberührt.

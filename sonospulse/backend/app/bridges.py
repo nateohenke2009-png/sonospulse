@@ -316,7 +316,7 @@ class YouTubeBridge:
         self.pairing_code = st.get("pairingCode")
         self.cast_ok = st.get("cast", True) is not False  # older bridges do not send it
         self.cast_error = None if self.cast_ok else (st.get("castError") or "unbekannter Fehler")
-        s.extra = {"client": meta.get("client"), "videoId": meta.get("videoId")}
+        s.extra = {"client": meta.get("client"), "videoId": meta.get("videoId"), "error": st.get("error")}
 
     async def handle_webhook(self, payload: dict) -> None:
         event = payload.get("event", "status")

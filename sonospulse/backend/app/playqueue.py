@@ -28,6 +28,8 @@ log = logging.getLogger("sonospulse.queue")
 NEAR_END_S = 6.0
 START_GRACE_S = 8.0
 REPEAT_MODES = ("off", "all", "one")
+MAX_SKIPS = 3  # 3.0: songs in a row that cannot play before the queue gives up
+PROBLEM_S = 30  # 3.0: how long a message about a song stays in the state
 
 
 class PlayQueue:
@@ -50,6 +52,8 @@ class PlayQueue:
         # 2.26: other music plays in the room (a Sonos favorite, a phone) – "Als Nächstes" waits behind it:
         # {"qid": first song to start, "title": what plays now}; Players starts it when that ends (or on ⏭)
         self.waiting: dict | None = None
+        self.problem: dict | None = None  # 3.0: {"id", "text", "at"} – what every device of this room says
+        self._launching = 0
         self._load()
 
     # ------------------------------------------------------------------ persistence
@@ -81,7 +85,14 @@ class PlayQueue:
 
     def snapshot(self) -> dict:
         return {"active": self.active, "index": self.index, "repeat": self.repeat, "shuffle": self.shuffle,
-                "items": self.items, "waiting": self.waiting}
+                "items": self.items, "waiting": self.waiting,
+                "problem": {k: self.problem[k] for k in ("id", "text")}
+                if self.problem and time.monotonic() - self.problem["at"] < PROBLEM_S else None}
+
+    def _report(self, text: str) -> None:
+        """3.0: a song failed on its own (nobody waits for an answer) -> say it instead of silence."""
+        self.problem = {"id": uuid.uuid4().hex[:10], "text": text, "at": time.monotonic()}
+        self._changed()
 
     @staticmethod
     def _new(items: list[dict]) -> list[dict]:
@@ -285,6 +296,7 @@ class PlayQueue:
     async def _launch(self, item: dict, gen: int) -> None:
         # NOT under the lock: resolving a YouTube song can take many seconds, and picking
         # another song meanwhile must not wait for it (the bridge drops the superseded one)
+        self._launching += 1
         try:
             await self.start_item(item)
         except Exception:
@@ -292,12 +304,29 @@ class PlayQueue:
                 self.active = False
                 self._changed()
             raise
+        finally:
+            self._launching -= 1
 
     async def _start(self, i: int) -> None:
         await self._launch(*self._select(i))
 
     def upcoming(self) -> dict | None:
         return self.items[self.index + 1] if self.index + 1 < len(self.items) else None
+
+    async def _advance(self) -> None:
+        """3.0: the song ended by itself -> next one. A song that cannot play is named and skipped;
+        before, the music simply stopped there without a word."""
+        for _ in range(MAX_SKIPS):
+            try:
+                await self.next(natural=True)
+                return
+            except Exception as exc:  # noqa: BLE001
+                if self.active:
+                    return  # somebody picked another song meanwhile
+                log.warning("queue: cannot play the next song: %s", exc)
+                self._report(str(exc) or "Der nächste Song lässt sich nicht abspielen")
+                if self.repeat == "one":
+                    return
 
     async def next(self, natural: bool = False) -> bool:
         async with self._lock:
@@ -356,16 +385,20 @@ class PlayQueue:
             self.last_pos = state.current_position()
             self.last_dur = state.duration or self.last_dur
             near_end = bool(self.last_dur) and self.last_pos >= self.last_dur - NEAR_END_S
-            if source == "youtube" and event == "ended":
-                await self.next(natural=True)
+            if event == "error" and not self._launching:
+                # the stream broke for good (the bridge already tried again); "ended" follows and moves on
+                log.warning("queue: %s broke off: %s", cur["title"], extra.get("error"))
+                self._report(f"„{cur['title'] or 'Der Song'}“ ist abgebrochen")
+            elif source == "youtube" and event == "ended":
+                await self._advance()
             elif source == "spotify" and event in ("not_playing", "stopped") and near_end:
-                await self.next(natural=True)
+                await self._advance()
             return
         if not ref_now or now - self.started_at < START_GRACE_S:
             return  # our start is still settling
         near_end = bool(self.last_dur) and self.last_pos >= self.last_dur - NEAR_END_S
         if near_end:
-            await self.next(natural=True)  # Spotify autoplay moved on after our song -> our next song
+            await self._advance()  # Spotify autoplay moved on after our song -> our next song
         else:
             log.info("queue: something else plays on %s – queue paused", source)
             self.active = False

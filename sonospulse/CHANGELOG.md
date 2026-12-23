@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.0.0 – Licht im Haus
+Die ganze Oberfläche ist neu. Alle Funktionen sind noch da, nur aufgeräumter.
+- **Ein Gedanke:** Räume mit Musik sind beleuchtet, stille Räume dunkel. Lampengelb heißt überall nur eines:
+  Hier läuft Musik. Sonst bringen die Cover die Farbe mit.
+- **Mit dem Daumen:** Unten liegen Musik, Haus und Suche, darüber der laufende Song mit Pause und Raum-Knopf.
+  Einstellungen öffnen sich über deinen Buchstaben oben rechts.
+- **Ein Ort für „wo“:** Der Raum-Knopf zeigt alle Räume, die zusammen spielen, mit Lautstärke. Darunter die anderen,
+  mit + kommen sie dazu.
+- **Neu: Musik mitnehmen.** Einen anderen Raum antippen → „Musik hierher mitnehmen“. Sie zieht um, der alte Raum wird still.
+- **Neu: Alles pausieren.** Ein Tipp hält alle spielenden Räume an, „Weiterspielen“ holt genau diese zurück.
+  Der Fernseher bleibt unberührt.
+- **Zurück-Taste und Zurück-Wischen** schließen jetzt immer das, was gerade offen ist.
+- **Fix:** Brach ein Song ab oder ließ sich der nächste nicht abspielen, wurde es still – ohne ein Wort. Jetzt sagt
+  SonosPulse, welcher Song es war, und spielt den nächsten (nach drei gesperrten hintereinander hört es auf).
+- **Fix:** Für einen gesperrten Song mit kurzem Titel konnte ein gleichnamiger Song eines anderen Künstlers spielen.
+- **Fix:** Antworteten Spotify und YouTube nicht, behauptete die Suche „Nichts gefunden“. Nach einem Ausfall lädt die
+  Seite jetzt von selbst nach.
+- Scrollen ruckelt auf langsamen Tablets nicht mehr. Die Schrift ist mitgeliefert.
+
 ## 2.29.4 – Kleine Fehler aus dem Wochen-Test
 - **Fix:** Im Monats-Rückblick stand eine Gerätenummer („RINCON_…“) als Song in den Top-Songs. Das war der
   Fernseher im Heimkino, gezählt bevor 2.29.1 das behoben hat. Solche alten Einträge zählen jetzt nicht mehr.

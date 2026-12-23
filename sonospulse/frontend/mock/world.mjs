@@ -54,7 +54,7 @@ export class World {
       this.players[coord].pos = (items[3]?.duration ?? 200) * pos;
     };
     this.my = vb('Wohnzimmer')?.coordinator ?? this.groups[0]?.id;
-    if (name === 'musik' || name === 'party' || name === 'sleep' || name === 'cast') {
+    if (name === 'musik' || name === 'party' || name === 'sleep' || name === 'cast' || name === 'abbruch') {
       start(vb('Wohnzimmer')?.coordinator, 0);
       start(uid('Bad'), 40, true, 0.62);
       start(uid('Bedroom Dad'), 21, false, 0.2);
@@ -91,6 +91,7 @@ export class World {
     if (name === 'fehler') { start(this.my, 0); this.flags.fail = true; }
     if (name === 'offline') { start(this.my, 0); this.flags.offline = true; }
     if (name === 'party') this.startParty({ uid: this.my, approve: true, max_wishes: 3 });
+    this.problem = name === 'abbruch' ? { id: 'p1', text: '„Mein Heroin“ lässt sich nicht abspielen: bei YouTube nur für Music-Premium freigegeben' } : null;
     if (name === 'sleep') this.sleep = [{ group: this.my, ends_at: Date.now() + 24 * 60000, fade_minutes: 3, phase: 'waiting' }];
     if (name === 'cast') s.scenes[2] && s.casts.devices.forEach((d) => { d.status = 'playing'; });
     this.changed();
@@ -152,7 +153,7 @@ export class World {
 
   queueOf(p) {
     if (!p) return null;
-    return { active: true, index: p.index, repeat: p.repeat, shuffle: p.shuffle, items: p.items, waiting: null };
+    return { active: true, index: p.index, repeat: p.repeat, shuffle: p.shuffle, items: p.items, waiting: null, problem: this.problem ?? null };
   }
 
   snapshot() {
