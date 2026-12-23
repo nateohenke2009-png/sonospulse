@@ -11,11 +11,11 @@ export function MemberIcon({ device, size = 18, className }) {
 
 // 2.24: a Google Cast speaker (Nest Mini) playing along in a Verbund – status, own volume, echo tuning.
 const STATUS = {
-  playing: { text: 'Spielt mit', tone: 'text-white/80' },
-  connecting: { text: 'Verbindet …', tone: 'text-white/70' },
-  ready: { text: 'Bereit – spielt mit, sobald Musik läuft', tone: 'text-white/70' },
-  busy: { text: 'Spielt gerade etwas anderes', tone: 'text-amber-100' },
-  offline: { text: 'Nicht erreichbar', tone: 'text-red-300' },
+  playing: { text: 'Spielt mit', tone: 'text-fg' },
+  connecting: { text: 'Verbindet …', tone: 'text-fg-2' },
+  ready: { text: 'Bereit – spielt mit, sobald Musik läuft', tone: 'text-fg-2' },
+  busy: { text: 'Spielt gerade etwas anderes', tone: 'text-fg' },
+  offline: { text: 'Nicht erreichbar', tone: 'text-bad' },
 };
 
 const TEST_S = 30;
@@ -94,49 +94,49 @@ export default function CastMember({ device, verbund, sonosName, command, onErro
   };
 
   const st = STATUS[device.status] ?? STATUS.ready;
-  const step = 'btn-icon h-9 min-w-9 shrink-0 px-2 text-xs font-semibold tabular-nums text-white/80 bg-white/10 ring-1 ring-white/10 active:scale-95';
+  const step = 'btn-icon h-9 min-w-9 shrink-0 px-2 text-meta font-semibold tabular-nums text-fg bg-fill ';
 
   return (
-    <div className="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+    <div className="rounded-md bg-fill p-3">
       <div className="flex items-center gap-2">
-        <MemberIcon device={device} size={18} className="shrink-0 text-white/70" />
+        <MemberIcon device={device} size={18} className="shrink-0 text-fg-2" />
         <div className="min-w-0 flex-1">
           <div className="truncate font-medium">{device.name}</div>
-          <div className={`truncate text-xs ${st.tone}`}>{memberKind(device)} · {st.text}</div>
+          <div className={`truncate text-meta ${st.tone}`}>{memberKind(device)} · {st.text}</div>
         </div>
       </div>
 
       <div className="mt-2 flex items-center gap-3">
         <VolumeSlider value={device.volume ?? 0} label={`Lautstärke ${device.name}`} disabled={!device.available}
           onChange={(v) => command('cast_volume', { entity: device.entity, volume: v }).catch(onError)} />
-        <span className="w-9 shrink-0 text-right text-sm tabular-nums text-white/70">{device.volume ?? '–'}</span>
+        <span className="w-9 shrink-0 text-right text-body tabular-nums text-fg-2">{device.volume ?? '–'}</span>
       </div>
 
-      <div className="mt-3 border-t border-white/10 pt-3">
+      <div className="mt-3 border-t border-line pt-3">
         <div className="mb-2 flex items-baseline justify-between gap-2">
-          <span className="text-xs font-semibold uppercase tracking-widest text-white/55">Gleichlauf</span>
-          <span className="text-xs tabular-nums text-white/70">{offsetLabel(offset, device.name, sonosName)}</span>
+          <span className="text-meta font-semibold text-fg-2">Gleichlauf</span>
+          <span className="text-meta tabular-nums text-fg-2">{offsetLabel(offset, device.name, sonosName)}</span>
         </div>
         <div className="flex items-center gap-1.5">
           <button type="button" className={step} aria-label="100 Millisekunden früher" onClick={() => nudge(-100)}>−100</button>
           <button type="button" className={step} aria-label="10 Millisekunden früher" onClick={() => nudge(-10)}>−10</button>
           {testing ? (
             <button type="button" onClick={stop} aria-label={`Hall-Test stoppen, noch ${left} Sekunden`}
-              className="chip relative min-w-0 flex-1 justify-center overflow-hidden whitespace-nowrap bg-accent/15 px-2 py-2 text-sm font-medium ring-1 ring-accent/50 transition active:scale-95">
-              <span aria-hidden className="absolute inset-y-0 left-0 bg-accent/30 transition-[width] duration-300 ease-linear"
+              className="chip relative min-w-0 flex-1 justify-center overflow-hidden whitespace-nowrap bg-fill-2 px-2 py-2 text-body font-medium transition ">
+              <span aria-hidden className="absolute inset-y-0 left-0 bg-fill-2 transition-[width] duration-300 ease-linear"
                 style={{ width: `${Math.min(100, (left / TEST_S) * 100)}%` }} />
               <span className="relative tabular-nums">Stopp · {left}s</span>
             </button>
           ) : (
             <button type="button" disabled={starting} onClick={test}
-              className="chip min-w-0 flex-1 justify-center whitespace-nowrap bg-white/10 px-2 py-2 text-sm font-medium ring-1 ring-white/15 transition active:scale-95 disabled:opacity-50">
+              className="chip min-w-0 flex-1 justify-center whitespace-nowrap bg-fill px-2 py-2 text-body font-medium transition disabled:opacity-50">
               {starting ? 'Startet …' : 'Hall-Test'}
             </button>
           )}
           <button type="button" className={step} aria-label="10 Millisekunden später" onClick={() => nudge(10)}>+10</button>
           <button type="button" className={step} aria-label="100 Millisekunden später" onClick={() => nudge(100)}>+100</button>
         </div>
-        <p className="mt-2 text-xs leading-snug text-white/55" aria-live="polite">
+        <p className="mt-2 text-meta leading-snug text-fg-2" aria-live="polite">
           {testing
             ? `Zwei Ticks statt einem? Mit − / + verschieben, bis es nur noch einer ist. ${hint}`
             : `Hallt es? Der Hall-Test tickt ${TEST_S} s lang einmal pro Sekunde – auch ohne Musik. „+“ lässt ${device.name} später spielen, „−“ früher.`}

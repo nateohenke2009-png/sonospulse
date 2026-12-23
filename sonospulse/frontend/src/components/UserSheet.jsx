@@ -4,12 +4,12 @@ import { useOwner } from '../lib/owner.js';
 import { Sheet, Toggle } from './Controls.jsx';
 import { Check, Plus } from './Icons.jsx';
 
-const input = 'w-full select-text rounded-xl bg-white/10 px-3 py-2.5 outline-none ring-1 ring-white/10 transition focus:ring-2 focus:ring-accent/70';
-const rowBtn = 'flex min-h-[52px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition hover:bg-white/10 active:scale-[0.99]';
+const input = 'w-full select-text rounded-md bg-fill px-3 py-2.5 outline-none transition f focus:ring-fg';
+const rowBtn = 'flex min-h-[52px] w-full items-center gap-3 rounded-md px-3 py-2 text-left transition hover:bg-fill ';
 
 function Initial({ name, on }) {
   return (
-    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${on ? 'bg-accent text-black' : 'bg-white/10 text-white/80'}`}>
+    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-body font-bold ${on ? 'bg-fg text-page' : 'bg-fill text-fg'}`}>
       {(name || '?').trim().charAt(0).toUpperCase()}
     </span>
   );
@@ -52,37 +52,37 @@ function UserForm({ user, profiles, owner, onDone, onError }) {
   return (
     <div className="space-y-4">
       <label className="block">
-        <span className="mb-1.5 block text-sm font-medium text-white/80">Name</span>
+        <span className="mb-1.5 block text-body font-medium text-fg">Name</span>
         <input value={name} maxLength={30} autoFocus onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && name.trim() && save()} placeholder="z. B. Lena" className={input} />
-        <span className="mt-1 block text-xs text-white/45">So wird begrüßt: „Guten Abend, {name.trim() || '…'}“</span>
+        <span className="mt-1 block text-meta text-fg-2">So wird begrüßt: „Guten Abend, {name.trim() || '…'}“</span>
       </label>
       <label className="block">
-        <span className="mb-1.5 block text-sm font-medium text-white/80">YouTube-Music-Profil <span className="text-white/45">(freiwillig)</span></span>
+        <span className="mb-1.5 block text-body font-medium text-fg">YouTube-Music-Profil <span className="text-fg-2">(freiwillig)</span></span>
         <select value={yt} onChange={(e) => setYt(e.target.value)} className={input}>
           <option value="">Keins – nur der Name</option>
           {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}{p.account && p.account !== p.name ? ` · ${p.account}` : ''}</option>)}
         </select>
-        <span className="mt-1 block text-xs text-white/45">
+        <span className="mt-1 block text-meta text-fg-2">
           Mit Profil zeigt die Startseite die eigenen Mixes. Neue Profile legst du unter Musik → YouTube Music an.
         </span>
       </label>
       {!user && (
-        <div className="rounded-2xl surface px-4">
+        <div className="rounded-md bg-fill px-4">
           <Toggle label={`Dieses Gerät gehört ${name.trim() || 'ihr/ihm'}`} checked={mine} onChange={setMine}
             hint="Dann begrüßt dieses Handy immer diese Person." />
         </div>
       )}
-      {error && <p className="rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-200">{error}</p>}
+      {error && <p className="rounded-md bg-fill px-3 py-2 text-body text-bad">{error}</p>}
       <div className="flex gap-2">
-        <button type="button" onClick={onDone} className="flex-1 rounded-xl bg-white/10 py-3 font-semibold transition active:scale-95">Abbrechen</button>
+        <button type="button" onClick={onDone} className="flex-1 rounded-md bg-fill py-3 font-semibold transition ">Abbrechen</button>
         <button type="button" onClick={save} disabled={busy || !name.trim()}
-          className="flex-1 rounded-xl bg-accent py-3 font-semibold text-black transition active:scale-95 disabled:opacity-40">
+          className="flex-1 rounded-md bg-fill-2 py-3 font-semibold text-page transition disabled:opacity-40">
           {user ? 'Speichern' : 'Hinzufügen'}
         </button>
       </div>
       {user && (
-        <button type="button" onClick={remove} className="w-full py-2 text-sm text-white/50 transition hover:text-red-300">
+        <button type="button" onClick={remove} className="w-full py-2 text-body text-fg-2 transition hover:text-bad">
           „{user.name}“ entfernen
         </button>
       )}
@@ -121,29 +121,29 @@ export default function UserSheet({ open, mode = 'pick', onClose, users, onError
                   <Initial name={u.name} on={on} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{u.name}</span>
-                    <span className="block truncate text-xs text-white/50">
+                    <span className="block truncate text-meta text-fg-2">
                       {u.yt ? `YouTube: ${profileName(u.yt) ?? 'verknüpft'}` : 'Ohne YouTube-Profil'}
                     </span>
                   </span>
-                  {on && <Check size={20} className="shrink-0 text-accent" />}
+                  {on && <Check size={20} className="shrink-0 text-fg" />}
                 </button>
                 <button type="button" onClick={() => setView(u)}
-                  className="shrink-0 rounded-xl px-3 py-3 text-sm font-semibold text-white/60 transition hover:bg-white/10 hover:text-white">
+                  className="shrink-0 rounded-md px-3 py-3 text-body font-semibold text-fg-2 transition hover:bg-fill hover:text-fg">
                   Bearbeiten
                 </button>
               </div>
             );
           })}
           <button type="button" onClick={() => choose('')} aria-pressed={owner === ''} className={rowBtn}>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/5 text-white/40">–</span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-fill text-fg-2">–</span>
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">Niemand</span>
-              <span className="block text-xs text-white/50">z. B. das Wohnzimmer-Tablet – ohne Namen begrüßen</span>
+              <span className="block text-meta text-fg-2">z. B. das Wohnzimmer-Tablet – ohne Namen begrüßen</span>
             </span>
-            {owner === '' && <Check size={20} className="shrink-0 text-accent" />}
+            {owner === '' && <Check size={20} className="shrink-0 text-fg" />}
           </button>
           <button type="button" onClick={() => setView('add')}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 py-3 font-semibold text-white/80 transition hover:bg-white/5">
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-line py-3 font-semibold text-fg transition hover:bg-fill">
             <Plus size={18} /> Benutzer hinzufügen
           </button>
         </div>

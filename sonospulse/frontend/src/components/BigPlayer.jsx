@@ -1,22 +1,26 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSwipe } from '../lib/gestures.js';
-import { Chevron } from './Icons.jsx';
+import { Sheet } from './Controls.jsx';
+import { Chevron, Mic, Moon, QueueIcon, Speaker } from './Icons.jsx';
 import { LyricsBody } from './Lyrics.jsx';
+import NowPlaying from './NowPlaying.jsx';
 import { QueueList } from './QueueSheet.jsx';
-import RoomsPanel from './RoomsPanel.jsx';
-
-const TABS = [['queue', 'Als Nächstes'], ['lyrics', 'Songtext'], ['rooms', 'Räume']];
+import RoomList from './RoomList.jsx';
+import SleepTimer, { sleepText } from './SleepTimer.jsx';
+import { TextTabs } from './ui.jsx';
 
 /**
- * 2.4: full-screen player that slides up from the mini player.
- * Swipe down = close, swipe left/right on the player side = next/previous song.
- * On wide screens a side panel shows the queue, lyrics or rooms.
+ * 2.4: full-screen player that slides up from the player line. 3.0: the one place where colour takes over –
+ * a flat, dark tone from the cover. Swipe down = close, left/right = next/previous song.
+ * Phone: queue, lyrics, rooms and sleep timer are four words at the bottom; wide screens keep them open beside the cover.
  */
-export default function BigPlayer({ open, onClose, wide, nowPlaying, np, lyrics, lyricsOn = true, clockOffset, state, command, onError }) {
+export default function BigPlayer({ open, onClose, wide, np, group, lyrics, lyricsOn = true, clockOffset, state, command, onError, tones,
+  sleepTimer, sleepOn, onVolume, solo, setSolo }) {
   const [pick, setTab] = useState('queue');
-  const tabs = TABS.filter(([id]) => id !== 'lyrics' || lyricsOn); // 2.18: Songtexte switched off
-  const tab = tabs.some(([id]) => id === pick) ? pick : 'queue';
+  const [sheet, setSheet] = useState(null); // 'queue' | 'lyrics' | 'rooms' | 'sleep'
+  const panels = [['queue', 'Als Nächstes', QueueIcon], ['lyrics', 'Songtext', Mic], ['rooms', 'Räume', Speaker]].filter(([id]) => id !== 'lyrics' || lyricsOn);
+  const tab = panels.some(([id]) => id === pick) ? pick : 'queue';
   const run = (action) => command('transport', { action }).catch(onError);
   const { handlers, offset } = useSwipe({
     onSwipe: (dir) => {
@@ -26,61 +30,72 @@ export default function BigPlayer({ open, onClose, wide, nowPlaying, np, lyrics,
     },
   });
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) { setSheet(null); return undefined; }
     const onKey = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
+  // the music ended while the player was open: nothing left to show here
+  useEffect(() => { if (open && !np?.title) onClose(); }, [open, np?.title, onClose]);
 
+  const vars = { '--page': tones.page, '--fill': tones.fill, '--fill-2': tones.fill2, '--fg-2': '208 208 214' };
   const dragY = Math.max(0, offset.y);
   const dragging = offset.x !== 0 || offset.y !== 0;
+  const body = (id) => (
+    id === 'queue' ? <QueueList queue={state?.queue} onError={onError} playing={np?.playing} />
+      : id === 'lyrics' ? <LyricsBody np={np} lyrics={lyrics} clockOffset={clockOffset} active wide={wide} />
+        : id === 'rooms' ? <RoomList state={state} command={command} onError={onError} solo={solo} setSolo={setSolo} onDone={() => setSheet(null)} />
+          : <SleepTimer timer={sleepTimer} clockOffset={clockOffset} groupName={group?.name} command={command} onError={onError} onDone={() => setSheet(null)} />
+  );
+  const sleeping = sleepText(sleepTimer, clockOffset);
 
   return createPortal(
-    <div aria-hidden={!open}
-      className={`fixed inset-0 z-40 flex flex-col bg-ink/75 backdrop-blur-2xl ${open ? '' : 'pointer-events-none'}`}
+    <div aria-hidden={!open} className={`dark-scope fixed inset-0 z-40 flex flex-col bg-page text-fg ${open ? '' : 'pointer-events-none'}`}
       style={{
+        ...vars,
         transform: open ? `translateY(${dragY}px)` : 'translateY(100%)',
-        // 2.8: hidden once it has slid away – no blur layer kept alive, not reachable with Tab
-        visibility: open ? 'visible' : 'hidden',
-        transition: dragging ? 'none'
-          : `transform .38s cubic-bezier(.22,.61,.36,1), visibility 0s linear ${open ? '0s' : '.38s'}`,
+        visibility: open ? 'visible' : 'hidden', // not reachable with Tab, nothing painted once it has slid away
+        transition: dragging ? 'none' : `transform .28s cubic-bezier(.2,.7,.2,1), background-color .6s, visibility 0s linear ${open ? '0s' : '.28s'}`,
       }}>
-      <div className="absolute inset-0 bg-accent/10" />
-      <div className="pt-safe relative flex items-center justify-between px-4 pb-1 sm:px-6" {...handlers} style={{ touchAction: 'none' }}>
-        <button type="button" aria-label="Player schließen" onClick={onClose} className="btn-icon h-11 w-11"><Chevron size={24} /></button>
-        <div className="mx-auto h-1.5 w-12 rounded-full bg-white/25" />
-        <span className="h-11 w-11" />
+      <div className="pt-safe relative shrink-0" {...handlers} style={{ touchAction: 'none' }}>
+        <div className={`flex h-14 items-center justify-between ${wide ? 'px-8' : 'px-3'}`}>
+          <button type="button" aria-label="Player schließen" onClick={onClose} className="btn-icon h-11 w-11"><Chevron size={26} /></button>
+          <span className="min-w-0 truncate text-body font-semibold">{group?.name}</span>
+          {wide && sleepOn ? (
+            <button type="button" onClick={() => setSheet('sleep')} className="btn bg-transparent"><Moon size={20} /> {sleeping ?? 'Schlafen'}</button>
+          ) : <span className="h-11 w-11" />}
+        </div>
       </div>
       {open && (
-        <div className={`relative min-h-0 flex-1 ${wide ? 'grid grid-cols-[minmax(0,1.1fr)_minmax(380px,1fr)] gap-8 px-8 pb-8' : 'overflow-y-auto px-4 pb-8'}`}>
-          <div className={`flex items-center justify-center ${wide ? 'min-h-0' : 'min-h-full py-2'}`} {...handlers} style={{ touchAction: wide ? 'none' : 'pan-y' }}>
-            <div className="w-full" style={{
-              transform: `translateX(${offset.x}px)`,
-              opacity: offset.x ? Math.max(0.4, 1 - Math.abs(offset.x) / 300) : 1,
-              transition: dragging ? 'none' : 'transform .25s cubic-bezier(.22,.61,.36,1), opacity .25s',
-            }}>
-              {nowPlaying}
+        <div className={`min-h-0 flex-1 ${wide ? 'grid grid-cols-[minmax(0,1.1fr)_minmax(360px,1fr)] gap-12 px-12 pb-10' : 'flex flex-col px-6'}`}>
+          <div className="min-h-0 flex-1" {...handlers} style={{ touchAction: 'none' }}>
+            <div className="h-full" style={{
+              transform: offset.x ? `translateX(${offset.x}px)` : undefined, opacity: offset.x ? Math.max(0.4, 1 - Math.abs(offset.x) / 300) : 1,
+              transition: dragging ? 'none' : 'transform .2s cubic-bezier(.2,.7,.2,1), opacity .2s' }}>
+              <NowPlaying np={np} group={group} clockOffset={clockOffset} command={command} onError={onError} onVolume={onVolume} wide={wide} />
             </div>
           </div>
-          {wide && (
-            <div className="surface flex min-h-0 flex-col rounded-[28px] p-4">
-              <div className="segmented mb-3 flex gap-1 rounded-2xl p-1">
-                {tabs.map(([id, label]) => (
-                  <button key={id} type="button" onClick={() => setTab(id)}
-                    className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${tab === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-1">
-                {tab === 'queue' && <QueueList queue={state?.queue} onError={onError} playing={np?.playing} />}
-                {tab === 'lyrics' && <LyricsBody np={np} lyrics={lyrics} clockOffset={clockOffset} active height="max-h-none" />}
-                {tab === 'rooms' && <RoomsPanel state={state} command={command} onError={onError} />}
-              </div>
+          {wide ? (
+            <div className="flex min-h-0 flex-col">
+              <TextTabs tabs={panels} value={tab} onChange={setTab} label="Neben dem Cover" className="mb-2 shrink-0" />
+              <div className="scroll-thin min-h-0 flex-1 overflow-y-auto pr-3">{body(tab)}</div>
+            </div>
+          ) : (
+            <div className={`pb-safe grid shrink-0 ${sleepOn && lyricsOn ? 'grid-cols-4' : 'grid-cols-3'}`}>
+              {[...panels, ...(sleepOn ? [['sleep', sleeping ?? 'Schlafen', Moon]] : [])].map(([id, label, Icon]) => (
+                <button key={id} type="button" onClick={() => setSheet(id)}
+                  className={`flex h-16 flex-col items-center justify-center gap-1 text-meta font-semibold transition ${id === 'sleep' && sleepTimer ? 'text-fg' : 'text-fg-2 hover:text-fg'}`}>
+                  <Icon size={22} /> <span className="tabular-nums">{label}</span>
+                </button>
+              ))}
             </div>
           )}
         </div>
       )}
+      <Sheet open={open && Boolean(sheet)} onClose={() => setSheet(null)} dark tones={vars}
+        title={{ queue: 'Als Nächstes', lyrics: np?.title, rooms: group?.name, sleep: 'Schlafen' }[sheet]}>
+        {sheet && body(sheet)}
+      </Sheet>
     </div>,
     document.body,
   );

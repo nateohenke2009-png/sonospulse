@@ -20,7 +20,8 @@ export function useSwipe({ onSwipe, onTap, threshold = 70, axes = 'xy' } = {}) {
   const handlers = {
     onPointerDown: (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (e.target.closest?.(INTERACTIVE)) return;
+      const own = e.target.closest?.(INTERACTIVE);
+      if (own && !own.matches('[data-swipe]')) return; // data-swipe: a button (for keyboards) that is part of the swipe area
       s.current = { x: e.clientX, y: e.clientY, lock: null, id: e.pointerId };
     },
     onPointerMove: (e) => {

@@ -9,8 +9,8 @@ const FALLBACK_REDIRECT = 'http://127.0.0.1:8077/api/spotify/callback';
 function Step({ n, children }) {
   return (
     <li className="flex gap-3">
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold">{n}</span>
-      <div className="min-w-0 flex-1 text-sm text-white/75">{children}</div>
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-fill text-meta font-bold">{n}</span>
+      <div className="min-w-0 flex-1 text-body text-fg">{children}</div>
     </li>
   );
 }
@@ -84,30 +84,30 @@ export default function SpotifySetup({ open, onClose, onChanged }) {
     }
   };
 
-  const field = 'w-full select-text rounded-xl bg-white/10 px-3 py-2.5 text-sm outline-none ring-1 ring-white/10 focus:ring-accent';
-  const primary = 'rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black transition active:scale-95 disabled:opacity-40';
+  const field = 'w-full select-text rounded-md bg-fill px-3 py-2.5 text-body outline-none focus:ring-fg';
+  const primary = 'rounded-md bg-fill-2 px-4 py-2.5 text-body font-semibold text-page transition disabled:opacity-40';
 
   return (
     <Sheet open={open} onClose={onClose} title="Eigene Spotify-Verbindung">
       {st?.connected && !redo ? (
         <div>
-          <div className="rounded-2xl bg-emerald-500/15 p-4 text-sm text-emerald-200">
+          <div className="rounded-md bg-fill p-4 text-body text-fg">
             <b>Verbunden{st.user ? ` als ${st.user}` : ''} ✓</b> – Bibliothek, Suche und Playlists laufen über deine eigene
             Spotify-App (Client-ID {st.client_id}). Kein „Spotify bremst“ mehr.
           </div>
           <div className="mt-4 flex gap-2">
-            <button type="button" onClick={() => setRedo(true)} className="flex-1 rounded-xl bg-white/10 py-2.5 text-sm font-semibold ring-1 ring-white/10">Neu verbinden</button>
-            <button type="button" onClick={disconnect} className="flex-1 rounded-xl bg-white/10 py-2.5 text-sm font-semibold text-red-300 ring-1 ring-white/10">Trennen</button>
+            <button type="button" onClick={() => setRedo(true)} className="flex-1 rounded-md bg-fill py-2.5 text-body font-semibold">Neu verbinden</button>
+            <button type="button" onClick={disconnect} className="flex-1 rounded-md bg-fill py-2.5 text-body font-semibold text-bad">Trennen</button>
           </div>
         </div>
       ) : (
         <>
-          <p className="mb-4 text-sm text-white/60">
+          <p className="mb-4 text-body text-fg-2">
             Einmalig ca. 5 Minuten, am besten am <b>PC</b>. Danach hat SonosPulse eigene Spotify-Limits – Abspielen bleibt wie bisher.
           </p>
           <ol className="space-y-4">
             <Step n={1}>
-              <a href={DASHBOARD} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent underline">
+              <a href={DASHBOARD} target="_blank" rel="noopener noreferrer" className="font-semibold text-fg underline">
                 developer.spotify.com/dashboard
               </a>{' '}
               öffnen und mit deinem Spotify-Konto anmelden → <b>„Create app“</b>. Name z. B. „SonosPulse“, Beschreibung beliebig.
@@ -115,8 +115,8 @@ export default function SpotifySetup({ open, onClose, onChanged }) {
             <Step n={2}>
               Bei <b>„Redirect URIs“</b> genau diese Adresse eintragen und auf <b>„Add“</b> tippen:
               <div className="mt-2 flex items-center gap-2">
-                <code className="min-w-0 flex-1 select-all truncate rounded-lg bg-black/40 px-2 py-1.5 font-mono text-xs">{redirect}</code>
-                <button type="button" onClick={copy} className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold ring-1 ring-white/10">
+                <code className="min-w-0 flex-1 select-all truncate rounded-md bg-page/80 px-2 py-1.5 font-mono text-meta">{redirect}</code>
+                <button type="button" onClick={copy} className="shrink-0 rounded-md bg-fill px-3 py-1.5 text-meta font-semibold">
                   {copied ? 'Kopiert ✓' : 'Kopieren'}
                 </button>
               </div>
@@ -133,14 +133,14 @@ export default function SpotifySetup({ open, onClose, onChanged }) {
               <>
                 <Step n={5}>
                   <a href={auth.authorize_url} target="_blank" rel="noopener noreferrer"
-                    className="inline-block rounded-xl bg-[#1db954] px-4 py-2.5 text-sm font-semibold text-pure-black">
+                    className="inline-block rounded-md bg-[#1db954] px-4 py-2.5 text-body font-semibold text-pure-black">
                     Bei Spotify anmelden
                   </a>
                   <div className="mt-1">… und dort <b>„Agree“</b> tippen.</div>
                 </Step>
                 <Step n={6}>
                   Danach zeigt der Browser <b>„Seite nicht erreichbar“</b> – das ist richtig so. Die <b>komplette Adresse aus der
-                  Adresszeile</b> kopieren (beginnt mit <code className="font-mono text-xs">http://127.0.0.1</code>) und hier einfügen:
+                  Adresszeile</b> kopieren (beginnt mit <code className="font-mono text-meta">http://127.0.0.1</code>) und hier einfügen:
                   <div className="mt-2 flex gap-2">
                     <input value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="http://127.0.0.1:8077/api/spotify/callback?code=…" className={field} />
                     <button type="button" onClick={finish} disabled={busy || !pasted.trim()} className={primary}>Verbinden</button>
@@ -149,13 +149,13 @@ export default function SpotifySetup({ open, onClose, onChanged }) {
               </>
             )}
           </ol>
-          <p className="mt-4 text-xs text-white/45">
+          <p className="mt-4 text-meta text-fg-2">
             Spotify gibt neuen Apps keinen Zugriff mehr auf seine automatischen Playlists (Daily Mix, Mix der Woche). Deine
             eigenen Playlists, Lieblingssongs, Alben und die Suche gehen.
           </p>
         </>
       )}
-      {err && <p className="mt-4 rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-200">{err}</p>}
+      {err && <p className="mt-4 rounded-md bg-fill px-3 py-2 text-body text-bad">{err}</p>}
     </Sheet>
   );
 }

@@ -4,14 +4,14 @@ import { copyText } from '../lib/clipboard.js';
 import { Sheet } from './Controls.jsx';
 
 const CONSOLE = 'https://console.cloud.google.com/';
-const field = 'w-full select-text rounded-xl bg-white/10 px-3 py-2.5 text-sm outline-none ring-1 ring-white/10 focus:ring-accent';
-const primary = 'rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-black transition active:scale-95 disabled:opacity-40';
+const field = 'w-full select-text rounded-md bg-fill px-3 py-2.5 text-body outline-none focus:ring-fg';
+const primary = 'rounded-md bg-fill-2 px-4 py-2.5 text-body font-semibold text-page transition disabled:opacity-40';
 
 function Step({ n, children }) {
   return (
     <li className="flex gap-3">
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold">{n}</span>
-      <div className="min-w-0 flex-1 text-sm text-white/75">{children}</div>
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-fill text-meta font-bold">{n}</span>
+      <div className="min-w-0 flex-1 text-body text-fg">{children}</div>
     </li>
   );
 }
@@ -67,24 +67,24 @@ export default function YtGoogleSetup({ open, onClose, onChanged }) {
     <Sheet open={open} onClose={onClose} title="Google-App für YouTube Music">
       {st?.configured && !redo ? (
         <div>
-          <div className="rounded-2xl bg-emerald-500/15 p-4 text-sm text-emerald-200">
+          <div className="rounded-md bg-fill p-4 text-body text-fg">
             <b>Eingerichtet ✓</b> (Client-ID {st.client_id}). Profile melden sich jetzt im YouTube-Reiter unter
             „＋ Profil“ bzw. „neu anmelden“ → „Mit Google“ per Code an – ohne Cookie.
           </div>
           <div className="mt-4 flex gap-2">
-            <button type="button" onClick={() => setRedo(true)} className="flex-1 rounded-xl bg-white/10 py-2.5 text-sm font-semibold ring-1 ring-white/10">Ändern</button>
-            <button type="button" onClick={remove} className="flex-1 rounded-xl bg-white/10 py-2.5 text-sm font-semibold text-red-300 ring-1 ring-white/10">Entfernen</button>
+            <button type="button" onClick={() => setRedo(true)} className="flex-1 rounded-md bg-fill py-2.5 text-body font-semibold">Ändern</button>
+            <button type="button" onClick={remove} className="flex-1 rounded-md bg-fill py-2.5 text-body font-semibold text-bad">Entfernen</button>
           </div>
         </div>
       ) : (
         <>
-          <p className="mb-4 text-sm text-white/60">
+          <p className="mb-4 text-body text-fg-2">
             <b>Einmalig</b> ca. 10 Minuten, am besten am <b>PC</b>. Kostenlos, keine Kreditkarte nötig. Danach hält die
             YouTube-Anmeldung dauerhaft.
           </p>
           <ol className="space-y-4">
             <Step n={1}>
-              <a href={CONSOLE} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent underline">console.cloud.google.com</a>{' '}
+              <a href={CONSOLE} target="_blank" rel="noopener noreferrer" className="font-semibold text-fg underline">console.cloud.google.com</a>{' '}
               öffnen, mit deinem Google-Konto anmelden. Oben auf die Projektauswahl → <b>„Neues Projekt“</b> → Name
               „SonosPulse“ → <b>Erstellen</b>. Danach oben das neue Projekt auswählen.
             </Step>
@@ -98,7 +98,7 @@ export default function YtGoogleSetup({ open, onClose, onChanged }) {
             </Step>
             <Step n={4}>
               Links <b>„Zielgruppe“</b> → <b>„App veröffentlichen“</b> → bestätigen (Status „In Produktion“).
-              <span className="text-white/55"> Wichtig: Sonst beendet Google die Anmeldung nach 7 Tagen.</span>
+              <span className="text-fg-2"> Wichtig: Sonst beendet Google die Anmeldung nach 7 Tagen.</span>
             </Step>
             <Step n={5}>
               Links <b>„Clients“</b> → <b>„Client erstellen“</b> → Anwendungstyp <b>„Fernseher und Geräte mit eingeschränkter
@@ -117,13 +117,13 @@ export default function YtGoogleSetup({ open, onClose, onChanged }) {
               </div>
             </Step>
           </ol>
-          <p className="mt-4 text-xs text-white/45">
+          <p className="mt-4 text-meta text-fg-2">
             Die Google-App gehört nur dir; Client-ID und Schlüssel bleiben auf deinem Home Assistant. Beim Anmelden
             sagt Google „Diese App wurde nicht überprüft“ – das ist bei eigenen Apps normal.
           </p>
         </>
       )}
-      {err && <p className="mt-4 rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-200">{err}</p>}
+      {err && <p className="mt-4 rounded-md bg-fill px-3 py-2 text-body text-bad">{err}</p>}
     </Sheet>
   );
 }
@@ -179,7 +179,7 @@ export function GoogleLogin({ profile, onDone }) {
   if (st && !st.configured) {
     return (
       <div>
-        <p className="mb-3 text-sm text-white/65">
+        <p className="mb-3 text-body text-fg-2">
           Für die Anmeldung mit Google braucht SonosPulse einmalig eine eigene, kostenlose <b>Google-App</b> (ca. 10 Minuten
           am PC). Danach meldet sich jedes Profil nur noch mit einem Code an – und bleibt angemeldet.
         </p>
@@ -192,7 +192,7 @@ export function GoogleLogin({ profile, onDone }) {
     <div>
       {!code ? (
         <>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="yt-gname">Name</label>
+          <label className="mb-1 block text-meta font-semibold text-fg-2" htmlFor="yt-gname">Name</label>
           <input id="yt-gname" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="z. B. Nate"
             className={`${field} mb-3`} />
           <button type="button" onClick={start} disabled={busy || !name.trim() || !st} className={`${primary} w-full`}>
@@ -201,26 +201,26 @@ export function GoogleLogin({ profile, onDone }) {
         </>
       ) : (
         <div className="text-center">
-          <p className="text-sm text-white/65">Auf dem Handy oder PC öffnen:</p>
+          <p className="text-body text-fg-2">Auf dem Handy oder PC öffnen:</p>
           <a href={code.verification_url} target="_blank" rel="noopener noreferrer"
-            className="mt-1 inline-block text-lg font-semibold text-accent underline">{code.verification_url.replace(/^https?:\/\/(www\.)?/, '')}</a>
-          <p className="mt-3 text-sm text-white/65">und diesen Code eingeben:</p>
+            className="mt-1 inline-block text-head font-semibold text-fg underline">{code.verification_url.replace(/^https?:\/\/(www\.)?/, '')}</a>
+          <p className="mt-3 text-body text-fg-2">und diesen Code eingeben:</p>
           <button type="button" onClick={copy} title="Kopieren"
-            className="mt-1 select-all rounded-2xl bg-white/10 px-5 py-3 font-mono text-3xl font-bold tracking-widest ring-1 ring-white/15">
+            className="mt-1 select-all rounded-md bg-fill px-5 py-3 font-mono text-title font-bold">
             {code.user_code}
           </button>
-          <p className="mt-1 h-4 text-xs text-white/45">{copied ? 'Kopiert ✓' : 'Antippen zum Kopieren'}</p>
-          <ol className="mx-auto mt-3 max-w-sm list-decimal space-y-1 pl-5 text-left text-xs text-white/60">
+          <p className="mt-1 h-4 text-meta text-fg-2">{copied ? 'Kopiert ✓' : 'Antippen zum Kopieren'}</p>
+          <ol className="mx-auto mt-3 max-w-sm list-decimal space-y-1 pl-5 text-left text-meta text-fg-2">
             <li>Das Google-Konto für <b>{name}</b> wählen.</li>
             <li>Kommt „Google hat diese App nicht überprüft“: <b>„Erweitert“</b> → <b>„Zu SonosPulse (unsicher)“</b> – es ist deine eigene App.</li>
             <li>Zugriff erlauben. SonosPulse merkt es von selbst.</li>
           </ol>
-          <div className="mt-4 flex items-center justify-center gap-2 text-sm text-white/55">
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-white/70" /> Warte auf die Bestätigung …
+          <div className="mt-4 flex items-center justify-center gap-2 text-body text-fg-2">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-white/70" /> Warte auf die Bestätigung …
           </div>
         </div>
       )}
-      {err && <p className="mt-3 rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-200">{err}</p>}
+      {err && <p className="mt-3 rounded-md bg-fill px-3 py-2 text-body text-bad">{err}</p>}
     </div>
   );
 }

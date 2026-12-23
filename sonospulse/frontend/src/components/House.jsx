@@ -55,9 +55,9 @@ export function useHouse() {
 function Plate({ name }) {
   return (
     <div className="absolute inset-0 flex items-center justify-center">
-      <div className="h-[78%] w-[88%] rounded-[28px] border border-white/15 bg-white/[0.04]"
+      <div className="h-[78%] w-[88%] rounded-md border border-line bg-fill"
         style={{ backgroundImage: 'linear-gradient(rgb(var(--fg) / .06) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--fg) / .06) 1px, transparent 1px)', backgroundSize: '40px 40px' }}>
-        <div className="p-4 text-sm font-semibold text-white/30">{name}</div>
+        <div className="p-4 text-body font-semibold text-fg-2">{name}</div>
       </div>
     </div>
   );
@@ -124,11 +124,11 @@ function CastMarker({ dev, pos, verbund, readOnly, onSelect }) {
       title={verbund ? `${dev.name} · im Verbund „${verbund.name}“` : `${dev.name} · in keinem Verbund`}
       className={`absolute z-10 flex gap-1 outline-none ${edgeX} ${edgeY}`}
       style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%` }}>
-      <span className={`flex h-7 w-7 items-center justify-center rounded-full ring-2 ${
-        playing ? 'bg-accent text-black ring-white' : 'bg-black/60 text-white ring-white/40'}`}>
+      <span className={`flex h-7 w-7 items-center justify-center rounded-full ${
+ playing ? 'bg-fg text-page' : 'bg-page/80 text-fg'}`}>
         <MemberIcon device={dev} size={14} />
       </span>
-      <span className="max-w-[9rem] truncate rounded-lg bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold backdrop-blur">{dev.name}</span>
+      <span className="max-w-[9rem] truncate rounded-md bg-page/80 px-1.5 py-0.5 text-meta font-semibold">{dev.name}</span>
     </button>
   );
 }
@@ -209,23 +209,23 @@ function Marker({ uid, pos, state, selected, onSelect, onToggleGroup, readOnly, 
       {playing ? (
         <span className="relative flex h-12 w-12 items-center justify-center lg:h-14 lg:w-14">
           <SoundWaves rgb={rgb} volume={verbund ? verbund.volume : (g?.volume ?? sp.volume)} />
-          <span className={`relative h-full w-full overflow-hidden rounded-full ring-[3px] ${selected ? 'ring-white' : 'ring-accent'} shadow-cover`}
+          <span className={`relative h-full w-full overflow-hidden rounded-full ${selected ? '' : ''}`}
             style={!selected && rgb ? { '--tw-ring-color': `rgb(${rgb})` } : undefined}>
             {t.cover ? <img src={artUrl(t.cover)} alt="" className="h-full w-full object-cover" draggable={false} />
-              : <span className="block h-full w-full bg-accent" />}
+              : <span className="block h-full w-full bg-fill-2" />}
           </span>
         </span>
       ) : hasArea ? null : (
-        <span className={`h-4 w-4 rounded-full ring-2 ${selected ? 'bg-white ring-white' : active ? 'bg-accent ring-white/80' : 'bg-white/70 ring-black/40'}`} />
+        <span className={`h-4 w-4 rounded-full ${selected ? 'bg-fg' : active ? 'bg-fill-2' : 'bg-fill'}`} />
       )}
-      <span className={`max-w-[8.5rem] rounded-xl px-2 py-1 text-center leading-tight backdrop-blur sm:max-w-[11rem] ${playing ? 'bg-black/70' : 'bg-black/50'} ${mine ? 'ring-2 ring-accent' : ''}`}>
-        <span className="flex items-center justify-center gap-1 truncate text-xs font-semibold">
-          {crown && <Crown size={11} className="shrink-0 text-accent" aria-label="Chef der Gruppe" />}
+      <span className={`max-w-[8.5rem] rounded-md px-2 py-1 text-center leading-tight sm:max-w-[11rem] ${playing ? 'bg-page/80' : 'bg-page/80'} ${mine ? '' : ''}`}>
+        <span className="flex items-center justify-center gap-1 truncate text-meta font-semibold">
+          {crown && <Crown size={11} className="shrink-0 text-fg" aria-label="Chef der Gruppe" />}
           <span className="truncate">{verbund ? verbund.name : sp.name}</span>
-          {playing && <span className={`shrink-0 font-medium tabular-nums text-accent ${titleLine ? 'sm:hidden' : ''}`}>{vol}</span>}
+          {playing && <span className={`shrink-0 font-medium tabular-nums text-fg ${titleLine ? 'sm:hidden' : ''}`}>{vol}</span>}
         </span>
         {/* 2.26: the song only once per group (on the Chef) and not on the phone – labels used to cover each other */}
-        {titleLine && <span className="hidden truncate text-[11px] text-accent sm:block">{t.title} · {vol}</span>}
+        {titleLine && <span className="hidden truncate text-meta text-fg sm:block">{t.title} · {vol}</span>}
       </span>
     </button>
   );
@@ -236,16 +236,16 @@ function FloorSwitcher({ floors, index, setIndex, playingFloors }) {
   return (
     <div className="order-first flex flex-wrap items-center justify-center gap-2 sm:order-none sm:flex-col sm:flex-nowrap">
       <button type="button" aria-label="Stockwerk hoch" disabled={index <= 0} onClick={() => setIndex(index - 1)}
-        className="btn-icon hidden h-10 w-10 text-white/70 disabled:opacity-20 sm:inline-flex"><Up /></button>
+        className="btn-icon hidden h-10 w-10 text-fg-2 disabled:opacity-20 sm:inline-flex"><Up /></button>
       {floors.map((f, i) => (
         <button key={f.id} type="button" onClick={() => setIndex(i)}
-          className={`relative min-w-[3.25rem] rounded-full px-3 py-1.5 text-xs font-semibold transition ${i === index ? 'bg-white text-black' : 'bg-white/10 text-white/70'}`}>
+          className={`relative min-w-[3.25rem] rounded-full px-3 py-1.5 text-meta font-semibold transition ${i === index ? 'bg-fg text-page' : 'bg-fill text-fg-2'}`}>
           <span className="block max-w-[7rem] truncate">{f.name}</span>
-          {playingFloors.has(f.id) && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-ink" />}
+          {playingFloors.has(f.id) && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-fill-2" />}
         </button>
       ))}
       <button type="button" aria-label="Stockwerk runter" disabled={index >= floors.length - 1} onClick={() => setIndex(index + 1)}
-        className="btn-icon hidden h-10 w-10 text-white/70 disabled:opacity-20 sm:inline-flex"><Down /></button>
+        className="btn-icon hidden h-10 w-10 text-fg-2 disabled:opacity-20 sm:inline-flex"><Down /></button>
     </div>
   );
 }
@@ -259,7 +259,7 @@ function FloorCanvas({ floor, children, canvasRef, maxH = 'calc(100vh - 300px)',
   const plan = hasPlan(floor);
   const showImg = src && (edit || !floor.hide_image);
   return (
-    <div ref={canvasRef} className={`relative mx-auto w-full select-none ${edit ? 'rounded-lg ring-1 ring-white/15' : ''}`}
+    <div ref={canvasRef} className={`relative mx-auto w-full select-none ${edit ? 'rounded-md' : ''}`}
       style={{
         aspectRatio: ratio,
         maxWidth: `calc(${maxH} * ${ratio})`,
@@ -301,27 +301,27 @@ function RoomBar({ uid, state, command, onError, onClose }) {
     setBusy(key);
     try { await command(action, { uid }); } catch (e) { onError(e); } finally { setBusy(null); }
   };
-  const chip = 'chip bg-white/10 px-3 py-2 text-sm ring-1 ring-white/10 transition active:scale-[0.97] disabled:opacity-50';
+  const chip = 'chip bg-fill px-3 py-2 text-body transition disabled:opacity-50';
   return (
-    <div className="glass-strong animate-in relative mt-3 flex flex-wrap items-center gap-3 rounded-2xl p-3">
+    <div className="bg-fill animate-in relative mt-3 flex flex-wrap items-center gap-3 rounded-md p-3">
       <div className="min-w-0 flex-1 basis-full pr-9 sm:basis-0 sm:pr-0">
         <div className="flex items-center gap-1.5 truncate font-semibold">
-          {unit?.chef && <Crown size={14} className="shrink-0 text-accent" />}
+          {unit?.chef && <Crown size={14} className="shrink-0 text-fg" />}
           <span className="truncate">{v ? v.name : sp.name}</span>
         </div>
-        <div className="truncate text-xs text-white/55">
+        <div className="truncate text-meta text-fg-2">
           {playing && t.title ? `${t.title}${t.artist ? ` · ${t.artist}` : ''}` : 'frei'}
           {unit ? (unit.chef ? ' · Chef der Gruppe' : ` · spielt mit in „${g.name}“`) : ''}
         </div>
         {unit && mine && (
-          <div className="mt-0.5 text-[11px] text-white/55">
+          <div className="mt-0.5 text-meta text-fg-2">
             {unit.chef ? 'Neue Musik läuft in der ganzen Gruppe.' : 'Neue Musik läuft nur hier – die Gruppe spielt weiter.'}
           </div>
         )}
       </div>
       <button type="button" aria-label={playing ? 'Pause' : 'Wiedergabe'}
         onClick={() => command('transport', { action: playing ? 'pause' : 'play', uid }).catch(onError)}
-        className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-black transition active:scale-95">
+        className="flex h-10 w-10 items-center justify-center rounded-full bg-fg text-page transition ">
         {playing ? <Pause size={18} /> : <Play size={18} className="translate-x-[1px]" />}
       </button>
       <div className="min-w-0 flex-1 sm:w-52 sm:flex-none">
@@ -335,7 +335,7 @@ function RoomBar({ uid, state, command, onError, onClose }) {
       {/* 2.26: 👑 moves to this room; the Chef itself can leave too (another room takes over) */}
       {unit && !unit.chef && (
         <button type="button" disabled={!!busy} onClick={() => act('chef', 'make_chef')} className={chip}>
-          {busy === 'chef' ? <Spinner /> : <Crown size={14} className="text-accent" />} Zum Chef
+          {busy === 'chef' ? <Spinner /> : <Crown size={14} className="text-fg" />} Zum Chef
         </button>
       )}
       {unit?.chef && isActiveHere ? (
@@ -348,13 +348,13 @@ function RoomBar({ uid, state, command, onError, onClose }) {
         </button>
       )}
       {mine ? (
-        <span className="chip bg-accent/25 px-3 py-2 text-sm ring-1 ring-accent/50"><Check size={14} /> Dein Raum</span>
+        <span className="chip bg-fill-2 px-3 py-2 text-body"><Check size={14} /> Dein Raum</span>
       ) : (
         <button type="button" onClick={() => command('activate_group', { uid }).catch(onError)}
-          className="chip bg-accent/25 px-3 py-2 text-sm ring-1 ring-accent/50">Hier steuern</button>
+          className="chip bg-fill-2 px-3 py-2 text-body">Hier steuern</button>
       )}
       <button type="button" aria-label="Schließen" onClick={onClose}
-        className="btn-icon absolute right-2 top-2 h-9 w-9 text-white/50 sm:static"><Close size={16} /></button>
+        className="btn-icon absolute right-2 top-2 h-9 w-9 text-fg-2 sm:static"><Close size={16} /></button>
     </div>
   );
 }
@@ -412,20 +412,20 @@ export default function HouseView({ state, command, onError, readOnly = false, m
     command('activate_group', { uid: u }).catch(onError); // 2.12: tapping marks the room for this device
   };
 
-  if (!house) return <div className="skeleton aspect-video w-full rounded-3xl" />;
+  if (!house) return <div className="skeleton aspect-video w-full rounded-md" />;
   if (editing && !readOnly) {
     return <HouseEditor house={house} update={update} state={state} command={command} onError={onError} onDone={() => setEditing(false)} />;
   }
   if (!floors.length) {
     if (readOnly) return null;
     return (
-      <div className="surface rounded-3xl p-8 text-center">
-        <div className="text-xl font-bold">Dein Haus einrichten</div>
-        <p className="mx-auto mt-2 max-w-md text-sm text-white/60">
+      <div className="bg-fill rounded-md p-8 text-center">
+        <div className="text-head font-bold">Dein Haus einrichten</div>
+        <p className="mx-auto mt-2 max-w-md text-body text-fg-2">
           Lege die Stockwerke an, zeichne am PC Wände und Räume (oder lade ein Bild hoch) und zieh deine Räume an die richtige Stelle.
           Danach siehst du hier auf einen Blick, wo was läuft.
         </p>
-        <button type="button" onClick={() => setEditing(true)} className="mt-5 rounded-xl bg-accent px-5 py-3 font-semibold text-black">Haus einrichten</button>
+        <button type="button" onClick={() => setEditing(true)} className="mt-5 rounded-md bg-fill-2 px-5 py-3 font-semibold text-page">Haus einrichten</button>
       </div>
     );
   }
@@ -441,10 +441,10 @@ export default function HouseView({ state, command, onError, readOnly = false, m
       {!readOnly && (
         <div className="mb-2 flex items-baseline justify-between px-1">
           <div>
-            <h3 className="text-2xl font-bold tracking-tight">{floor.name}</h3>
-            <div className="text-xs text-white/50">{playingHere ? `${playingHere} ${playingHere === 1 ? 'Raum spielt' : 'Räume spielen'}` : 'Ruhig hier'}</div>
+            <h3 className="text-title font-bold tracking-tight">{floor.name}</h3>
+            <div className="text-meta text-fg-2">{playingHere ? `${playingHere} ${playingHere === 1 ? 'Raum spielt' : 'Räume spielen'}` : 'Ruhig hier'}</div>
           </div>
-          <button type="button" onClick={() => (onEdit ? onEdit() : setEditing(true))} className="text-sm font-semibold text-white/60 hover:text-white">Bearbeiten</button>
+          <button type="button" onClick={() => (onEdit ? onEdit() : setEditing(true))} className="text-body font-semibold text-fg-2 hover:text-fg">Bearbeiten</button>
         </div>
       )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -455,7 +455,7 @@ export default function HouseView({ state, command, onError, readOnly = false, m
               <GroupLines floor={floor} state={state} named={named} />
               {/* 2.17: speakers of a Verbund shown by name only – just a small dot where each one stands */}
               {named.flatMap((n) => n.here.filter((u) => floor.rooms[u] && !areaOf(floor, u)).map((u) => (
-                <span key={`dot-${u}`} aria-hidden className="pointer-events-none absolute z-[5] h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/45 ring-1 ring-black/30"
+                <span key={`dot-${u}`} aria-hidden className="pointer-events-none absolute z-[5] h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-fill"
                   style={{ left: `${floor.rooms[u][0] * 100}%`, top: `${floor.rooms[u][1] * 100}%` }} />
               )))}
               <CastLines floor={floor} state={state} />
@@ -483,7 +483,7 @@ export default function HouseView({ state, command, onError, readOnly = false, m
         <RoomBar uid={selected} state={state} command={command} onError={onError} onClose={() => setSelected(null)} />
       )}
       {!readOnly && !selected && (
-        <p className="mt-2 px-1 text-xs text-white/40">Raum antippen = dein Raum auf diesem Gerät · gedrückt halten = zu deinem Raum dazu/weg · wischen = Stockwerk wechseln</p>
+        <p className="mt-2 px-1 text-meta text-fg-2">Raum antippen = dein Raum auf diesem Gerät · gedrückt halten = zu deinem Raum dazu/weg · wischen = Stockwerk wechseln</p>
       )}
     </div>
   );
@@ -504,7 +504,7 @@ const TOOLS = [
 function Chip({ on, onClick, children, title }) {
   return (
     <button type="button" title={title} onClick={onClick}
-      className={`chip px-3 py-1.5 text-sm ring-1 ${on ? 'bg-white font-semibold text-black ring-white' : 'bg-white/10 text-white/75 ring-white/10 hover:bg-white/15'}`}>
+      className={`chip px-3 py-1.5 text-body ${on ? 'bg-fg font-semibold text-page' : 'bg-fill text-fg hover:bg-fill'}`}>
       {children}
     </button>
   );
@@ -720,37 +720,37 @@ function HouseEditor({ house, update, state, command, onError, onDone }) {
   return (
     <div>
       <div className="mb-3 flex items-center justify-between px-1">
-        <h3 className="text-2xl font-bold tracking-tight">Haus bearbeiten</h3>
-        <button type="button" onClick={onDone} className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-black">Fertig</button>
+        <h3 className="text-title font-bold tracking-tight">Haus bearbeiten</h3>
+        <button type="button" onClick={onDone} className="rounded-md bg-fg px-4 py-2 text-body font-semibold text-page">Fertig</button>
       </div>
       <div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <div className="space-y-2">
-          <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Stockwerke (oben → unten)</div>
+          <div className="text-meta font-semibold text-fg-2">Stockwerke (oben → unten)</div>
           {floors.map((f, i) => (
-            <div key={f.id} className={`flex items-center gap-1 rounded-xl p-1.5 ring-1 ${i === cur ? 'bg-white/10 ring-accent/60' : 'bg-white/5 ring-white/10'}`}>
+            <div key={f.id} className={`flex items-center gap-1 rounded-md p-1.5 ${i === cur ? 'bg-fill' : 'bg-fill'}`}>
               <input value={f.name} maxLength={30} onFocus={() => setCur(i)} onChange={(e) => patchFloor(f.id, { name: e.target.value })}
-                className="min-w-0 flex-1 select-text rounded-lg bg-transparent px-2 py-1.5 text-sm outline-none focus:bg-white/10" />
-              <button type="button" aria-label="Nach oben" onClick={() => move(i, -1)} className="btn-icon h-8 w-8 text-white/50"><Up size={16} /></button>
-              <button type="button" aria-label="Nach unten" onClick={() => move(i, 1)} className="btn-icon h-8 w-8 text-white/50"><Down size={16} /></button>
-              <button type="button" aria-label="Entfernen" onClick={() => remove(f)} className="btn-icon h-8 w-8 text-white/50 hover:text-red-300"><Close size={14} /></button>
+                className="min-w-0 flex-1 select-text rounded-md bg-transparent px-2 py-1.5 text-body outline-none focus:bg-fill" />
+              <button type="button" aria-label="Nach oben" onClick={() => move(i, -1)} className="btn-icon h-8 w-8 text-fg-2"><Up size={16} /></button>
+              <button type="button" aria-label="Nach unten" onClick={() => move(i, 1)} className="btn-icon h-8 w-8 text-fg-2"><Down size={16} /></button>
+              <button type="button" aria-label="Entfernen" onClick={() => remove(f)} className="btn-icon h-8 w-8 text-fg-2 hover:text-bad"><Close size={14} /></button>
             </div>
           ))}
           <div className="flex gap-1.5">
-            <button type="button" onClick={addFloor} className="chip flex-1 justify-center border border-dashed border-white/25 py-2 text-sm text-white/70">
+            <button type="button" onClick={addFloor} className="chip flex-1 justify-center border border-dashed border-line py-2 text-body text-fg-2">
               <Plus size={14} /> Stockwerk
             </button>
             {floor && hasPlan(floor) && (
               <button type="button" onClick={() => copyFloor(floor)} title="Wände und Räume dieses Stockwerks kopieren"
-                className="chip flex-1 justify-center border border-dashed border-white/25 py-2 text-sm text-white/70">Kopieren</button>
+                className="chip flex-1 justify-center border border-dashed border-line py-2 text-body text-fg-2">Kopieren</button>
             )}
           </div>
 
           {selArea && (
-            <div className="animate-in space-y-2 rounded-2xl bg-white/[0.06] p-3 ring-1 ring-accent/40">
-              <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Raum-Fläche</div>
-              <label className="block text-xs text-white/55">Sonos-Raum
+            <div className="animate-in space-y-2 rounded-md bg-fill p-3">
+              <div className="text-meta font-semibold text-fg-2">Raum-Fläche</div>
+              <label className="block text-meta text-fg-2">Sonos-Raum
                 <select value={selArea.uid} onChange={(e) => linkArea(selArea.id, e.target.value)}
-                  className="mt-1 block w-full rounded-lg bg-white/10 px-2 py-2 text-sm text-white outline-none ring-1 ring-white/10">
+                  className="mt-1 block w-full rounded-md bg-fill px-2 py-2 text-body text-fg outline-none">
                   <option value="" className="bg-ink">– keiner (z. B. Flur) –</option>
                   {(state?.speakers ?? []).map((s) => (
                     <option key={s.uid} value={s.uid} className="bg-ink">
@@ -760,44 +760,44 @@ function HouseEditor({ house, update, state, command, onError, onDone }) {
                 </select>
               </label>
               {!selArea.uid && (
-                <label className="block text-xs text-white/55">Name
+                <label className="block text-meta text-fg-2">Name
                   <input value={selArea.name} maxLength={30} placeholder="z. B. Flur"
                     onChange={(e) => edit((f) => ({ areas: f.areas.map((a) => (a.id === selArea.id ? { ...a, name: e.target.value } : a)) }), false)}
-                    className="mt-1 block w-full select-text rounded-lg bg-white/10 px-2 py-2 text-sm outline-none ring-1 ring-white/10" />
+                    className="mt-1 block w-full select-text rounded-md bg-fill px-2 py-2 text-body outline-none" />
                 </label>
               )}
               <button type="button" onClick={() => { edit((f) => ({ areas: f.areas.filter((a) => a.id !== selArea.id) })); setSel(null); }}
-                className="chip bg-white/10 px-3 py-1.5 text-sm text-red-300 ring-1 ring-white/10">Fläche löschen</button>
+                className="chip bg-fill px-3 py-1.5 text-body text-bad">Fläche löschen</button>
             </div>
           )}
           {selWall && (
-            <div className="animate-in flex items-center justify-between rounded-2xl bg-white/[0.06] p-3 ring-1 ring-accent/40">
-              <span className="text-sm font-semibold">Wand</span>
+            <div className="animate-in flex items-center justify-between rounded-md bg-fill p-3">
+              <span className="text-body font-semibold">Wand</span>
               <button type="button" onClick={() => { edit((f) => ({ walls: f.walls.filter((_, i) => i !== sel.i) })); setSel(null); }}
-                className="chip bg-white/10 px-3 py-1.5 text-sm text-red-300 ring-1 ring-white/10">Löschen</button>
+                className="chip bg-fill px-3 py-1.5 text-body text-bad">Löschen</button>
             </div>
           )}
 
           {floor && (
             <>
-              <div className="pt-3 text-xs font-semibold uppercase tracking-widest text-white/45">Noch nicht platziert</div>
-              <p className="text-xs text-white/40">Auf „{floor.name}“ ziehen – in eine gezeichnete Fläche fallen lassen = Raum gehört zu dieser Fläche.</p>
+              <div className="pt-3 text-meta font-semibold text-fg-2">Noch nicht platziert</div>
+              <p className="text-meta text-fg-2">Auf „{floor.name}“ ziehen – in eine gezeichnete Fläche fallen lassen = Raum gehört zu dieser Fläche.</p>
               <div className="flex flex-wrap gap-1.5">
                 {unplaced.map((s) => (
                   <button key={s.uid} type="button" onPointerDown={startDrag(s.uid)} style={{ touchAction: 'none' }}
-                    className="chip cursor-grab bg-white/10 px-3 py-1.5 text-sm ring-1 ring-white/10 active:cursor-grabbing">{s.name}</button>
+                    className="chip cursor-grab bg-fill px-3 py-1.5 text-body active:cursor-grabbing">{s.name}</button>
                 ))}
                 {unplacedCasts.map((d) => (
                   <button key={d.entity} type="button" onPointerDown={startDrag(d.entity)} style={{ touchAction: 'none' }}
                     title="Mitspieler – neben einen Sonos ziehen, dann spielt er dort mit"
-                    className="chip cursor-grab bg-white/10 px-3 py-1.5 text-sm ring-1 ring-white/10 active:cursor-grabbing">
+                    className="chip cursor-grab bg-fill px-3 py-1.5 text-body active:cursor-grabbing">
                     <MemberIcon device={d} size={14} /> {d.name}
                   </button>
                 ))}
-                {!unplaced.length && !unplacedCasts.length && <span className="text-xs text-white/40">Alle Räume sind platziert ✓</span>}
+                {!unplaced.length && !unplacedCasts.length && <span className="text-meta text-fg-2">Alle Räume sind platziert ✓</span>}
               </div>
               {unplacedCasts.length > 0 && (
-                <p className="text-xs text-white/40">Mitspieler (Nest Mini, Sonos S2) neben einen Sonos ziehen – SonosPulse fragt dann, ob er dort mitspielen soll.</p>
+                <p className="text-meta text-fg-2">Mitspieler (Nest Mini, Sonos S2) neben einen Sonos ziehen – SonosPulse fragt dann, ob er dort mitspielen soll.</p>
               )}
             </>
           )}
@@ -805,7 +805,7 @@ function HouseEditor({ house, update, state, command, onError, onDone }) {
         {floor ? (
           <div>
             <div className="mb-2 flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs text-white/45">Format</span>
+              <span className="mr-1 text-meta text-fg-2">Format</span>
               {ratios.map(([label, v]) => (
                 <Chip key={label} on={!freeRatio && (v ? curRatio && Math.abs(v - curRatio) < 0.01 : !floor.ratio)}
                   onClick={() => { remember(); patchFloor(floor.id, { ratio: v || undefined }); }}>
@@ -813,8 +813,8 @@ function HouseEditor({ house, update, state, command, onError, onDone }) {
                 </Chip>
               ))}
               {freeRatio && <Chip on>Frei {curRatio.toFixed(2)}</Chip>}
-              <span className="mx-1 h-5 w-px bg-white/15" />
-              <label className="chip cursor-pointer bg-white/10 px-3 py-1.5 text-sm text-white/75 ring-1 ring-white/10 hover:bg-white/15">
+              <span className="mx-1 h-5 w-px bg-fill" />
+              <label className="chip cursor-pointer bg-fill px-3 py-1.5 text-body text-fg hover:bg-fill">
                 {uploading ? 'Lade hoch …' : floor.image ? 'Bild ersetzen' : 'Bild als Vorlage'}
                 <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
                   onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
@@ -832,15 +832,15 @@ function HouseEditor({ house, update, state, command, onError, onDone }) {
                 {TOOLS.map(([id, label, key, help]) => (
                   <Chip key={id} on={tool === id} title={`${help} (Taste ${key})`} onClick={() => setTool(id)}>{label}</Chip>
                 ))}
-                <span className="mx-1 h-5 w-px bg-white/15" />
+                <span className="mx-1 h-5 w-px bg-fill" />
                 <Chip on={grid} title="Einrasten am Raster (Taste G) · Alt gedrückt = frei" onClick={() => setGrid((g) => !g)}>Raster</Chip>
                 <Chip title="Rückgängig (Strg+Z)" onClick={undoLast}>↶ Zurück</Chip>
               </div>
             ) : (
-              <p className="mb-2 text-xs text-white/45">Wände und Räume zeichnen geht am PC. Hier kannst du Format, Bild und Räume setzen.</p>
+              <p className="mb-2 text-meta text-fg-2">Wände und Räume zeichnen geht am PC. Hier kannst du Format, Bild und Räume setzen.</p>
             )}
 
-            <div className="surface rounded-3xl p-3">
+            <div className="bg-fill rounded-md p-3">
               <FloorCanvas floor={floor} canvasRef={canvas} maxH="calc(100vh - 360px)" edit grid={grid && pc}>
                 {pc ? (
                   <PlanEditLayer floor={floor} tool={tool} grid={grid} canvasRef={canvas} sel={sel} setSel={setSel} edit={edit} />
@@ -855,28 +855,28 @@ function HouseEditor({ house, update, state, command, onError, onDone }) {
                       style={{ left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%`, touchAction: 'none', pointerEvents: drawing ? 'none' : undefined }}
                       className={`absolute z-10 flex -translate-x-1/2 -translate-y-1/2 cursor-grab flex-col items-center gap-1 ${drag?.uid === uid ? 'opacity-30' : ''}`}>
                       {isCast(uid) ? (
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent text-black ring-2 ring-white"><MemberIcon device={castOf(state, uid)} size={13} /></span>
-                      ) : !areaOf(floor, uid) && <span className="h-4 w-4 rounded-full bg-accent ring-2 ring-white" />}
-                      <span className="rounded-lg bg-black/70 px-2 py-0.5 text-xs font-semibold">{nameOf(uid)}</span>
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-fg text-page"><MemberIcon device={castOf(state, uid)} size={13} /></span>
+                      ) : !areaOf(floor, uid) && <span className="h-4 w-4 rounded-full bg-fill-2" />}
+                      <span className="rounded-md bg-page/80 px-2 py-0.5 text-meta font-semibold">{nameOf(uid)}</span>
                     </button>
                   );
                 })}
                 {pc && (
                   <span role="presentation" title="Format frei ziehen" onPointerDown={startResize}
-                    className="absolute -bottom-2 -right-2 z-30 h-4 w-4 cursor-nwse-resize rounded-[4px] bg-white/80 ring-2 ring-black/30" />
+                    className="absolute -bottom-2 -right-2 z-30 h-4 w-4 cursor-nwse-resize rounded-md bg-fill" />
                 )}
               </FloorCanvas>
             </div>
             {pc && (
-              <p className="mt-2 px-1 text-xs text-white/45">{TOOLS.find((t) => t[0] === tool)[3]} · Strg+Z = zurück · Raum zurück in die Liste: vom Plan wegziehen</p>
+              <p className="mt-2 px-1 text-meta text-fg-2">{TOOLS.find((t) => t[0] === tool)[3]} · Strg+Z = zurück · Raum zurück in die Liste: vom Plan wegziehen</p>
             )}
           </div>
         ) : (
-          <div className="surface flex items-center justify-center rounded-3xl p-10 text-sm text-white/50">Lege zuerst ein Stockwerk an.</div>
+          <div className="bg-fill flex items-center justify-center rounded-md p-10 text-body text-fg-2">Lege zuerst ein Stockwerk an.</div>
         )}
       </div>
       {drag && (
-        <div className="pointer-events-none fixed z-[70] -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent px-3 py-1.5 text-sm font-semibold text-black shadow-xl"
+        <div className="pointer-events-none fixed z-[70] -translate-x-1/2 -translate-y-1/2 rounded-full bg-fill-2 px-3 py-1.5 text-body font-semibold text-page"
           style={{ left: drag.x, top: drag.y }}>
           {nameOf(drag.uid)}
         </div>

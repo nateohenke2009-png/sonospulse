@@ -62,15 +62,15 @@ export function RecapBanner({ state, onOpen }) {
   };
   const cover = data.top_songs?.[0]?.cover;
   return (
-    <div className="dark-scope animate-in relative mb-7 overflow-hidden rounded-[24px] shadow-tile ring-1 ring-white/10">
+    <div className="dark-scope animate-in relative mb-7 overflow-hidden rounded-md">
       <div className="absolute inset-0 bg-gradient-to-br from-accent via-accent/70 to-pure-black/90" />
-      {cover && <img src={artUrl(cover)} alt="" aria-hidden className="absolute -right-6 -top-6 h-44 w-44 rotate-12 rounded-3xl object-cover opacity-60 blur-[1px]" />}
+      {cover && <img src={artUrl(cover)} alt="" aria-hidden className="absolute -right-6 -top-6 h-44 w-44 rotate-12 rounded-md object-cover opacity-60 blur-[1px]" />}
       <div className="absolute inset-0 bg-gradient-to-r from-pure-black/70 via-pure-black/40 to-transparent" />
       <button type="button" onClick={() => { mark(); onOpen(data.month); }} className="relative flex w-full flex-col items-start gap-1 p-5 text-left text-pure-white">
-        <span className="text-xs font-semibold uppercase tracking-widest text-white/80">Dein Monatsrückblick</span>
-        <span className="text-3xl font-bold tracking-tight">Dein {monthName(data.month)} ist da</span>
-        <span className="text-sm text-white/85">{fmtListen(data.minutes)} Musik · {data.songs} Songs · Lieblingsraum {data.rooms?.[0]?.name ?? '—'}</span>
-        <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-pure-white px-4 py-1.5 text-sm font-bold text-pure-black">
+        <span className="text-meta font-semibold text-fg">Dein Monatsrückblick</span>
+        <span className="text-title font-bold tracking-tight">Dein {monthName(data.month)} ist da</span>
+        <span className="text-body text-fg">{fmtListen(data.minutes)} Musik · {data.songs} Songs · Lieblingsraum {data.rooms?.[0]?.name ?? '—'}</span>
+        <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-pure-white px-4 py-1.5 text-body font-bold text-pure-black">
           Ansehen <Chevron size={16} className="-rotate-90" />
         </span>
       </button>
@@ -88,25 +88,25 @@ function Bars({ values, labels, highlight }) {
     <div>
       <div className="flex h-24 items-end gap-[3px]" aria-hidden>
         {values.map((v, i) => (
-          <div key={i} className={`flex-1 rounded-t-[4px] ${i === highlight ? 'bg-accent' : 'bg-white/25'}`}
+          <div key={i} className={`flex-1 rounded-t-md ${i === highlight ? 'bg-fill-2' : 'bg-fill'}`}
             style={{ height: `${Math.max(v ? 6 : 2, (v / max) * 100)}%` }} />
         ))}
       </div>
-      <div className="mt-1 flex justify-between text-[11px] text-white/55">{labels.map((l) => <span key={l}>{l}</span>)}</div>
+      <div className="mt-1 flex justify-between text-meta text-fg-2">{labels.map((l) => <span key={l}>{l}</span>)}</div>
     </div>
   );
 }
 
 function Stat({ value, label }) {
   return (
-    <div className="surface rounded-2xl px-3 py-2.5 text-center">
-      <div className="text-2xl font-bold tabular-nums tracking-tight">{value}</div>
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-white/55">{label}</div>
+    <div className="bg-fill rounded-md px-3 py-2.5 text-center">
+      <div className="text-title font-bold tabular-nums tracking-tight">{value}</div>
+      <div className="text-meta font-semibold text-fg-2">{label}</div>
     </div>
   );
 }
 
-const subhead = 'mb-2 mt-6 text-[11px] font-semibold uppercase tracking-widest text-white/55';
+const subhead = 'mb-2 mt-6 text-meta font-semibold text-fg-2';
 
 export default function RecapSheet({ open, onClose, state, initialMonth = null, onError }) {
   const users = state?.users ?? [];
@@ -152,18 +152,18 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
       <div className="scroll-row -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1">
         {['', ...people].map((id) => (
           <button key={id || 'house'} type="button" onClick={() => setUser(id)}
-            className={`chip shrink-0 px-3.5 py-1.5 text-sm transition ${user === id ? 'bg-accent text-black' : 'bg-white/10 text-white/80 ring-1 ring-white/10'}`}>
+            className={`chip shrink-0 px-3.5 py-1.5 text-body transition ${user === id ? 'bg-fg text-page' : 'bg-fill text-fg'}`}>
             {id ? nameOf(id) : 'Ganzes Haus'}
           </button>
         ))}
       </div>
 
-      {error && <p className="rounded-2xl bg-red-500/15 p-3 text-sm text-red-200">{error}</p>}
-      {!data && !error && <div className="skeleton h-64 rounded-[24px]" />}
+      {error && <p className="rounded-md bg-fill p-3 text-body text-bad">{error}</p>}
+      {!data && !error && <div className="skeleton h-64 rounded-md" />}
 
       {data && (
         <div className="animate-in" key={`${data.month}-${user}`}>
-          <div className="dark-scope relative overflow-hidden rounded-[24px] p-5 text-pure-white ring-1 ring-white/10">
+          <div className="dark-scope relative overflow-hidden rounded-md p-5 text-pure-white">
             <div className="absolute inset-0 bg-gradient-to-br from-accent via-accent/60 to-pure-black" />
             {top?.cover && <img src={artUrl(top.cover)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-xl" />}
             <div className="absolute inset-0 bg-gradient-to-t from-pure-black/75 to-pure-black/10" />
@@ -173,22 +173,22 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
                   onClick={() => setMonth(months[mi + 1])} className="btn-icon h-9 w-9 bg-pure-black/30 disabled:opacity-30">
                   <Chevron size={18} className="rotate-90" />
                 </button>
-                <span className="text-xs font-semibold uppercase tracking-widest text-white/85">{who}</span>
+                <span className="text-meta font-semibold text-fg">{who}</span>
                 <button type="button" aria-label="Monat danach" disabled={mi <= 0}
                   onClick={() => setMonth(months[mi - 1])} className="btn-icon h-9 w-9 bg-pure-black/30 disabled:opacity-30">
                   <Chevron size={18} className="-rotate-90" />
                 </button>
               </div>
-              <h3 className="mt-3 text-4xl font-bold tracking-tight">Dein {monthName(data.month)}</h3>
-              <p className="text-sm text-white/80">{monthLabel(data.month)}</p>
-              <div className="mt-5 text-5xl font-bold leading-none tabular-nums tracking-tight sm:text-6xl">{fmtListen(data.minutes)}</div>
-              <p className="text-sm text-white/85">Musik gehört{data.days_active ? ` an ${data.days_active} Tagen` : ''}</p>
+              <h3 className="mt-3 text-title font-bold tracking-tight">Dein {monthName(data.month)}</h3>
+              <p className="text-body text-fg">{monthLabel(data.month)}</p>
+              <div className="mt-5 text-title font-bold leading-none tabular-nums tracking-tight sm:text-title">{fmtListen(data.minutes)}</div>
+              <p className="text-body text-fg">Musik gehört{data.days_active ? ` an ${data.days_active} Tagen` : ''}</p>
             </div>
           </div>
 
           {!data.plays ? (
-            <div className="surface mt-4 rounded-2xl p-5 text-center text-sm text-white/65">
-              <Music size={28} className="mx-auto mb-2 text-white/40" />
+            <div className="bg-fill mt-4 rounded-md p-5 text-center text-body text-fg-2">
+              <Music size={28} className="mx-auto mb-2 text-fg-2" />
               Noch nichts gehört in diesem Monat{user ? ` von ${who}` : ''}. Jeder Song zählt ab 30 Sekunden –
               wer Musik in SonosPulse startet, bekommt sie in seinen Rückblick.
             </div>
@@ -203,13 +203,13 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
               {top && (
                 <>
                   <h4 className={subhead}>Dein Song des Monats</h4>
-                  <div className="surface flex items-center gap-4 rounded-2xl p-3">
-                    {top.cover ? <img src={artUrl(top.cover)} alt="" className="h-20 w-20 shrink-0 rounded-xl object-cover shadow-cover" />
-                      : <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white/40"><Disc size={32} /></span>}
+                  <div className="bg-fill flex items-center gap-4 rounded-md p-3">
+                    {top.cover ? <img src={artUrl(top.cover)} alt="" className="h-20 w-20 shrink-0 rounded-md object-cover" />
+                      : <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md bg-fill text-fg-2"><Disc size={32} /></span>}
                     <div className="min-w-0">
-                      <div className="line-clamp-2 text-lg font-bold leading-tight">{top.title}</div>
-                      <div className="truncate text-sm text-white/65">{top.artist}</div>
-                      <div className="mt-1 text-xs font-semibold text-white/70">{top.plays}× gehört · {fmtListen(Math.round(top.secs / 60))}</div>
+                      <div className="line-clamp-2 text-head font-bold leading-tight">{top.title}</div>
+                      <div className="truncate text-body text-fg-2">{top.artist}</div>
+                      <div className="mt-1 text-meta font-semibold text-fg-2">{top.plays}× gehört · {fmtListen(Math.round(top.secs / 60))}</div>
                     </div>
                   </div>
                 </>
@@ -220,15 +220,15 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
                   <h4 className={subhead}>Top-Songs</h4>
                   <ol className="flex flex-col gap-1">
                     {data.top_songs.slice(0, 5).map((s, i) => (
-                      <li key={`${s.title}-${s.artist}`} className="flex items-center gap-3 rounded-xl px-1 py-1.5">
-                        <span className="w-5 text-right text-sm font-bold tabular-nums text-white/55">{i + 1}</span>
-                        {s.cover ? <img src={artUrl(s.cover)} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" loading="lazy" />
-                          : <span className="h-10 w-10 shrink-0 rounded-lg bg-white/10" />}
+                      <li key={`${s.title}-${s.artist}`} className="flex items-center gap-3 rounded-md px-1 py-1.5">
+                        <span className="w-5 text-right text-body font-bold tabular-nums text-fg-2">{i + 1}</span>
+                        {s.cover ? <img src={artUrl(s.cover)} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" loading="lazy" />
+                          : <span className="h-10 w-10 shrink-0 rounded-md bg-fill" />}
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold">{s.title}</span>
-                          <span className="block truncate text-xs text-white/60">{s.artist}</span>
+                          <span className="block truncate text-body font-semibold">{s.title}</span>
+                          <span className="block truncate text-meta text-fg-2">{s.artist}</span>
                         </span>
-                        <span className="text-xs tabular-nums text-white/60">{s.plays}×</span>
+                        <span className="text-meta tabular-nums text-fg-2">{s.plays}×</span>
                       </li>
                     ))}
                   </ol>
@@ -241,9 +241,9 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
                   <div className="flex flex-col gap-2">
                     {data.top_artists.map((a) => (
                       <div key={a.name}>
-                        <div className="flex justify-between text-sm"><span className="truncate font-semibold">{a.name}</span><span className="text-white/60">{fmtListen(a.minutes)}</span></div>
-                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
-                          <div className="h-full rounded-full bg-accent" style={{ width: `${(a.minutes / Math.max(1, data.top_artists[0].minutes)) * 100}%` }} />
+                        <div className="flex justify-between text-body"><span className="truncate font-semibold">{a.name}</span><span className="text-fg-2">{fmtListen(a.minutes)}</span></div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-fill">
+                          <div className="h-full rounded-full bg-fill-2" style={{ width: `${(a.minutes / Math.max(1, data.top_artists[0].minutes)) * 100}%` }} />
                         </div>
                       </div>
                     ))}
@@ -254,28 +254,28 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
               {data.rooms.length > 0 && (
                 <>
                   <h4 className={subhead}>Lieblingsraum</h4>
-                  <div className="surface rounded-2xl p-4">
-                    <div className="text-2xl font-bold tracking-tight">{data.rooms[0].name}</div>
-                    <div className="text-sm text-white/60">{fmtListen(data.rooms[0].minutes)}
+                  <div className="bg-fill rounded-md p-4">
+                    <div className="text-title font-bold tracking-tight">{data.rooms[0].name}</div>
+                    <div className="text-body text-fg-2">{fmtListen(data.rooms[0].minutes)}
                       {data.rooms.length > 1 && ` · danach ${data.rooms.slice(1, 3).map((r) => r.name).join(', ')}`}</div>
                   </div>
                 </>
               )}
 
               <h4 className={subhead}>Wann du hörst</h4>
-              <div className="surface rounded-2xl p-4">
-                {peak && <p className="mb-3 text-sm">Am liebsten <b>{peak.label}</b>{topDay >= 0 && <> – und am meisten am <b>{['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][topDay]}</b></>}.</p>}
+              <div className="bg-fill rounded-md p-4">
+                {peak && <p className="mb-3 text-body">Am liebsten <b>{peak.label}</b>{topDay >= 0 && <> – und am meisten am <b>{['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][topDay]}</b></>}.</p>}
                 <Bars values={data.hours} labels={['0', '6', '12', '18', '24']} highlight={peak?.hour} />
                 <div className="mt-4"><Bars values={wd} labels={DAYS} highlight={topDay} /></div>
               </div>
               {data.best_day && (
-                <p className="mt-3 text-center text-sm text-white/60">
+                <p className="mt-3 text-center text-body text-fg-2">
                   Rekordtag: der {data.best_day.day}. {monthName(data.month)} mit {fmtListen(data.best_day.minutes)} Musik.
                 </p>
               )}
 
               <button type="button" onClick={share} disabled={sharing}
-                className="mt-5 w-full rounded-2xl bg-accent py-3 font-bold text-black transition active:scale-[0.98] disabled:opacity-50">
+                className="mt-5 w-full rounded-md bg-fill-2 py-3 font-bold text-page transition disabled:opacity-50">
                 {sharing ? 'Bild wird erstellt …' : 'Als Bild teilen'}
               </button>
             </>

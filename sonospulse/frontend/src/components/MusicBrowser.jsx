@@ -32,33 +32,33 @@ function Tile({ item, onAction, busy }) {
   const container = isContainer(item);
   const playing = isPlayingItem(item, np);
   return (
-    <div className="group flex items-center gap-3 rounded-2xl p-2 transition hover:bg-white/5" {...press}>
+    <div className="group flex items-center gap-3 rounded-md p-2 transition hover:bg-fill" {...press}>
       <button type="button" disabled={!!busy} onClick={() => onAction(container ? 'open' : 'play', item)}
         className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <div className="relative">
           <Cover src={item.cover} />
-          <div className={`absolute inset-0 flex items-center justify-center rounded-xl bg-black/45 transition ${busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-            {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <Play size={20} />}
+          <div className={`absolute inset-0 flex items-center justify-center rounded-md bg-page/80 transition ${busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+            {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-line border-t-white" /> : <Play size={20} />}
           </div>
         </div>
         <div className="min-w-0">
-          <div className={`flex items-center gap-2 truncate font-medium ${playing ? 'text-accent' : ''}`}>
+          <div className={`flex items-center gap-2 truncate font-medium ${playing ? 'text-fg' : ''}`}>
             {playing && <Eq className="shrink-0" />}<span className="truncate">{item.title}</span>
           </div>
-          <div className="truncate text-sm text-white/50">{KIND[item.kind] ?? item.kind}{item.subtitle ? ` · ${item.subtitle}` : ''}</div>
+          <div className="truncate text-body text-fg-2">{KIND[item.kind] ?? item.kind}{item.subtitle ? ` · ${item.subtitle}` : ''}</div>
         </div>
-        {container && <Chevron size={16} className="ml-auto shrink-0 -rotate-90 text-white/30" />}
+        {container && <Chevron size={16} className="ml-auto shrink-0 -rotate-90 text-fg-2" />}
       </button>
       {queueable && (
         <div className="flex shrink-0 gap-1">
           {container && (
             <button type="button" aria-label="Abspielen" title="Abspielen" disabled={!!busy} onClick={() => onAction('play', item)}
-              className="btn-icon h-10 w-10 text-white/60 hover:text-white"><Play size={18} /></button>
+              className="btn-icon h-10 w-10 text-fg-2 hover:text-fg"><Play size={18} /></button>
           )}
           <button type="button" aria-label="Als Nächstes" title="Als Nächstes" disabled={!!busy} onClick={() => onAction('next', item)}
-            className="btn-icon h-10 w-10 text-white/60 hover:text-white"><PlayNext /></button>
+            className="btn-icon h-10 w-10 text-fg-2 hover:text-fg"><PlayNext /></button>
           <button type="button" aria-label="Zur Warteschlange" title="Zur Warteschlange" disabled={!!busy} onClick={() => onAction('add', item)}
-            className="btn-icon h-10 w-10 text-white/60 hover:text-white"><Plus /></button>
+            className="btn-icon h-10 w-10 text-fg-2 hover:text-fg"><Plus /></button>
         </div>
       )}
     </div>
@@ -66,11 +66,11 @@ function Tile({ item, onAction, busy }) {
 }
 
 function Section({ title, items, onAction, busy, error }) {
-  if (error) return <div className="surface mb-4 rounded-2xl p-3 text-sm text-white/50"><b className="text-white/70">{title}:</b> {error}</div>;
+  if (error) return <div className="bg-fill mb-4 rounded-md p-3 text-body text-fg-2"><b className="text-fg-2">{title}:</b> {error}</div>;
   if (!items?.length) return null;
   return (
     <section className="mb-5">
-      <div className="mb-1 px-2 text-xs font-semibold uppercase tracking-widest text-white/45">{title}</div>
+      <div className="mb-1 px-2 text-meta font-semibold text-fg-2">{title}</div>
       <div className="grid grid-cols-1 gap-0.5">
         {items.map((it) => <Tile key={`${it.service}:${it.kind}:${it.id}`} item={it} onAction={onAction} busy={busy === it.id && busy} />)}
       </div>
@@ -105,51 +105,51 @@ function Detail({ item, onBack, onError, onPlayed, onNotice }) {
 
   return (
     <div>
-      <button type="button" onClick={onBack} className="mb-3 flex items-center gap-1 rounded-xl px-1 py-1 text-sm font-semibold text-white/70 hover:text-white">
+      <button type="button" onClick={onBack} className="mb-3 flex items-center gap-1 rounded-md px-1 py-1 text-body font-semibold text-fg-2 hover:text-fg">
         <Chevron size={18} className="rotate-90" /> Zurück
       </button>
       <div className="mb-4 flex items-center gap-4">
         <Cover src={item.cover} size="h-28 w-28" />
         <div className="min-w-0">
-          <div className="text-xs font-semibold uppercase tracking-widest text-white/45">{KIND[item.kind]} · {SERVICE[item.service]}</div>
-          <h3 className="line-clamp-2 text-2xl font-bold leading-tight">{item.title}</h3>
-          {item.subtitle && <div className="truncate text-sm text-white/55">{item.subtitle}</div>}
-          {list.length > 0 && <div className="mt-0.5 text-xs text-white/40">{list.length} Songs</div>}
+          <div className="text-meta font-semibold text-fg-2">{KIND[item.kind]} · {SERVICE[item.service]}</div>
+          <h3 className="line-clamp-2 text-title font-bold leading-tight">{item.title}</h3>
+          {item.subtitle && <div className="truncate text-body text-fg-2">{item.subtitle}</div>}
+          {list.length > 0 && <div className="mt-0.5 text-meta text-fg-2">{list.length} Songs</div>}
         </div>
       </div>
       <div className="mb-4 flex gap-2">
         <button type="button" disabled={!list.length || busy !== null} onClick={() => send('all', 'play', { tracks: list, from: item })}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent py-2.5 font-semibold text-black transition active:scale-95 disabled:opacity-40">
+          className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill-2 py-2.5 font-semibold text-page transition disabled:opacity-40">
           <Play size={18} /> Alle abspielen
         </button>
         <button type="button" disabled={!list.length || busy !== null} onClick={() => send('shuffle', 'play', { tracks: list, shuffle: true, from: item })}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-white/10 py-2.5 font-semibold ring-1 ring-white/10 transition active:scale-95 disabled:opacity-40">
+          className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill py-2.5 font-semibold transition disabled:opacity-40">
           <Shuffle size={18} /> Zufällig
         </button>
       </div>
       {tracks === null && <ListSkeleton />}
-      {tracks?.error && <div className="py-6 text-center text-sm text-red-300">{tracks.error}</div>}
-      {Array.isArray(tracks) && !list.length && <div className="py-6 text-center text-white/50">Keine Songs gefunden.</div>}
+      {tracks?.error && <div className="py-6 text-center text-body text-bad">{tracks.error}</div>}
+      {Array.isArray(tracks) && !list.length && <div className="py-6 text-center text-fg-2">Keine Songs gefunden.</div>}
       <ol className="space-y-0.5">
         {list.map((t, i) => (
-          <li key={`${t.ref}-${i}`} className="group flex items-center gap-2 rounded-2xl p-1.5 transition hover:bg-white/5">
+          <li key={`${t.ref}-${i}`} className="group flex items-center gap-2 rounded-md p-1.5 transition hover:bg-fill">
             <button type="button" disabled={busy !== null} onClick={() => send(i, 'play', { tracks: list.slice(i), from: item })}
               className="flex min-w-0 flex-1 items-center gap-3 text-left">
-              <span className="w-6 shrink-0 text-right text-sm tabular-nums text-white/35">
-                {busy === i ? <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : i + 1}
+              <span className="w-6 shrink-0 text-right text-body tabular-nums text-fg-2">
+                {busy === i ? <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-line border-t-white" /> : i + 1}
               </span>
               <Cover src={t.cover} size="h-10 w-10" />
               <div className="min-w-0">
-                <div className="truncate text-sm font-medium">{t.title}</div>
-                <div className="truncate text-xs text-white/50">{t.subtitle}</div>
+                <div className="truncate text-body font-medium">{t.title}</div>
+                <div className="truncate text-meta text-fg-2">{t.subtitle}</div>
               </div>
             </button>
             <button type="button" aria-label="Als Nächstes" title="Als Nächstes" disabled={busy !== null}
               onClick={() => send(`n${i}`, 'next', { tracks: [t] }, `„${t.title}“ kommt als Nächstes`)}
-              className="btn-icon h-9 w-9 shrink-0 text-white/55 hover:text-white"><PlayNext size={16} /></button>
+              className="btn-icon h-9 w-9 shrink-0 text-fg-2 hover:text-fg"><PlayNext size={16} /></button>
             <button type="button" aria-label="Zur Warteschlange" title="Zur Warteschlange" disabled={busy !== null}
               onClick={() => send(`a${i}`, 'add', { tracks: [t] }, `„${t.title}“ zur Warteschlange hinzugefügt`)}
-              className="btn-icon h-9 w-9 shrink-0 text-white/55 hover:text-white"><Plus size={16} /></button>
+              className="btn-icon h-9 w-9 shrink-0 text-fg-2 hover:text-fg"><Plus size={16} /></button>
           </li>
         ))}
       </ol>
@@ -200,32 +200,32 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
   };
   return (
     <Sheet open={open} onClose={onClose} title={profile ? `„${profile.name}“ neu anmelden` : 'YouTube-Music-Profil hinzufügen'}>
-      <div className="segmented mb-4 flex gap-1 rounded-2xl p-1">
+      <div className="bg-fill mb-4 flex gap-1 rounded-md p-1">
         {modes.map(([id, label]) => (
           <button key={id} type="button" onClick={() => setMode(id)}
-            className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${mode === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
+            className={`flex-1 rounded-md py-2 text-body font-semibold transition ${mode === id ? 'bg-fg text-page' : 'text-fg-2 hover:text-fg'}`}>
             {label}
           </button>
         ))}
       </div>
       {mode === 'google' ? <GoogleLogin profile={profile} onDone={googleDone} /> : (<>
       {mode === 'file' ? (<>
-      <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-sm text-white/65">
+      <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-body text-fg-2">
         <li>Am <b>PC</b> in <b>Firefox</b> das Add-on <b>„cookies.txt“</b> installieren und bei der Frage <b>„In privaten Fenstern ausführen“</b> erlauben.</li>
         <li><b>Privates Fenster</b> öffnen (Strg+Umschalt+P), <b>music.youtube.com</b> öffnen und mit dem gewünschten Konto anmelden.</li>
         <li>Oben auf das <b>cookies.txt-Symbol</b> klicken → <b>„Current Site“</b> → die Datei wird gespeichert.</li>
         <li>Die Datei unten auswählen und speichern.</li>
         <li>Danach das private Fenster sofort <b>schließen – nicht abmelden</b>, die Anmeldung <b>nie wieder öffnen</b> und die Datei löschen.</li>
       </ol>
-      <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="yt-name">Name</label>
+      <label className="mb-1 block text-meta font-semibold text-fg-2" htmlFor="yt-name">Name</label>
       <input id="yt-name" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="z. B. Anna"
-        className="mb-3 w-full select-text rounded-xl bg-white/10 px-3 py-2.5 outline-none ring-1 ring-white/10 focus:ring-accent" />
-      <label className="mb-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-white/10 px-3 py-3 text-sm font-semibold ring-1 ring-white/10 transition active:scale-95">
+        className="mb-3 w-full select-text rounded-md bg-fill px-3 py-2.5 outline-none focus:ring-fg" />
+      <label className="mb-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-fill px-3 py-3 text-body font-semibold transition ">
         <input type="file" accept=".txt,text/plain" onChange={readFile} className="sr-only" />
         {fileName ? `✓ ${fileName}` : 'cookies.txt auswählen …'}
       </label>
       </>) : (<>
-      <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-sm text-white/65">
+      <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-body text-fg-2">
         <li>Am <b>PC</b> in <b>Firefox</b> ein <b>privates Fenster</b> öffnen (Strg+Umschalt+P), dort <b>music.youtube.com</b> öffnen und mit dem gewünschten Konto anmelden.</li>
         <li><b>F12</b> drücken → Reiter <b>„Netzwerk“</b> → ins Filterfeld <b>browse</b> tippen.</li>
         <li>Auf der Seite links <b>„Startseite“</b> klicken → einen Eintrag <b>browse?…</b> anklicken → <b>„Kopfzeilen“</b>.</li>
@@ -234,30 +234,30 @@ function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
         <li>Nach dem Speichern das private Fenster sofort <b>schließen – nicht abmelden</b>. Sonst macht Google den Cookie ungültig.</li>
         <li>Diese Anmeldung danach <b>nie wieder öffnen</b> und den Cookie <b>nirgends sonst</b> eintragen – dann hält er Wochen.</li>
       </ol>
-      <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="yt-name">Name</label>
+      <label className="mb-1 block text-meta font-semibold text-fg-2" htmlFor="yt-name">Name</label>
       <input id="yt-name" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="z. B. Anna"
-        className="mb-3 w-full select-text rounded-xl bg-white/10 px-3 py-2.5 outline-none ring-1 ring-white/10 focus:ring-accent" />
-      <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="yt-h">Cookie</label>
+        className="mb-3 w-full select-text rounded-md bg-fill px-3 py-2.5 outline-none focus:ring-fg" />
+      <label className="mb-1 block text-meta font-semibold text-fg-2" htmlFor="yt-h">Cookie</label>
       <textarea id="yt-h" value={headers} onChange={(e) => setHeaders(e.target.value)} rows={6}
         placeholder="YSC=…; SAPISID=…; …"
-        className="mb-2 w-full select-text rounded-xl bg-white/10 px-3 py-2.5 font-mono text-xs outline-none ring-1 ring-white/10 focus:ring-accent" />
+        className="mb-2 w-full select-text rounded-md bg-fill px-3 py-2.5 font-mono text-meta outline-none focus:ring-fg" />
       </>)}
-      {error && <p className="mb-3 rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-200">{error}</p>}
+      {error && <p className="mb-3 rounded-md bg-fill px-3 py-2 text-body text-bad">{error}</p>}
       {mode === 'cookie' ? (
-      <p className="mb-3 rounded-xl bg-amber-500/15 px-3 py-2 text-xs text-amber-100">
+      <p className="mb-3 rounded-md bg-fill px-3 py-2 text-meta text-fg">
         <b>Warum Firefox?</b> Chrome (und Edge) binden die Google-Anmeldung inzwischen an den Computer – ein von dort
         kopierter Cookie läuft oft schon nach Stunden ab. Geht es nur mit Chrome: gleiche Schritte im Inkognito-Fenster
         (Strg+Umschalt+N), Reiter „Network“ → „Headers“ → „Request Headers“.
       </p>
       ) : (
-      <p className="mb-3 rounded-xl bg-amber-500/15 px-3 py-2 text-xs text-amber-100">
+      <p className="mb-3 rounded-md bg-fill px-3 py-2 text-meta text-fg">
         <b>Warum Firefox?</b> Chrome (und Edge) binden die Google-Anmeldung inzwischen an den Computer – eine von dort
         exportierte Anmeldung läuft oft schon nach Stunden ab.
       </p>
       )}
-      <p className="mb-4 text-xs text-white/40">Den Cookie nirgends sonst einfügen oder verschicken – er ist wie ein Schlüssel zu deinem Konto. Die Daten bleiben auf deinem Home Assistant. Läuft die Anmeldung irgendwann ab, einfach neu einfügen.</p>
+      <p className="mb-4 text-meta text-fg-2">Den Cookie nirgends sonst einfügen oder verschicken – er ist wie ein Schlüssel zu deinem Konto. Die Daten bleiben auf deinem Home Assistant. Läuft die Anmeldung irgendwann ab, einfach neu einfügen.</p>
       <button type="button" disabled={busy || !name.trim() || !headers.trim()} onClick={save}
-        className="w-full rounded-xl bg-accent py-3 font-semibold text-black transition active:scale-95 disabled:opacity-40">
+        className="w-full rounded-md bg-fill-2 py-3 font-semibold text-page transition disabled:opacity-40">
         {busy ? 'Prüfe Anmeldung …' : 'Speichern'}
       </button>
       </>)}
@@ -294,42 +294,42 @@ function YouTubeHome({ onAction, busy, onError, users }) {
         {(profiles ?? []).map((p) => (
           <button key={p.id} type="button" onClick={() => setActive(p.id)}
             onContextMenu={(e) => { e.preventDefault(); remove(p); }}
-            className={`chip px-4 py-2 text-sm transition ${current?.id === p.id ? 'bg-white text-black' : 'bg-white/10 ring-1 ring-white/10'}`}>
+            className={`chip px-4 py-2 text-body transition ${current?.id === p.id ? 'bg-fg text-page' : 'bg-fill'}`}>
             {p.name}{p.account && p.account !== p.name ? <span className="opacity-60"> · {p.account}</span> : null}
           </button>
         ))}
         <button type="button" onClick={() => setSheet('new')}
-          className="chip border border-dashed border-white/25 px-3 py-2 text-sm text-white/70"><Plus size={14} /> Profil</button>
+          className="chip border border-dashed border-line px-3 py-2 text-body text-fg-2"><Plus size={14} /> Profil</button>
       </div>
 
       {profiles && !profiles.length && (
-        <div className="surface rounded-2xl p-5 text-center text-sm text-white/60">
+        <div className="bg-fill rounded-md p-5 text-center text-body text-fg-2">
           Lege ein Profil an (z. B. „Nate“ und „Dad“), um eure Startseite, Mixes, Lieblingssongs und Playlists hier zu sehen.
           Die Suche oben funktioniert auch ohne Profil.
         </div>
       )}
       {current && !home && <ListSkeleton />}
       {home?.error && (
-        <div className="surface rounded-2xl p-4 text-center text-sm text-red-200">
+        <div className="bg-fill rounded-md p-4 text-center text-body text-bad">
           {home.error}
-          <button type="button" onClick={() => setSheet(current)} className="mt-3 block w-full rounded-xl bg-white/10 py-2 font-semibold text-white">
+          <button type="button" onClick={() => setSheet(current)} className="mt-3 block w-full rounded-md bg-fill py-2 font-semibold text-fg">
             {current.name} neu anmelden
           </button>
         </div>
       )}
       {home?.warning && (
-        <div className="mb-4 rounded-2xl bg-amber-500/15 p-4 text-sm text-amber-100">
+        <div className="mb-4 rounded-md bg-fill p-4 text-body text-fg">
           <b>{current?.name} ist bei YouTube nicht angemeldet</b> – darum siehst du hier allgemeine Vorschläge statt deiner Musik.
-          <div className="mt-1 text-amber-100/70">{home.warning}</div>
-          <button type="button" onClick={() => setSheet(current)} className="mt-3 block w-full rounded-xl bg-white/10 py-2 font-semibold text-white">
+          <div className="mt-1 text-fg">{home.warning}</div>
+          <button type="button" onClick={() => setSheet(current)} className="mt-3 block w-full rounded-md bg-fill py-2 font-semibold text-fg">
             {current?.name} neu anmelden
           </button>
         </div>
       )}
-      {home?.account && <div className="mb-1 px-2 text-xs text-white/45">Angemeldet als <b className="text-white/70">{home.account}</b></div>}
+      {home?.account && <div className="mb-1 px-2 text-meta text-fg-2">Angemeldet als <b className="text-fg-2">{home.account}</b></div>}
       {home?.shelves?.map((s) => <Section key={s.title} title={s.title} items={s.items} onAction={onAction} busy={busy} />)}
       {current && home && !home.error && (
-        <button type="button" onClick={() => remove(current)} className="mt-2 text-xs text-white/35 hover:text-white/60">
+        <button type="button" onClick={() => remove(current)} className="mt-2 text-meta text-fg-2 hover:text-fg-2">
           Profil „{current.name}“ entfernen
         </button>
       )}
@@ -468,7 +468,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
       {showInput && (
         <div className={`flex items-center gap-1 ${wide ? 'min-w-0 flex-1' : ''}`}>
           <div className="relative min-w-0 flex-1">
-            <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
+            <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-2" />
             <input ref={input} value={query} placeholder={videoMode ? 'YouTube-Videos, Kanäle suchen' : 'Songs, Künstler, Alben suchen'} aria-label="Suchen"
               onChange={(e) => { setQuery(e.target.value); setSuggestOpen(true); }}
               onFocus={() => setFocused(true)} onBlur={() => setTimeout(() => setFocused(false), 150)}
@@ -477,16 +477,16 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
                 if (e.key === 'Enter') { rememberSearch(query); setSuggestOpen(false); e.currentTarget.blur(); }
                 if (e.key === 'Escape') { if (suggestOpen && query) setSuggestOpen(false); else if (!wide) closeSearch(); }
               }}
-              className="w-full select-text rounded-2xl bg-white/[0.07] py-2.5 pl-11 pr-10 outline-none ring-1 ring-white/10 transition placeholder:text-white/35 focus:bg-white/10 focus:ring-2 focus:ring-accent/70" />
+              className="w-full select-text rounded-md bg-fill py-2.5 pl-11 pr-10 outline-none transition placeholder:text-fg-2 focus:bg-fill f focus:ring-fg" />
             {query && (
               <button type="button" aria-label="Suche leeren" onMouseDown={(e) => e.preventDefault()}
                 onClick={() => { setQuery(''); input.current?.focus(); }}
-                className="btn-icon absolute right-1.5 top-1/2 h-9 w-9 -translate-y-1/2 text-white/50"><Close size={16} /></button>
+                className="btn-icon absolute right-1.5 top-1/2 h-9 w-9 -translate-y-1/2 text-fg-2"><Close size={16} /></button>
             )}
           </div>
           {!wide && (
             <button type="button" onClick={closeSearch}
-              className="shrink-0 rounded-full px-3 py-2.5 text-sm font-semibold text-white/85 transition active:scale-95">Abbrechen</button>
+              className="shrink-0 rounded-full px-3 py-2.5 text-body font-semibold text-fg transition ">Abbrechen</button>
           )}
         </div>
       )}
@@ -495,7 +495,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
           {tabs.map(([id, label]) => (
             <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
               ref={tab === id ? activePill : undefined}
-              className={`chip shrink-0 whitespace-nowrap px-3.5 py-2 text-sm transition duration-300 ${tab === id ? 'bg-accent text-black shadow-md shadow-pure-black/25' : 'bg-white/[0.07] text-white/70 ring-1 ring-white/10 hover:text-white'}`}>
+              className={`chip shrink-0 whitespace-nowrap px-3.5 py-2 text-body transition duration-300 ${tab === id ? 'bg-fg text-page' : 'bg-fill text-fg-2 hover:text-fg'}`}>
               {label}
             </button>
           ))}
@@ -513,9 +513,9 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
     <div>
       {topSlot ? createPortal(bar, topSlot) : bar}
 
-      {activeName && (tab !== 'home' || q || opened) && <div className="mb-2 px-1 text-xs text-white/45">Spielt in: <b className="text-white/70">{activeName}</b> (oben wechseln)</div>}
+      {activeName && (tab !== 'home' || q || opened) && <div className="mb-2 px-1 text-meta text-fg-2">Spielt in: <b className="text-fg-2">{activeName}</b> (oben wechseln)</div>}
       {notice && (
-        <div role="status" className="animate-in pointer-events-none fixed left-1/2 z-50 max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-emerald-700/95 px-5 py-2.5 text-sm font-medium text-pure-white shadow-xl"
+        <div role="status" className="animate-in pointer-events-none fixed left-1/2 z-50 max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-fill px-5 py-2.5 text-body font-medium text-pure-white"
           style={{ bottom: 'calc(var(--bottom-h, 9rem) + 0.75rem)' }}>{notice}</div>
       )}
 
@@ -538,22 +538,22 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
               <Home state={state} np={np} command={command} onAction={onAction} onMenu={setMenu} onError={onError} status={status} />
             )}
             {tab === 'spotify' && status && status.spotify?.via !== 'app' && (
-              <div className="mb-4 flex items-center gap-3 rounded-2xl bg-[#1db954]/10 p-3 ring-1 ring-[#1db954]/25">
-                <div className="min-w-0 flex-1 text-xs text-white/70">
-                  <b className="text-white/90">Eigene Spotify-Verbindung</b> – nie mehr „Spotify bremst“. Einmalig ca. 5 Minuten.
+              <div className="mb-4 flex items-center gap-3 rounded-md bg-[#1db954]/10 p-3 ring-[#1db954]/25">
+                <div className="min-w-0 flex-1 text-meta text-fg-2">
+                  <b className="text-fg">Eigene Spotify-Verbindung</b> – nie mehr „Spotify bremst“. Einmalig ca. 5 Minuten.
                 </div>
                 <button type="button" onClick={() => setSpSetup(true)}
-                  className="shrink-0 rounded-xl bg-[#1db954] px-3 py-2 text-xs font-semibold text-pure-black transition active:scale-95">Einrichten</button>
+                  className="shrink-0 rounded-md bg-[#1db954] px-3 py-2 text-meta font-semibold text-pure-black transition ">Einrichten</button>
               </div>
             )}
             {unavailable && (
-              <div className="surface rounded-2xl p-5 text-center text-sm text-white/60">
-                <Star className="mx-auto mb-2 text-white/30" size={28} />
+              <div className="bg-fill rounded-md p-5 text-center text-body text-fg-2">
+                <Star className="mx-auto mb-2 text-fg-2" size={28} />
                 {svc.reason}
               </div>
             )}
             {tab === 'spotify' && !unavailable && (
-              library?.error ? <div className="py-6 text-center text-red-300">{library.error}</div>
+              library?.error ? <div className="py-6 text-center text-bad">{library.error}</div>
                 : !library ? <ListSkeleton />
                   : (
                     <>
@@ -561,7 +561,7 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
                       <Section title="Deine Playlists" items={library.playlists} onAction={onAction} busy={busy} />
                       <Section title="Lieblingssongs" items={library.liked} onAction={onAction} busy={busy} />
                       {!library.recent?.length && !library.playlists?.length && !library.liked?.length && (
-                        <div className="py-6 text-center text-sm text-white/50">Noch nichts in deiner Bibliothek – nutze die Suche oben.</div>
+                        <div className="py-6 text-center text-body text-fg-2">Noch nichts in deiner Bibliothek – nutze die Suche oben.</div>
                       )}
                     </>
                   )

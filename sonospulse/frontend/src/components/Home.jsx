@@ -36,7 +36,7 @@ function CoverImg({ src, className, icon = Disc }) {
   const Icon = icon;
   return src && !broken
     ? <img src={artUrl(src)} alt="" loading="lazy" draggable={false} className={`object-cover ${className}`} onError={() => setBroken(true)} />
-    : <div className={`flex items-center justify-center bg-white/5 text-white/25 ${className}`}><Icon size={28} /></div>;
+    : <div className={`flex items-center justify-center bg-fill text-fg-2 ${className}`}><Icon size={28} /></div>;
 }
 
 /** Square card for the horizontal rows: tap = play (song) / open (album, playlist); hold = menu. */
@@ -47,24 +47,24 @@ export function Card({ item, np, onAction, onMenu }) {
   return (
     <div className="group w-[9.5rem] shrink-0 lg:w-40" {...press}>
       <button type="button" onClick={() => onAction(container ? 'open' : 'play', item)}
-        className="relative block aspect-square w-full overflow-hidden rounded-2xl bg-white/5 shadow-tile ring-1 ring-white/10 transition active:scale-[0.97]">
+        className="relative block aspect-square w-full overflow-hidden rounded-md bg-fill transition ">
         <CoverImg src={item.cover} icon={item.folder ? Folder : Disc} className="h-full w-full transition duration-500 group-hover:scale-105" />
         {playing && (
-          <span className="absolute bottom-2 left-2 rounded-full bg-black/60 px-2 py-1 text-accent backdrop-blur"><Eq /></span>
+          <span className="absolute bottom-2 left-2 rounded-full bg-page/80 px-2 py-1 text-fg"><Eq /></span>
         )}
         {item.folder && (
-          <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white/80 backdrop-blur">Ordner</span>
+          <span className="absolute left-2 top-2 rounded-full bg-page/80 px-2 py-0.5 text-meta font-semibold text-fg">Ordner</span>
         )}
         {!item.folder && (
           <span role="button" tabIndex={-1} aria-label="Abspielen"
             onClick={(e) => { e.stopPropagation(); onAction('play', item); }}
-            className="absolute bottom-2 right-2 flex h-10 w-10 translate-y-2 items-center justify-center rounded-full bg-white text-black opacity-0 shadow-lg transition group-hover:translate-y-0 group-hover:opacity-100">
+            className="absolute bottom-2 right-2 flex h-10 w-10 translate-y-2 items-center justify-center rounded-full bg-fg text-page opacity-0 transition group-hover:translate-y-0 group-hover:opacity-100">
             <Play size={18} className="translate-x-[1px]" />
           </span>
         )}
       </button>
-      <div className="mt-2 truncate text-sm font-semibold">{item.title}</div>
-      <div className="truncate text-xs text-white/50">{item.subtitle || KIND[item.kind] || ''}</div>
+      <div className="mt-2 truncate text-body font-semibold">{item.title}</div>
+      <div className="truncate text-meta text-fg-2">{item.subtitle || KIND[item.kind] || ''}</div>
     </div>
   );
 }
@@ -74,9 +74,9 @@ export function SkeletonRow({ n = 6, round = false }) {
     <div className="flex gap-4 overflow-hidden">
       {Array.from({ length: n }, (_, i) => (
         <div key={i} className="w-[9.5rem] shrink-0 lg:w-40">
-          <div className={`skeleton aspect-square ${round ? 'rounded-full' : 'rounded-2xl'}`} />
-          <div className="skeleton mt-2 h-3.5 w-3/4 rounded" />
-          <div className="skeleton mt-1.5 h-3 w-1/2 rounded opacity-60" />
+          <div className={`skeleton aspect-square ${round ? 'rounded-full' : 'rounded-md'}`} />
+          <div className="skeleton mt-2 h-3.5 w-3/4 rounded-sm" />
+          <div className="skeleton mt-1.5 h-3 w-1/2 rounded-sm opacity-60" />
         </div>
       ))}
     </div>
@@ -87,8 +87,8 @@ function SectionHead({ title, sub, action }) {
   return (
     <div className="mb-3 flex items-end justify-between gap-3 px-1">
       <div className="min-w-0">
-        <h3 className="truncate text-lg font-bold tracking-tight">{title}</h3>
-        {sub && <p className="truncate text-xs text-white/55">{sub}</p>}
+        <h3 className="truncate text-head font-bold tracking-tight">{title}</h3>
+        {sub && <p className="truncate text-meta text-fg-2">{sub}</p>}
       </div>
       {action}
     </div>
@@ -128,7 +128,7 @@ function MuteButton({ group, onClick, onCover, small = false }) {
   // 2.21.2: a muted room looked like it played normally
   return (
     <button type="button" aria-label={`${group.name}: Ton an`} title="Stumm – tippen für Ton" onClick={onClick}
-      className={`flex ${small ? 'h-8 w-8' : 'h-9 w-9'} shrink-0 items-center justify-center rounded-full ring-1 ring-red-400/30 transition active:scale-95 ${onCover ? 'bg-red-500/35 text-pure-white' : 'bg-red-500/20 text-red-300'}`}>
+      className={`flex ${small ? 'h-8 w-8' : 'h-9 w-9'} shrink-0 items-center justify-center rounded-full transition ${onCover ? 'bg-fill text-pure-white' : 'bg-fill text-bad'}`}>
       <Muted size={small ? 15 : 16} />
     </button>
   );
@@ -143,8 +143,8 @@ function LiveRoom({ group, state, active, command, onError }) {
   const { now } = r;
   const cover = now.cover;
   return (
-    <div className={`relative overflow-hidden rounded-[24px] transition ${cover ? 'dark-scope shadow-tile' : 'surface'} ${
-      active ? 'ring-2 ring-accent/70' : cover ? 'ring-1 ring-white/10' : ''}`}>
+    <div className={`relative overflow-hidden rounded-md transition ${cover ? 'dark-scope' : 'bg-fill'} ${
+ active ? '' : cover ? '' : ''}`}>
       {cover && (
         <>
           <img key={cover} src={artUrl(cover)} alt="" aria-hidden draggable={false}
@@ -154,21 +154,21 @@ function LiveRoom({ group, state, active, command, onError }) {
       )}
       <div className="relative flex gap-3.5 p-3.5">
         <button type="button" onClick={r.activate} aria-label={`${group.name} steuern`}
-          className={`h-[5.25rem] w-[5.25rem] shrink-0 overflow-hidden rounded-2xl ring-1 ring-white/15 transition active:scale-[0.97] ${cover ? 'shadow-cover' : ''} ${now.paused ? 'opacity-70' : ''}`}>
+          className={`h-[5.25rem] w-[5.25rem] shrink-0 overflow-hidden rounded-md transition ${cover ? '' : ''} ${now.paused ? 'opacity-70' : ''}`}>
           <CoverImg src={cover || null} icon={Disc} className="h-full w-full" />
         </button>
         <div className="flex min-w-0 flex-1 flex-col justify-between">
           <button type="button" onClick={r.activate} className="block w-full min-w-0 text-left">
-            <div className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest ${cover ? 'text-white/75' : 'text-white/55'}`}>
-              {now.playing ? <Eq className="shrink-0 scale-75 text-accent" /> : <Pause size={11} className="shrink-0" />}
+            <div className={`flex items-center gap-1.5 text-meta font-semibold ${cover ? 'text-fg' : 'text-fg-2'}`}>
+              {now.playing ? <Eq className="shrink-0 scale-75 text-fg" /> : <Pause size={11} className="shrink-0" />}
               <span className="truncate">{group.name}{r.rooms > 1 ? ` · ${r.rooms} Räume` : ''}</span>
             </div>
             <div className="mt-0.5 truncate font-bold leading-snug">{now.title}</div>
-            <div className={`truncate text-sm ${cover ? 'text-white/75' : 'text-white/55'}`}>{now.paused ? 'Pausiert' : now.artist || ' '}{now.paused && now.artist ? ` · ${now.artist}` : ''}</div>
+            <div className={`truncate text-body ${cover ? 'text-fg' : 'text-fg-2'}`}>{now.paused ? 'Pausiert' : now.artist || ' '}{now.paused && now.artist ? ` · ${now.artist}` : ''}</div>
           </button>
           <div className="mt-1.5 flex items-center gap-2">
             <button type="button" aria-label={now.playing ? `${group.name}: Pause` : `${group.name}: Wiedergabe`} onClick={r.toggle}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/15 transition active:scale-95">
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-fill transition ">
               {now.playing ? <Pause size={16} /> : <Play size={16} className="translate-x-[1px]" />}
             </button>
             <div className="min-w-0 flex-1">
@@ -186,19 +186,19 @@ function LiveRoom({ group, state, active, command, onError }) {
 function IdleRoom({ group, state, active, command, onError }) {
   const r = useRoom(group, state, command, onError);
   return (
-    <div className={`surface rounded-[20px] px-3 pb-2 pt-2.5 transition ${active ? 'ring-2 ring-accent/70' : ''}`}>
+    <div className={`bg-fill rounded-md px-3 pb-2 pt-2.5 transition ${active ? '' : ''}`}>
       <button type="button" onClick={r.activate} className="block w-full min-w-0 px-0.5 text-left">
         <span className="flex items-center gap-1.5">
-          <Speaker size={14} className="shrink-0 text-white/45" />
-          <span className="truncate text-sm font-semibold">{group.name}</span>
+          <Speaker size={14} className="shrink-0 text-fg-2" />
+          <span className="truncate text-body font-semibold">{group.name}</span>
         </span>
-        <span className="block truncate text-xs text-white/55">
+        <span className="block truncate text-meta text-fg-2">
           {group.muted ? 'stumm' : 'frei'}{r.rooms > 1 ? ` · ${r.rooms} Räume` : ''}
         </span>
       </button>
       <div className="mt-1 flex items-center gap-2">
         <button type="button" aria-label={`${group.name}: Wiedergabe`} onClick={r.toggle}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/10 transition active:scale-95">
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-fill transition ">
           <Play size={14} className="translate-x-[1px]" />
         </button>
         <div className="min-w-0 flex-1 pl-1">
@@ -261,7 +261,7 @@ export function ItemMenu({ item, groups, activeId, onClose, onAction, onPlayIn }
   useEffect(() => { if (item) setRooms(false); }, [item]);
   if (!item) return null;
   const sonos = item.service === 'sonos';
-  const btn = 'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left font-medium transition hover:bg-white/10';
+  const btn = 'flex w-full items-center gap-3 rounded-md px-3 py-3 text-left font-medium transition hover:bg-fill';
   const act = (a) => { onClose(); onAction(a, item); };
   return (
     <Sheet open onClose={onClose} title={item.title}>
@@ -272,16 +272,16 @@ export function ItemMenu({ item, groups, activeId, onClose, onAction, onPlayIn }
           {!sonos && <button type="button" className={btn} onClick={() => act('next')}><PlayNext size={18} /> Als Nächstes</button>}
           {!sonos && <button type="button" className={btn} onClick={() => act('add')}><Plus size={18} /> Zur Warteschlange</button>}
           {!item.folder && <button type="button" className={btn} onClick={() => setRooms(true)}><Speaker size={18} /> In anderem Raum spielen …</button>}
-          {item.folder && <p className="px-3 py-2 text-sm text-white/55">Das ist ein Ordner. Sonos kann ihn nur öffnen, nicht abspielen – speichere in der Sonos-App ein Album oder eine Playlist daraus als Favorit.</p>}
+          {item.folder && <p className="px-3 py-2 text-body text-fg-2">Das ist ein Ordner. Sonos kann ihn nur öffnen, nicht abspielen – speichere in der Sonos-App ein Album oder eine Playlist daraus als Favorit.</p>}
         </div>
       ) : (
         <div className="-mx-1 space-y-0.5">
-          <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-widest text-white/45">Abspielen in</p>
+          <p className="mb-1 px-3 text-meta font-semibold text-fg-2">Abspielen in</p>
           {groups.map((g) => (
             <button key={g.id} type="button" className={btn} onClick={() => { onClose(); onPlayIn(g.id, item); }}>
               <Speaker size={18} /> <span className="flex-1 truncate">{g.name}</span>
-              {g.id === activeId && <span className="text-xs text-white/45">aktuell</span>}
-              {g.transport === 'PLAYING' && <Eq className="text-accent" />}
+              {g.id === activeId && <span className="text-meta text-fg-2">aktuell</span>}
+              {g.transport === 'PLAYING' && <Eq className="text-fg" />}
             </button>
           ))}
         </div>
@@ -307,7 +307,7 @@ function PullIndicator({ pull, busy }) {
     <div aria-live="polite" style={{ height: h }}
       className={`flex items-end justify-center overflow-hidden ${pull ? '' : 'transition-[height] duration-300 ease-soft'}`}>
       {(busy || pull > 8) && (
-        <span className="glass mb-2 flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold text-white/80">
+        <span className="bg-fill mb-2 flex items-center gap-2 rounded-full px-3 py-1.5 text-meta font-semibold text-fg">
           <Refresh size={15} className={busy ? 'animate-spin' : ''}
             style={busy ? undefined : { transform: `rotate(${Math.round((pull / PULL_AT) * 270)}deg)` }} />
           {busy ? 'Wird aktualisiert …' : ready ? 'Loslassen zum Aktualisieren' : 'Zum Aktualisieren ziehen'}
@@ -386,38 +386,38 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
     <div ref={root} className="pb-4">
       <PullIndicator pull={pull} busy={busy} />
       <div className="mb-7 px-1">
-        <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/55">{today()}</p>
+        <p className="mb-1 text-meta font-semibold text-fg-2">{today()}</p>
         <div className="flex items-center gap-3">
-          <h2 className="min-w-0 flex-1 text-3xl font-bold tracking-tight lg:text-4xl">
+          <h2 className="min-w-0 flex-1 text-title font-bold tracking-tight lg:text-title">
             {greeting()}
             {greetName ? (
               <>
                 {', '}
                 <button type="button" onClick={() => setUserSheet('pick')} aria-label={`${greetName} – Benutzer wechseln`}
-                  className="inline-flex items-center gap-1 rounded-xl transition hover:text-white/80 active:scale-[0.98]">
-                  {greetName}<Chevron size={22} className="mt-1 text-white/45" />
+                  className="inline-flex items-center gap-1 rounded-md transition hover:text-fg ">
+                  {greetName}<Chevron size={22} className="mt-1 text-fg-2" />
                 </button>
               </>
             ) : users.length > 0 && owner == null && (
               <button type="button" onClick={() => setUserSheet('pick')}
-                className="ml-2 align-middle text-base font-semibold text-accent">Wer bist du?</button>
+                className="ml-2 align-middle text-row font-semibold text-fg">Wer bist du?</button>
             )}
           </h2>
           <button type="button" onClick={refresh} disabled={busy} aria-label="Neu laden" title="Neu laden"
-            className="glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/85 transition active:scale-95 disabled:opacity-60">
+            className="bg-fill flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-fg transition disabled:opacity-60">
             <Refresh size={18} className={busy ? 'animate-spin' : ''} />
           </button>
           <button type="button" onClick={() => setUserSheet('add')} aria-label="Benutzer hinzufügen" title="Benutzer hinzufügen"
-            className="glass flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold text-white/85 transition active:scale-95">
+            className="bg-fill flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-body font-semibold text-fg transition ">
             <Plus size={18} /><span className="hidden sm:inline">Benutzer</span>
           </button>
         </div>
-        <p className="mt-1 truncate text-sm text-white/55">{houseLine(groups, state)}</p>
+        <p className="mt-1 truncate text-body text-fg-2">{houseLine(groups, state)}</p>
         {scenes.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-2">
             {[...(suggestion ? [suggestion] : []), ...scenes.filter((s) => s !== suggestion)].slice(0, 6).map((s) => (
               <button key={s.id} type="button" onClick={() => command('apply_scene', { id: s.id }).catch(onError)}
-                className={`chip px-4 py-2 text-sm transition active:scale-95 ${s === suggestion ? 'bg-accent/25 text-white ring-1 ring-accent/50' : 'bg-white/10 ring-1 ring-white/10'}`}>
+                className={`chip px-4 py-2 text-body transition ${s === suggestion ? 'bg-fill-2 text-fg' : 'bg-fill'}`}>
                 {s === suggestion ? '✦ ' : ''}{s.name}
               </button>
             ))}
@@ -437,19 +437,19 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
 
       {profile && !yt && <Row title={`Für dich · ${profile.name}`}><SkeletonRow /></Row>}
       {ytOn && yt?.error && (
-        <div className="surface mb-7 flex items-center gap-3 rounded-2xl p-4">
-          <div className="min-w-0 flex-1 text-sm">
+        <div className="bg-fill mb-7 flex items-center gap-3 rounded-md p-4">
+          <div className="min-w-0 flex-1 text-body">
             <div className="font-semibold">Deine Vorschläge konnten nicht geladen werden</div>
-            <div className="text-white/55">YouTube hat gerade nicht geantwortet. Versuch es gleich nochmal.</div>
+            <div className="text-fg-2">YouTube hat gerade nicht geantwortet. Versuch es gleich nochmal.</div>
           </div>
           <button type="button" onClick={refresh} disabled={busy}
-            className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-2 text-sm font-semibold ring-1 ring-white/10 transition active:scale-95">
+            className="flex shrink-0 items-center gap-1.5 rounded-full bg-fill px-3.5 py-2 text-body font-semibold transition ">
             <Refresh size={16} className={busy ? 'animate-spin' : ''} /> Nochmal
           </button>
         </div>
       )}
       {ytOn && yt?.warning && (
-        <div className="mb-6 rounded-2xl bg-amber-500/15 p-3 text-sm text-amber-100">
+        <div className="mb-6 rounded-md bg-fill p-3 text-body text-fg">
           {profile?.name} ist bei YouTube nicht angemeldet – im Reiter „YouTube Music“ neu anmelden.
         </div>
       )}
@@ -457,7 +457,7 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
         <Row key={s.title} title={s.title} sub={i === 0 ? `Für ${profile?.name} · von YouTube Music` : undefined}
           action={i === 0 && (
             <button type="button" onClick={refresh} disabled={busy}
-              className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm font-semibold text-white/70 transition hover:bg-white/10 active:scale-95">
+              className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-body font-semibold text-fg-2 transition hover:bg-fill ">
               <Refresh size={15} className={busy ? 'animate-spin' : ''} /> Neue Vorschläge
             </button>
           )}>
@@ -465,7 +465,7 @@ export default function Home({ state, np, command, onAction, onMenu, onError, st
         </Row>
       ))}
       {ytOn && profiles && !profiles.length && (
-        <div className="surface mb-7 rounded-2xl p-4 text-sm text-white/60">
+        <div className="bg-fill mb-7 rounded-md p-4 text-body text-fg-2">
           Tipp: Im Reiter „YouTube Music“ ein Profil anlegen – dann erscheinen hier deine Mixes und Playlists.
         </div>
       )}

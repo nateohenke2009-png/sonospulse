@@ -63,29 +63,29 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
 
   return (
     <Sheet open={open} onClose={onClose} title={verbund ? 'Verbund bearbeiten' : 'Neuer Verbund'}>
-      <p className="mb-4 text-sm text-white/55">
+      <p className="mb-4 text-body text-fg-2">
         Ein Verbund fasst mehrere Sonos-Räume zu einem festen Raum zusammen, z. B. zwei Stereopaare und zwei Amps
         zum „Wohnzimmer“. Er wird beim Abspielen automatisch zusammengeschaltet.
       </p>
 
-      <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="v-name">Name</label>
+      <label className="mb-1 block text-meta font-semibold text-fg-2" htmlFor="v-name">Name</label>
       <input id="v-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)}
-        className="mb-5 w-full select-text rounded-xl bg-white/10 px-3 py-2.5 outline-none ring-1 ring-white/10 focus:ring-accent" />
+        className="mb-5 w-full select-text rounded-md bg-fill px-3 py-2.5 outline-none focus:ring-fg" />
 
-      <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/45">Räume im Verbund</div>
+      <div className="mb-1 text-meta font-semibold text-fg-2">Räume im Verbund</div>
       <div className="mb-5 flex flex-col gap-1.5">
         {speakers.map((sp) => {
           const on = members.includes(sp.uid);
           const blocked = taken.has(sp.uid) || (!on && otherSystem(sp, firstRoom));
           return (
             <button key={sp.uid} type="button" disabled={blocked} onClick={() => toggle(sp.uid)}
-              className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-left ring-1 transition disabled:opacity-35 ${
-                on ? 'bg-accent/15 ring-accent/50' : 'bg-white/5 ring-white/10'}`}>
+              className={`flex items-center justify-between rounded-md px-3 py-2.5 text-left transition disabled:opacity-35 ${
+ on ? 'bg-fill-2' : 'bg-fill'}`}>
               <span>
                 <span className="font-medium">{sp.name}</span>
-                <span className="ml-2 text-xs text-white/45">{[sp.model, ...bondChips(sp)].filter(Boolean).join(' · ')}</span>
+                <span className="ml-2 text-meta text-fg-2">{[sp.model, ...bondChips(sp)].filter(Boolean).join(' · ')}</span>
               </span>
-              <span className={`flex h-6 w-6 items-center justify-center rounded-full ${on ? 'bg-accent text-black' : 'bg-white/10'}`}>
+              <span className={`flex h-6 w-6 items-center justify-center rounded-full ${on ? 'bg-fg text-page' : 'bg-fill'}`}>
                 {on && <Check size={14} />}
               </span>
             </button>
@@ -95,28 +95,28 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
 
       {castDevices.length > 0 && (
         <>
-          <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/45">Mitspieler (Nest Mini, Sonos S2)</div>
+          <div className="mb-1 text-meta font-semibold text-fg-2">Mitspieler (Nest Mini, Sonos S2)</div>
           <div className="mb-2 flex flex-col gap-1.5">
             {castDevices.map((d) => {
               const on = castMembers.includes(d.entity);
               const blocked = !!d.verbund && d.verbund !== verbund?.id;
               return (
                 <button key={d.entity} type="button" disabled={blocked} onClick={() => toggleCast(d.entity)}
-                  className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-left ring-1 transition disabled:opacity-35 ${
-                    on ? 'bg-accent/15 ring-accent/50' : 'bg-white/5 ring-white/10'}`}>
+                  className={`flex items-center justify-between rounded-md px-3 py-2.5 text-left transition disabled:opacity-35 ${
+ on ? 'bg-fill-2' : 'bg-fill'}`}>
                   <span className="flex min-w-0 items-center gap-2">
-                    <MemberIcon device={d} size={16} className="shrink-0 text-white/60" />
+                    <MemberIcon device={d} size={16} className="shrink-0 text-fg-2" />
                     <span className="truncate font-medium">{d.name}</span>
-                    <span className="shrink-0 text-xs text-white/45">{d.available ? memberKind(d) : 'nicht erreichbar'}</span>
+                    <span className="shrink-0 text-meta text-fg-2">{d.available ? memberKind(d) : 'nicht erreichbar'}</span>
                   </span>
-                  <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${on ? 'bg-accent text-black' : 'bg-white/10'}`}>
+                  <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${on ? 'bg-fg text-page' : 'bg-fill'}`}>
                     {on && <Check size={14} />}
                   </span>
                 </button>
               );
             })}
           </div>
-          <p className="mb-5 text-xs text-white/40">
+          <p className="mb-5 text-meta text-fg-2">
             Spielt mit, sobald im Verbund SonosPulse-Musik läuft (Spotify, YouTube, Warteschlange) – nicht bei Sonos-Favoriten
             oder Sonos-Radio. Den Gleichlauf stellst du danach in der Verbund-Karte ein.
           </p>
@@ -125,17 +125,17 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
 
       {members.length > 1 && (
         <>
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-widest text-white/45" htmlFor="v-coord">
+          <label className="mb-1 block text-meta font-semibold text-fg-2" htmlFor="v-coord">
             Chef-Gerät (verteilt die Musik)
           </label>
           <select id="v-coord" value={coord} onChange={(e) => setCoordinator(e.target.value)}
-            className="mb-1 w-full rounded-xl bg-white/10 px-3 py-2.5 outline-none ring-1 ring-white/10 focus:ring-accent">
+            className="mb-1 w-full rounded-md bg-fill px-3 py-2.5 outline-none focus:ring-fg">
             {members.map((uid) => {
               const sp = speakers.find((s) => s.uid === uid);
               return <option key={uid} value={uid} className="bg-neutral-900">{sp?.name ?? uid}</option>;
             })}
           </select>
-          <p className="mb-4 text-xs text-white/40">Am besten das Gerät mit Netzwerkkabel – das ist am stabilsten.</p>
+          <p className="mb-4 text-meta text-fg-2">Am besten das Gerät mit Netzwerkkabel – das ist am stabilsten.</p>
         </>
       )}
 
@@ -145,19 +145,19 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
       <Toggle label={`Im Grundriss nur „${name.trim() || 'Verbund'}“ zeigen`}
         hint="Statt jedem einzelnen Lautsprecher steht im Grundriss nur ein Name – übersichtlicher."
         checked={nameOnly} onChange={setNameOnly} />
-      <p className="mt-2 text-xs text-white/40">
+      <p className="mt-2 text-meta text-fg-2">
         Beim Speichern merkt sich SonosPulse die aktuellen Lautstärke-Verhältnisse der Räume.
       </p>
 
       <div className="mt-5 flex gap-2">
         {verbund && (
           <button type="button" onClick={remove}
-            className="rounded-xl bg-red-500/15 px-4 py-3 font-semibold text-red-300 transition active:scale-95">
+            className="rounded-md bg-fill px-4 py-3 font-semibold text-bad transition ">
             Löschen
           </button>
         )}
         <button type="button" disabled={busy || !name.trim() || members.length < 1} onClick={save}
-          className="flex-1 rounded-xl bg-accent py-3 font-semibold text-black transition active:scale-95 disabled:opacity-40">
+          className="flex-1 rounded-md bg-fill-2 py-3 font-semibold text-page transition disabled:opacity-40">
           {busy ? 'Speichere …' : 'Speichern'}
         </button>
       </div>

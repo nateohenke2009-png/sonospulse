@@ -11,10 +11,10 @@ export const SERVICE = { spotify: 'Spotify', youtube: 'YouTube Music', sonos: 'S
 export function Cover({ src, size = 'h-14 w-14', round = false, className = '' }) {
   const [broken, setBroken] = useState(false);
   return (
-    <div className={`relative shrink-0 overflow-hidden bg-white/5 ring-1 ring-white/10 ${round ? 'rounded-full' : 'rounded-xl'} ${size} ${className}`}>
+    <div className={`relative shrink-0 overflow-hidden bg-fill ${round ? 'rounded-full' : 'rounded-md'} ${size} ${className}`}>
       {src && !broken ? (
         <img src={artUrl(src)} alt="" loading="lazy" className="h-full w-full object-cover" onError={() => setBroken(true)} draggable={false} />
-      ) : <div className="flex h-full w-full items-center justify-center text-white/25"><Disc size={22} /></div>}
+      ) : <div className="flex h-full w-full items-center justify-center text-fg-2"><Disc size={22} /></div>}
     </div>
   );
 }
@@ -24,8 +24,8 @@ export function ListSkeleton({ n = 6, size = 'h-14 w-14' }) {
     <div className="space-y-1">
       {Array.from({ length: n }, (_, i) => (
         <div key={i} className="flex items-center gap-3 p-2">
-          <div className={`skeleton rounded-xl ${size}`} />
-          <div className="flex-1"><div className="skeleton h-3.5 w-1/2 rounded" /><div className="skeleton mt-2 h-3 w-1/3 rounded opacity-60" /></div>
+          <div className={`skeleton rounded-md ${size}`} />
+          <div className="flex-1"><div className="skeleton h-3.5 w-1/2 rounded-sm" /><div className="skeleton mt-2 h-3 w-1/3 rounded-sm opacity-60" /></div>
         </div>
       ))}
     </div>

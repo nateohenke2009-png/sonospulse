@@ -119,9 +119,8 @@ export default function VolumeSlider({ value, onChange, disabled = false, large 
     release();
   };
 
-  const h = large ? 'h-3' : 'h-2';
-  const thumb = large ? 'h-7 w-7' : 'h-5 w-5';
   const moving = dragging.current;
+  const glide = moving ? 'none' : '160ms cubic-bezier(.2,.7,.2,1)';
 
   return (
     <div
@@ -132,27 +131,25 @@ export default function VolumeSlider({ value, onChange, disabled = false, large 
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={shown}
+      aria-disabled={disabled || undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
       onKeyDown={onKeyDown}
       style={{ touchAction: 'manipulation' }}
-      className={`group relative flex w-full cursor-pointer items-center py-3 outline-none ${disabled ? 'opacity-40' : ''}`}
+      className={`relative flex h-11 w-full cursor-pointer items-center outline-none ${disabled ? 'opacity-40' : ''}`}
     >
-      <div className={`relative w-full overflow-hidden rounded-full bg-white/15 ${h}`}>
-        <div
-          className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-white/80 to-white"
-          style={{ width: `${shown}%`, transition: moving ? 'none' : 'width 180ms ease-out' }}
-        />
+      <div className={`relative w-full overflow-hidden rounded-full bg-fill-2 ${large ? 'h-2' : 'h-1.5'}`}>
+        <div className="absolute inset-0 origin-left bg-fg" style={{ transform: `scaleX(${shown / 100})`, transition: moving ? 'none' : `transform ${glide}` }} />
       </div>
       {/* the knob with a large invisible grip: touching it drags immediately (no scrolling) */}
       <div
         data-grip
         className="absolute top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center"
-        style={{ left: `${shown}%`, touchAction: 'none', transition: moving ? 'none' : 'left 180ms ease-out' }}
+        style={{ left: `${shown}%`, touchAction: 'none', transition: moving ? 'none' : `left ${glide}` }}
       >
-        <div className={`rounded-full bg-white shadow-lg shadow-pure-black/40 ring-4 ring-black/10 transition-transform group-active:scale-110 ${thumb}`} />
+        <div className={`rounded-full bg-fg ${large ? 'h-6 w-6' : 'h-[18px] w-[18px]'}`} />
       </div>
     </div>
   );

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTicker } from '../hooks/useSonosPulse.js';
 import { apiGet } from '../lib/api.js';
-import { Sheet } from './Controls.jsx';
 
 /** Fetches lyrics (LRCLIB) whenever the track changes. */
 export function useLyrics(np) {
@@ -39,47 +38,29 @@ export function lineIndex(synced, pos) {
   return i;
 }
 
-/** Lyrics with the current line highlighted and scrolled to the middle (sheet + big player). */
-export function LyricsBody({ np, lyrics, clockOffset, active = true, height = 'max-h-[65vh]' }) {
+/** Lyrics, left-aligned like a page; the current line is bright and stays in the middle. */
+export function LyricsBody({ np, lyrics, clockOffset, active = true, wide = false }) {
   const pos = usePosition(np, clockOffset, active);
   const synced = lyrics?.synced;
   const idx = lineIndex(synced, pos);
   const box = useRef(null);
   useEffect(() => {
-    const el = box.current?.querySelector(`[data-l="${idx}"]`);
-    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    box.current?.querySelector(`[data-l="${idx}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [idx, active]);
-
-  let body;
-  if (!lyrics) body = <p className="py-8 text-center text-white/50">Suche Songtext …</p>;
-  else if (lyrics.instrumental) body = <p className="py-8 text-center text-white/50">♪ Instrumental</p>;
-  else if (synced?.length) {
-    body = (
-      <div ref={box} className="space-y-3 py-[30vh] text-center">
-        {synced.map(([t, line], i) => (
-          <p key={`${t}-${i}`} data-l={i}
-            className={`text-xl font-semibold transition-all duration-300 ${i === idx ? 'scale-105 text-white' : i < idx ? 'text-white/30' : 'text-white/45'}`}>
-            {line || '♪'}
-          </p>
-        ))}
-      </div>
-    );
-  } else if (lyrics.plain) body = <p className="whitespace-pre-line py-2 text-center text-lg leading-relaxed text-white/80">{lyrics.plain}</p>;
-  else body = <p className="py-8 text-center text-white/50">Kein Songtext gefunden.</p>;
-
+  if (!lyrics) return <p className="py-8 text-row text-fg-2">Suche den Songtext …</p>;
+  if (lyrics.instrumental) return <p className="py-8 text-row text-fg-2">Instrumental</p>;
+  if (!synced?.length && !lyrics.plain) return <p className="py-8 text-row text-fg-2">Für diesen Song gibt es keinen Text.</p>;
   return (
     <>
-      <div className={`-mx-2 overflow-y-auto overflow-x-hidden px-2 scroll-thin ${height}`}>{body}</div>
-      <p className="mt-3 text-center text-[11px] text-white/30">Songtexte von LRCLIB</p>
+      {synced?.length ? (
+        <div ref={box} className={`space-y-3 ${wide ? 'py-[24vh]' : 'pb-[30vh] pt-2'}`}>
+          {synced.map(([t, line], i) => (
+            <p key={`${t}-${i}`} data-l={i} className={`text-head font-bold leading-snug transition-opacity duration-300 ${i === idx ? '' : 'opacity-60'}`}>{line || '♪'}</p>
+          ))}
+        </div>
+      ) : <p className="whitespace-pre-line py-2 text-row leading-relaxed">{lyrics.plain}</p>}
+      <p className="mt-4 text-meta text-fg-2">Songtexte von LRCLIB</p>
     </>
-  );
-}
-
-export default function LyricsSheet({ open, onClose, np, lyrics, clockOffset }) {
-  return (
-    <Sheet open={open} onClose={onClose} title={np?.title ? `Songtext · ${np.title}` : 'Songtext'}>
-      <LyricsBody np={np} lyrics={lyrics} clockOffset={clockOffset} active={open} />
-    </Sheet>
   );
 }
 
@@ -92,8 +73,8 @@ export function LyricsLines({ np, lyrics, clockOffset }) {
   const next = lyrics.synced[idx + 1]?.[1];
   return (
     <div className="mt-6 max-w-md">
-      <div key={idx} className="animate-in text-2xl font-semibold text-white/90">{cur || '♪'}</div>
-      {next && <div className="mt-2 text-lg text-white/40">{next}</div>}
+      <div key={idx} className="animate-in text-head font-semibold">{cur || '♪'}</div>
+      {next && <div className="mt-1 text-row text-fg-2">{next}</div>}
     </div>
   );
 }

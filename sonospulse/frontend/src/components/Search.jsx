@@ -16,7 +16,7 @@ const TITLES = { song: 'Songs', artist: 'Künstler', album: 'Alben', playlist: '
 const kindLabel = (it) => (it.video === 'ugc' ? 'Video' : it.video === 'music' ? 'Musikvideo' : KIND[it.kind] ?? it.kind);
 
 const Spinner = ({ className = 'h-5 w-5', dark = false }) => (
-  <span className={`inline-block animate-spin rounded-full border-2 ${dark ? 'border-black/25 border-t-black' : 'border-white/30 border-t-white'} ${className}`} />
+  <span className={`inline-block animate-spin rounded-full border-2 ${dark ? 'border-black/25 border-t-black' : 'border-line border-t-white'} ${className}`} />
 );
 
 // ------------------------------------------------------------------------------------- data
@@ -83,20 +83,20 @@ export function SearchSuggestions({ query, onPick, onFill }) {
   const shown = list.filter((s) => s.toLowerCase() !== typed).slice(0, 5);
   if (!shown.length) return null;
   return (
-    <ul className="mt-1.5 overflow-hidden rounded-2xl bg-white/[0.06] py-1 ring-1 ring-white/10" role="listbox" aria-label="Vorschläge">
+    <ul className="mt-1.5 overflow-hidden rounded-md bg-fill py-1" role="listbox" aria-label="Vorschläge">
       {shown.map((s) => {
         const starts = s.toLowerCase().startsWith(typed);
         return (
           <li key={s} className="flex items-center">
             <button type="button" role="option" aria-selected="false" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(s)}
-              className="flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left transition hover:bg-white/5">
-              <SearchIcon size={16} className="shrink-0 text-white/40" />
+              className="flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left transition hover:bg-fill">
+              <SearchIcon size={16} className="shrink-0 text-fg-2" />
               <span className="truncate">
-                {starts ? <><span className="text-white/60">{s.slice(0, typed.length)}</span><b className="font-semibold">{s.slice(typed.length)}</b></> : s}
+                {starts ? <><span className="text-fg-2">{s.slice(0, typed.length)}</span><b className="font-semibold">{s.slice(typed.length)}</b></> : s}
               </span>
             </button>
             <button type="button" aria-label={`„${s}“ ins Suchfeld`} onMouseDown={(e) => e.preventDefault()} onClick={() => onFill(s)}
-              className="btn-icon mr-1.5 h-9 w-9 shrink-0 text-white/40 hover:text-white"><FillUp size={16} /></button>
+              className="btn-icon mr-1.5 h-9 w-9 shrink-0 text-fg-2 hover:text-fg"><FillUp size={16} /></button>
           </li>
         );
       })}
@@ -110,21 +110,21 @@ export function RecentSearches({ onPick }) {
   if (!list.length) return null;
   const forget = (q) => { forgetSearch(q); setList(recentSearches()); };
   return (
-    <div className="mt-1.5 overflow-hidden rounded-2xl bg-white/[0.06] py-1 ring-1 ring-white/10">
+    <div className="mt-1.5 overflow-hidden rounded-md bg-fill py-1">
       <div className="flex items-center justify-between px-4 pb-0.5 pt-1.5">
-        <span className="text-xs font-semibold uppercase tracking-widest text-white/50">Letzte Suchen</span>
+        <span className="text-meta font-semibold text-fg-2">Letzte Suchen</span>
         <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => forget(null)}
-          className="rounded-full px-2 py-1 text-xs font-semibold text-white/60 hover:text-white">Alle löschen</button>
+          className="rounded-full px-2 py-1 text-meta font-semibold text-fg-2 hover:text-fg">Alle löschen</button>
       </div>
       <ul>
         {list.map((s) => (
           <li key={s} className="flex items-center">
             <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(s)}
-              className="flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left transition hover:bg-white/5">
-              <Clock size={16} className="shrink-0 text-white/40" /><span className="truncate">{s}</span>
+              className="flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left transition hover:bg-fill">
+              <Clock size={16} className="shrink-0 text-fg-2" /><span className="truncate">{s}</span>
             </button>
             <button type="button" aria-label={`„${s}“ entfernen`} onMouseDown={(e) => e.preventDefault()} onClick={() => forget(s)}
-              className="btn-icon mr-1.5 h-9 w-9 shrink-0 text-white/40 hover:text-white"><Close size={14} /></button>
+              className="btn-icon mr-1.5 h-9 w-9 shrink-0 text-fg-2 hover:text-fg"><Close size={14} /></button>
           </li>
         ))}
       </ul>
@@ -141,7 +141,7 @@ export function SearchFilters({ merged, filter, onFilter, wide }) {
     <div className={`flex gap-1.5 ${wide ? 'shrink-0 flex-wrap' : 'scroll-row -mx-1 overflow-x-auto px-1'}`} role="tablist" aria-label="Ergebnisse filtern">
       {have.map(([id, label]) => (
         <button key={id} type="button" role="tab" aria-selected={filter === id} onClick={() => onFilter(id)}
-          className={`chip shrink-0 whitespace-nowrap px-3.5 py-2 text-sm transition duration-300 ${filter === id ? 'bg-accent text-black shadow-md shadow-pure-black/25' : 'bg-white/[0.07] text-white/70 ring-1 ring-white/10 hover:text-white'}`}>
+          className={`chip shrink-0 whitespace-nowrap px-3.5 py-2 text-body transition duration-300 ${filter === id ? 'bg-fg text-page' : 'bg-fill text-fg-2 hover:text-fg'}`}>
           {label}
         </button>
       ))}
@@ -160,29 +160,29 @@ function Row({ item, onAction, busy, showKind = false }) {
   const container = isContainer(item);
   const meta = [showKind ? kindLabel(item) : item.video === 'ugc' ? 'Video' : null, item.subtitle, fmtDuration(item.duration)].filter(Boolean).join(' · ');
   return (
-    <div className="relative overflow-hidden rounded-2xl">
+    <div className="relative overflow-hidden rounded-md">
       {swipe.dx > 0 && (
-        <div className={`absolute inset-y-0 left-0 flex items-center gap-2 overflow-hidden whitespace-nowrap rounded-2xl pl-4 text-sm font-semibold transition-colors ${swipe.armed ? 'bg-accent text-black' : 'bg-white/10 text-white/70'}`}
+        <div className={`absolute inset-y-0 left-0 flex items-center gap-2 overflow-hidden whitespace-nowrap rounded-md pl-4 text-body font-semibold transition-colors ${swipe.armed ? 'bg-fg text-page' : 'bg-fill text-fg-2'}`}
           style={{ width: swipe.dx + 16 }}>
           <PlayNext size={18} className="shrink-0" /> Als Nächstes
         </div>
       )}
-      <div className="group relative flex items-center gap-1 rounded-2xl p-1.5 hover:bg-white/5"
+      <div className="group relative flex items-center gap-1 rounded-md p-1.5 hover:bg-fill"
         style={{ transform: swipe.dx ? `translateX(${swipe.dx}px)` : undefined, transition: swipe.dx ? 'none' : 'transform .25s cubic-bezier(.22,.61,.36,1)', touchAction: 'pan-y' }}
         {...mergeHandlers(press, queueable ? swipe.handlers : {})}>
         <button type="button" disabled={!!busy} onClick={() => onAction(container ? 'open' : 'play', item)}
           className="flex min-w-0 flex-1 items-center gap-3 text-left">
           <div className="relative">
             <Cover src={item.cover} size="h-12 w-12" round={item.kind === 'artist'} />
-            <div className={`absolute inset-0 flex items-center justify-center rounded-xl bg-black/45 transition ${busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+            <div className={`absolute inset-0 flex items-center justify-center rounded-md bg-page/80 transition ${busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
               {busy ? <Spinner /> : <Play size={18} />}
             </div>
           </div>
           <div className="min-w-0 flex-1">
-            <div className={`flex items-center gap-2 font-medium ${playing ? 'text-accent' : ''}`}>
+            <div className={`flex items-center gap-2 font-medium ${playing ? 'text-fg' : ''}`}>
               {playing && <Eq className="shrink-0" />}<span className="truncate">{item.title}</span>
             </div>
-            <div className="flex items-center gap-1.5 text-sm text-white/55">
+            <div className="flex items-center gap-1.5 text-body text-fg-2">
               <SourceBadge service={item.service} also={item.also} /><span className="truncate">{meta}</span>
             </div>
           </div>
@@ -190,13 +190,13 @@ function Row({ item, onAction, busy, showKind = false }) {
         {queueable && wide && (
           <>
             <button type="button" aria-label="Als Nächstes" title="Als Nächstes" disabled={!!busy} onClick={() => onAction('next', item)}
-              className="btn-icon h-10 w-10 shrink-0 text-white/60 hover:text-white"><PlayNext /></button>
+              className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><PlayNext /></button>
             <button type="button" aria-label="Zur Warteschlange" title="Zur Warteschlange" disabled={!!busy} onClick={() => onAction('add', item)}
-              className="btn-icon h-10 w-10 shrink-0 text-white/60 hover:text-white"><Plus /></button>
+              className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><Plus /></button>
           </>
         )}
         <button type="button" aria-label="Mehr" title="Mehr" onClick={() => onMenu(item)}
-          className="btn-icon h-10 w-10 shrink-0 text-white/60 hover:text-white"><More size={18} /></button>
+          className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><More size={18} /></button>
       </div>
     </div>
   );
@@ -212,18 +212,18 @@ function Card({ item, onAction, busy, className = 'w-32 sm:w-36' }) {
     <div className={`group shrink-0 ${className}`} {...press}>
       <div className="relative">
         <button type="button" onClick={main} aria-label={item.title} className="block w-full transition active:scale-[0.97]">
-          <Cover src={item.cover} size="aspect-square w-full" round={round} className={`shadow-tile ${round ? '' : '!rounded-2xl'}`} />
+          <Cover src={item.cover} size="aspect-square w-full" round={round} className={` ${round ? '' : '!rounded-md'}`} />
         </button>
         {!item.folder && (
           <button type="button" aria-label={`${item.title} abspielen`} onClick={() => onAction('play', item)}
-            className={`absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-accent text-black shadow-lg shadow-pure-black/30 transition ${busy ? 'opacity-100' : 'translate-y-2 opacity-0 focus-visible:translate-y-0 focus-visible:opacity-100 group-hover:translate-y-0 group-hover:opacity-100'}`}>
+            className={`absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-fg text-page transition ${busy ? 'opacity-100' : 'translate-y-2 opacity-0 focus-visible:translate-y-0 focus-visible:opacity-100 group-hover:translate-y-0 group-hover:opacity-100'}`}>
             {busy ? <Spinner className="h-4 w-4" dark /> : <Play size={18} className="translate-x-[1px]" />}
           </button>
         )}
       </div>
       <button type="button" tabIndex={-1} onClick={main} className={`block w-full ${round ? 'text-center' : 'text-left'}`}>
-        <div className="mt-2 truncate text-sm font-semibold">{item.title}</div>
-        <div className={`flex items-center gap-1 text-xs text-white/55 ${round ? 'justify-center' : ''}`}>
+        <div className="mt-2 truncate text-body font-semibold">{item.title}</div>
+        <div className={`flex items-center gap-1 text-meta text-fg-2 ${round ? 'justify-center' : ''}`}>
           <SourceBadge service={item.service} also={item.also} /><span className="truncate">{round ? 'Künstler' : item.subtitle || KIND[item.kind]}</span>
         </div>
       </button>
@@ -238,13 +238,13 @@ function TopHit({ item, onAction, busy }) {
   const container = isContainer(item);
   return (
     <section className="mb-6">
-      <h3 className="mb-2 px-1 text-lg font-bold tracking-tight">Top-Treffer</h3>
-      <div className="surface relative flex items-center gap-3 rounded-3xl p-4" {...press}>
+      <h3 className="mb-2 px-1 text-head font-bold tracking-tight">Top-Treffer</h3>
+      <div className="bg-fill relative flex items-center gap-3 rounded-md p-4" {...press}>
         <button type="button" onClick={() => onAction(container ? 'open' : 'play', item)} className="flex min-w-0 flex-1 items-center gap-4 text-left">
-          <Cover src={item.cover} size="h-24 w-24 sm:h-28 sm:w-28" round={artist} className="shadow-tile" />
+          <Cover src={item.cover} size="h-24 w-24 sm:h-28 sm:w-28" round={artist} className="" />
           <div className="min-w-0">
-            <div className="line-clamp-2 text-2xl font-bold leading-tight tracking-tight">{item.title}</div>
-            <div className="mt-1.5 flex items-center gap-1.5 text-sm text-white/60">
+            <div className="line-clamp-2 text-title font-bold leading-tight tracking-tight">{item.title}</div>
+            <div className="mt-1.5 flex items-center gap-1.5 text-body text-fg-2">
               <SourceBadge service={item.service} also={item.also} />
               <span className="truncate">{kindLabel(item)}{item.subtitle && !artist ? ` · ${item.subtitle}` : ''}</span>
             </div>
@@ -252,7 +252,7 @@ function TopHit({ item, onAction, busy }) {
         </button>
         {!item.folder && (
           <button type="button" aria-label={artist ? `${item.title} abspielen` : 'Abspielen'} disabled={!!busy} onClick={() => onAction('play', item)}
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent text-black shadow-lg shadow-pure-black/30 transition active:scale-95">
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-fg text-page transition ">
             {busy ? <Spinner dark /> : <Play size={24} className="translate-x-[1px]" />}
           </button>
         )}
@@ -264,8 +264,8 @@ function TopHit({ item, onAction, busy }) {
 function Head({ title, onAll }) {
   return (
     <div className="mb-2 flex items-baseline justify-between px-1">
-      <h3 className="text-lg font-bold tracking-tight">{title}</h3>
-      {onAll && <button type="button" onClick={onAll} className="rounded-full px-2 py-1 text-sm font-semibold text-white/60 hover:text-white">Alle anzeigen</button>}
+      <h3 className="text-head font-bold tracking-tight">{title}</h3>
+      {onAll && <button type="button" onClick={onAll} className="rounded-full px-2 py-1 text-body font-semibold text-fg-2 hover:text-fg">Alle anzeigen</button>}
     </div>
   );
 }
@@ -286,13 +286,13 @@ function TopSkeleton() {
   return (
     <div className="md:grid md:grid-cols-2 md:gap-6">
       <div className="mb-6">
-        <div className="skeleton mb-3 h-5 w-28 rounded" />
-        <div className="surface flex items-center gap-4 rounded-3xl p-4">
-          <div className="skeleton h-24 w-24 rounded-xl" />
-          <div className="flex-1"><div className="skeleton h-6 w-2/3 rounded" /><div className="skeleton mt-3 h-3.5 w-1/3 rounded opacity-60" /></div>
+        <div className="skeleton mb-3 h-5 w-28 rounded-sm" />
+        <div className="bg-fill flex items-center gap-4 rounded-md p-4">
+          <div className="skeleton h-24 w-24 rounded-md" />
+          <div className="flex-1"><div className="skeleton h-6 w-2/3 rounded-sm" /><div className="skeleton mt-3 h-3.5 w-1/3 rounded-sm opacity-60" /></div>
         </div>
       </div>
-      <div><div className="skeleton mb-1 h-5 w-20 rounded" /><ListSkeleton n={4} size="h-12 w-12" /></div>
+      <div><div className="skeleton mb-1 h-5 w-20 rounded-sm" /><ListSkeleton n={4} size="h-12 w-12" /></div>
     </div>
   );
 }
@@ -305,7 +305,7 @@ export function SearchResults({ q, search, filter, onFilter, onAction, busy }) {
   const notes = Object.entries(errors ?? {})
     .filter(([src]) => !merged.song.some((s) => s.service === src) && !merged.album.some((s) => s.service === src));
   const loadingNote = pending.length > 0 && !stale && (
-    <div className="flex items-center justify-center gap-2 py-3 text-sm text-white/55">
+    <div className="flex items-center justify-center gap-2 py-3 text-body text-fg-2">
       <Spinner className="h-4 w-4" /> {pending.map((s) => SERVICE[s]).join(' und ')} {pending.length > 1 ? 'laden' : 'lädt'} noch …
     </div>
   );
@@ -314,14 +314,14 @@ export function SearchResults({ q, search, filter, onFilter, onAction, busy }) {
   if (empty) {
     body = pending.length ? <TopSkeleton /> : (
       <div className="py-10 text-center">
-        <SearchIcon size={30} className="mx-auto mb-3 text-white/30" />
+        <SearchIcon size={30} className="mx-auto mb-3 text-fg-2" />
         <div className="font-semibold">Nichts gefunden für „{shownQ || q}“</div>
-        <div className="mt-1 text-sm text-white/55">Prüfe die Schreibweise oder versuche es mit weniger Wörtern.</div>
+        <div className="mt-1 text-body text-fg-2">Prüfe die Schreibweise oder versuche es mit weniger Wörtern.</div>
       </div>
     );
   } else if (filter !== 'all') {
     const list = merged[filter] ?? [];
-    body = !list.length ? <div className="py-8 text-center text-white/55">Keine {TITLES[filter]} für diese Suche.</div>
+    body = !list.length ? <div className="py-8 text-center text-fg-2">Keine {TITLES[filter]} für diese Suche.</div>
       : filter === 'song' || filter === 'favorite' ? (
         <div className="space-y-0.5">{list.map((it) => <Row key={`${it.service}:${it.id}`} item={it} onAction={onAction} busy={busy === it.id && busy} />)}</div>
       ) : (
@@ -363,11 +363,11 @@ export function SearchResults({ q, search, filter, onFilter, onAction, busy }) {
       {notes.length > 0 && !pending.length && (
         <div className="mt-2 space-y-1">
           {notes.map(([src, msg]) => (
-            <div key={src} className="surface rounded-2xl px-3 py-2 text-sm text-white/60"><b className="text-white/75">{SERVICE[src]}:</b> {msg}</div>
+            <div key={src} className="bg-fill rounded-md px-3 py-2 text-body text-fg-2"><b className="text-fg">{SERVICE[src]}:</b> {msg}</div>
           ))}
         </div>
       )}
-      <p className="px-1 pt-3 text-xs text-white/45">Apple Music lässt sich nicht durchsuchen – Apple-Music-Playlists als Sonos-Favorit speichern.</p>
+      <p className="px-1 pt-3 text-meta text-fg-2">Apple Music lässt sich nicht durchsuchen – Apple-Music-Playlists als Sonos-Favorit speichern.</p>
     </div>
   );
 }
@@ -379,29 +379,29 @@ function TrackRow({ t, i, busy, onPlay, onNext, onAdd }) {
   const swipe = useSwipeNext(onNext);
   const playing = isPlayingItem(t, np);
   return (
-    <li className="relative overflow-hidden rounded-2xl">
+    <li className="relative overflow-hidden rounded-md">
       {swipe.dx > 0 && (
-        <div className={`absolute inset-y-0 left-0 flex items-center gap-2 overflow-hidden whitespace-nowrap rounded-2xl pl-4 text-sm font-semibold ${swipe.armed ? 'bg-accent text-black' : 'bg-white/10 text-white/70'}`}
+        <div className={`absolute inset-y-0 left-0 flex items-center gap-2 overflow-hidden whitespace-nowrap rounded-md pl-4 text-body font-semibold ${swipe.armed ? 'bg-fg text-page' : 'bg-fill text-fg-2'}`}
           style={{ width: swipe.dx + 16 }}><PlayNext size={18} className="shrink-0" /> Als Nächstes</div>
       )}
-      <div className="group relative flex items-center gap-1 rounded-2xl p-1.5 hover:bg-white/5"
+      <div className="group relative flex items-center gap-1 rounded-md p-1.5 hover:bg-fill"
         style={{ transform: swipe.dx ? `translateX(${swipe.dx}px)` : undefined, transition: swipe.dx ? 'none' : 'transform .25s', touchAction: 'pan-y' }}
         {...swipe.handlers}>
         <button type="button" disabled={busy !== null} onClick={onPlay} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <span className="w-6 shrink-0 text-right text-sm tabular-nums text-white/45">
-            {busy === i ? <Spinner className="h-3.5 w-3.5" /> : playing ? <Eq className="ml-auto text-accent" /> : i + 1}
+          <span className="w-6 shrink-0 text-right text-body tabular-nums text-fg-2">
+            {busy === i ? <Spinner className="h-3.5 w-3.5" /> : playing ? <Eq className="ml-auto text-fg" /> : i + 1}
           </span>
           <Cover src={t.cover} size="h-11 w-11" />
           <div className="min-w-0">
-            <div className={`truncate font-medium ${playing ? 'text-accent' : ''}`}>{t.title}</div>
-            <div className="truncate text-sm text-white/55">{[t.subtitle, fmtDuration(t.duration)].filter(Boolean).join(' · ')}</div>
+            <div className={`truncate font-medium ${playing ? 'text-fg' : ''}`}>{t.title}</div>
+            <div className="truncate text-body text-fg-2">{[t.subtitle, fmtDuration(t.duration)].filter(Boolean).join(' · ')}</div>
           </div>
         </button>
         <button type="button" aria-label="Als Nächstes" title="Als Nächstes" disabled={busy !== null} onClick={onNext}
-          className="btn-icon h-10 w-10 shrink-0 text-white/60 hover:text-white"><PlayNext size={17} /></button>
+          className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><PlayNext size={17} /></button>
         {wide && (
           <button type="button" aria-label="Zur Warteschlange" title="Zur Warteschlange" disabled={busy !== null} onClick={onAdd}
-            className="btn-icon h-10 w-10 shrink-0 text-white/60 hover:text-white"><Plus size={17} /></button>
+            className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><Plus size={17} /></button>
         )}
       </div>
     </li>
@@ -452,18 +452,18 @@ export function ArtistPage({ item, onBack, onAction, busy, onError, onPlayed, on
 
   return (
     <div>
-      <button type="button" onClick={onBack} className="mb-3 flex items-center gap-1 rounded-xl px-1 py-1 text-sm font-semibold text-white/70 hover:text-white">
+      <button type="button" onClick={onBack} className="mb-3 flex items-center gap-1 rounded-md px-1 py-1 text-body font-semibold text-fg-2 hover:text-fg">
         <Chevron size={18} className="rotate-90" /> Zurück
       </button>
       <div className="mb-5 flex flex-col items-center gap-4 text-center sm:flex-row sm:items-end sm:text-left">
-        <Cover src={page?.cover || item.cover} size="h-40 w-40 sm:h-44 sm:w-44" round className="shadow-tile" />
+        <Cover src={page?.cover || item.cover} size="h-40 w-40 sm:h-44 sm:w-44" round className="" />
         <div className="min-w-0">
-          <div className="flex items-center justify-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-white/55 sm:justify-start">
+          <div className="flex items-center justify-center gap-1.5 text-meta font-semibold text-fg-2 sm:justify-start">
             <SourceBadge service={item.service} /> Künstler
           </div>
-          <h2 className="mt-1 line-clamp-2 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">{name}</h2>
+          <h2 className="mt-1 line-clamp-2 text-title font-bold leading-tight tracking-tight sm:text-title">{name}</h2>
           {page && !page.error && (
-            <div className="mt-1 text-sm text-white/55">
+            <div className="mt-1 text-body text-fg-2">
               {[songs.length && `${songs.length} beliebte Songs`, page.albums?.length && `${page.albums.length} Alben`, page.singles?.length && `${page.singles.length} Singles`].filter(Boolean).join(' · ')}
             </div>
           )}
@@ -471,21 +471,21 @@ export function ArtistPage({ item, onBack, onAction, busy, onError, onPlayed, on
       </div>
       <div className="mb-6 flex gap-2 sm:max-w-md">
         <button type="button" disabled={working !== null || !page || page.error} onClick={mix}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent py-2.5 font-semibold text-black transition active:scale-95 disabled:opacity-40">
+          className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill-2 py-2.5 font-semibold text-page transition disabled:opacity-40">
           {working === 'mix' ? <Spinner className="h-4 w-4" dark /> : <Radio size={18} />} Mix starten
         </button>
         <button type="button" disabled={working !== null || !songs.length} onClick={() => play('all', songs)}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-white/10 py-2.5 font-semibold ring-1 ring-white/10 transition active:scale-95 disabled:opacity-40">
+          className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill py-2.5 font-semibold transition disabled:opacity-40">
           {working === 'all' ? <Spinner className="h-4 w-4" /> : <Play size={18} />} Alle abspielen
         </button>
         <button type="button" aria-label="Zufällig" title="Zufällig" disabled={working !== null || !songs.length} onClick={() => play('shuffle', songs, true)}
-          className="flex w-12 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/10 transition active:scale-95 disabled:opacity-40">
+          className="flex w-12 items-center justify-center rounded-md bg-fill transition disabled:opacity-40">
           <Shuffle size={18} />
         </button>
       </div>
 
       {!page && <ListSkeleton n={5} size="h-11 w-11" />}
-      {page?.error && <div className="py-6 text-center text-sm text-red-300">{page.error}</div>}
+      {page?.error && <div className="py-6 text-center text-body text-bad">{page.error}</div>}
       {songs.length > 0 && (
         <section className="mb-6">
           <Head title="Beliebt" />
@@ -496,7 +496,7 @@ export function ArtistPage({ item, onBack, onAction, busy, onError, onPlayed, on
             ))}
           </ol>
           {songs.length > 5 && (
-            <button type="button" onClick={() => setMore((m) => !m)} className="mt-1 rounded-full px-3 py-1.5 text-sm font-semibold text-white/60 hover:text-white">
+            <button type="button" onClick={() => setMore((m) => !m)} className="mt-1 rounded-full px-3 py-1.5 text-body font-semibold text-fg-2 hover:text-fg">
               {more ? 'Weniger anzeigen' : 'Mehr anzeigen'}
             </button>
           )}

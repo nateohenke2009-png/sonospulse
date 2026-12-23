@@ -2,7 +2,7 @@ const base = (size, props) => ({
   width: size, height: size, viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': true, ...props,
 });
 const stroke = (size, props) => ({
-  ...base(size, props), fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round',
+  ...base(size, props), fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round',
 });
 
 export const Play = ({ size = 24, ...p }) => (
@@ -136,3 +136,9 @@ export const QrCode = ({ size = 18, ...p }) => (
 export const Refresh = ({ size = 18, ...p }) => (
   <svg {...stroke(size, p)}><path d="M20 11a8 8 0 0 0-14.5-4.6L4 8" /><path d="M4 4v4h4" /><path d="M4 13a8 8 0 0 0 14.5 4.6L20 16" /><path d="M20 20v-4h-4" /></svg>
 );
+// 3.0: somebody walking – the music comes along
+export const Walk = ({ size = 20, ...p }) => (
+  <svg {...stroke(size, p)}><circle cx="13" cy="4" r="1.6" /><path d="m9 21 2.2-5.2M15.5 21l-1.7-4.6-2.6-2.6 1-5.3-3.4 1.6L7.5 13M12.2 8.500l2.600 3 3.200.8" /></svg>
+);
+export const Grip = ({ size = 20, ...p }) => (<svg {...stroke(size, p)}><path d="M5 9h14M5 15h14" /></svg>);
+export const PersonIcon = ({ size = 20, ...p }) => (<svg {...stroke(size, p)}><circle cx="12" cy="8" r="3.6" /><path d="M5 20c.6-3.700 3.400-5.600 7-5.600s6.400 1.900 7 5.600" /></svg>);

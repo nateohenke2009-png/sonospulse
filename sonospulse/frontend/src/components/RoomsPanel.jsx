@@ -59,10 +59,10 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
 
   if (!speakers.length) {
     return (
-      <div className="surface rounded-3xl p-6 text-center text-white/60">
-        <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white/70" />
+      <div className="bg-fill rounded-md p-6 text-center text-fg-2">
+        <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-line border-t-white/70" />
         Suche Sonos-Lautsprecher im Netzwerk …
-        <p className="mt-2 text-xs text-white/40">Tipp: feste IPs unter <code>static_speaker_ips</code> eintragen, falls die Suche scheitert.</p>
+        <p className="mt-2 text-meta text-fg-2">Tipp: feste IPs unter <code>static_speaker_ips</code> eintragen, falls die Suche scheitert.</p>
       </div>
     );
   }
@@ -80,14 +80,14 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
       <ScenesBar scenes={scenes} speakers={speakers} hasActive={!!active} command={command} onError={onError} />
 
       {!shown.length && (
-        <p className="px-1 py-2 text-center text-sm text-white/55">Alle Räume sind in deiner Gruppe.</p>
+        <p className="px-1 py-2 text-center text-body text-fg-2">Alle Räume sind in deiner Gruppe.</p>
       )}
       {shown.map((sec) => (
         <section key={sec.id} className="flex flex-col gap-3" aria-label={sec.name || 'Räume'}>
           {sec.name && (
             <h3 className="mt-2 flex items-baseline justify-between px-1">
-              <span className="text-xs font-semibold uppercase tracking-widest text-white/60">{sec.name}</span>
-              <span className="text-xs tabular-nums text-white/65">
+              <span className="text-meta font-semibold text-fg-2">{sec.name}</span>
+              <span className="text-meta tabular-nums text-fg-2">
                 {sec.items.length} {sec.items.length === 1 ? 'Raum' : 'Räume'}
               </span>
             </h3>
@@ -118,7 +118,7 @@ export default function RoomsPanel({ state, command, onError, narrow = false }) 
       ))}
 
       <button type="button" onClick={() => setEditor('new')}
-        className="chip justify-center border border-dashed border-white/20 py-3 text-sm text-white/60 transition hover:bg-white/5">
+        className="chip justify-center border border-dashed border-line py-3 text-body text-fg-2 transition hover:bg-fill">
         <Plus size={16} /> Verbund erstellen (mehrere Räume = ein fester Raum)
       </button>
 

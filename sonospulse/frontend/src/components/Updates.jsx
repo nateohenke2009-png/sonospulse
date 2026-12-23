@@ -33,35 +33,35 @@ export default function Updates({ onError }) {
   };
 
   return (
-    <div className="surface mb-5 rounded-2xl p-4">
+    <div className="bg-fill mb-5 rounded-md p-4">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-xs font-semibold uppercase tracking-widest text-white/45">Updates</div>
-          <div className="mt-0.5 truncate text-sm">
+          <div className="text-meta font-semibold text-fg-2">Updates</div>
+          <div className="mt-0.5 truncate text-body">
             SonosPulse <b>{res?.current ?? '…'}</b>{appVersion ? <> · App <b>{appVersion}</b></> : null}
           </div>
         </div>
         <button type="button" onClick={run} disabled={busy}
-          className="shrink-0 rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold ring-1 ring-white/10 transition active:scale-95 disabled:opacity-50">
+          className="shrink-0 rounded-md bg-fill px-4 py-2 text-body font-semibold transition disabled:opacity-50">
           {busy ? 'Suche …' : 'Nach Updates suchen'}
         </button>
       </div>
 
       {res?.update === true && (
-        <div className="mt-3 rounded-xl bg-amber-500/15 px-3 py-2 text-sm text-amber-100">
+        <div className="mt-3 rounded-md bg-fill px-3 py-2 text-body text-fg">
           <b>SonosPulse {res.latest} ist verfügbar.</b> In Home Assistant: Einstellungen → Add-ons → SonosPulse →
           Aktualisieren. Tipp: dort „Automatisch aktualisieren“ einschalten.
         </div>
       )}
       {asked && res?.update === false && (
-        <div className="mt-3 rounded-xl bg-emerald-500/15 px-3 py-2 text-sm text-emerald-200">SonosPulse ist aktuell ✓</div>
+        <div className="mt-3 rounded-md bg-fill px-3 py-2 text-body text-fg">SonosPulse ist aktuell ✓</div>
       )}
-      {asked && res?.error && <div className="mt-3 text-xs text-white/50">Konnte SonosPulse nicht prüfen: {res.error}</div>}
+      {asked && res?.error && <div className="mt-3 text-meta text-fg-2">Konnte SonosPulse nicht prüfen: {res.error}</div>}
       {asked && appVersion && canAskApp && (
-        <p className="mt-2 text-xs text-white/50">Die App prüft sich selbst – gibt es ein App-Update, erscheint gleich ein Hinweis.</p>
+        <p className="mt-2 text-meta text-fg-2">Die App prüft sich selbst – gibt es ein App-Update, erscheint gleich ein Hinweis.</p>
       )}
       {appVersion && !canAskApp && (
-        <p className="mt-2 text-xs text-white/50">
+        <p className="mt-2 text-meta text-fg-2">
           App-Update: in der App die <b>Zurück-Taste</b> → „Nach Updates suchen“. Ab dem nächsten App-Update geht es direkt hier.
         </p>
       )}

@@ -29,17 +29,17 @@ export function useSetupWizard() {
 function Step({ title, children }) {
   return (
     <div>
-      <h3 className="mb-2 text-lg font-bold tracking-tight">{title}</h3>
-      <div className="space-y-3 text-sm text-white/70">{children}</div>
+      <h3 className="mb-2 text-head font-bold tracking-tight">{title}</h3>
+      <div className="space-y-3 text-body text-fg-2">{children}</div>
     </div>
   );
 }
 
 function Box({ title, children }) {
   return (
-    <div className="rounded-2xl surface p-4">
-      <div className="mb-1 font-semibold text-white">{title}</div>
-      <div className="text-sm text-white/65">{children}</div>
+    <div className="rounded-md bg-fill p-4">
+      <div className="mb-1 font-semibold text-fg">{title}</div>
+      <div className="text-body text-fg-2">{children}</div>
     </div>
   );
 }
@@ -63,7 +63,7 @@ export default function SetupWizard({ open, onClose, state, onError }) {
     <Sheet open={open} onClose={finish} title={`Einrichtung · ${step + 1} von ${STEPS}`}>
       <div className="mb-5 flex gap-1.5" aria-hidden="true">
         {Array.from({ length: STEPS }, (_, i) => (
-          <div key={i} className={`h-1 flex-1 rounded-full ${i <= step ? 'bg-accent' : 'bg-white/15'}`} />
+          <div key={i} className={`h-1 flex-1 rounded-full ${i <= step ? 'bg-fill-2' : 'bg-fill'}`} />
         ))}
       </div>
 
@@ -82,7 +82,7 @@ export default function SetupWizard({ open, onClose, state, onError }) {
               (stehen in der Sonos-App unter Einstellungen → System → Über mein System).
             </Box>
           )}
-          <p className="text-xs text-white/45">Fehlt ein Raum? Neue Lautsprecher, Stereopaare und Subs richtest du einmal in der Sonos-S1-App ein – SonosPulse findet sie danach von selbst.</p>
+          <p className="text-meta text-fg-2">Fehlt ein Raum? Neue Lautsprecher, Stereopaare und Subs richtest du einmal in der Sonos-S1-App ein – SonosPulse findet sie danach von selbst.</p>
         </Step>
       )}
 
@@ -94,12 +94,12 @@ export default function SetupWizard({ open, onClose, state, onError }) {
           </Box>
           <Box title="YouTube & YouTube Music">
             Cast-Symbol → <b>„{deviceName}“</b>. Taucht es nicht auf: YouTube → Einstellungen → Fernseher ansehen →
-            Mit TV-Code verknüpfen{code ? <> → <b className="whitespace-nowrap font-mono text-accent">{code}</b></> : ''}.
+            Mit TV-Code verknüpfen{code ? <> → <b className="whitespace-nowrap font-mono text-fg">{code}</b></> : ''}.
           </Box>
           <Box title="Radio & Sonos-Favoriten">
             Alles, was du in der Sonos-App als Favorit gespeichert hast, steht unter <b>Musik → Favoriten</b>.
           </Box>
-          <p className="text-xs text-white/45">
+          <p className="text-meta text-fg-2">
             Später, wenn du willst: <b>Musik → YouTube Music → ＋ Profil</b> zeigt deine eigenen Mixes und Playlists
             direkt in SonosPulse. Eine eigene Spotify-Verbindung (⚙ Einstellungen → Musikdienste) brauchst du nur, wenn „Limit erreicht“ erscheint.
           </p>
@@ -117,24 +117,24 @@ export default function SetupWizard({ open, onClose, state, onError }) {
         <Step title="Kurzer Test">
           <p>Der Selbsttest prüft Lautsprecher, Stream, Spotify und YouTube. Alles grün? Dann viel Spaß!</p>
           <Diagnostics state={state} onError={onError} />
-          <p className="text-xs text-white/45">Diesen Assistenten findest du später wieder unter ⚙ <b>Einstellungen → App aufs Handy → Einrichtung erneut zeigen</b>.</p>
+          <p className="text-meta text-fg-2">Diesen Assistenten findest du später wieder unter ⚙ <b>Einstellungen → App aufs Handy → Einrichtung erneut zeigen</b>.</p>
         </Step>
       )}
 
       <div className="mt-6 flex gap-2 pb-2">
         {step > 0 ? (
           <button type="button" onClick={() => setStep(step - 1)}
-            className="rounded-xl bg-white/10 px-5 py-3 text-sm font-semibold ring-1 ring-white/10 transition active:scale-95">
+            className="rounded-md bg-fill px-5 py-3 text-body font-semibold transition ">
             Zurück
           </button>
         ) : (
           <button type="button" onClick={finish}
-            className="rounded-xl bg-white/10 px-5 py-3 text-sm font-semibold ring-1 ring-white/10 transition active:scale-95">
+            className="rounded-md bg-fill px-5 py-3 text-body font-semibold transition ">
             Überspringen
           </button>
         )}
         <button type="button" onClick={() => (step < STEPS - 1 ? setStep(step + 1) : finish())}
-          className="flex-1 rounded-xl bg-accent py-3 text-sm font-semibold text-black transition active:scale-95">
+          className="flex-1 rounded-md bg-fill-2 py-3 text-body font-semibold text-page transition ">
           {step < STEPS - 1 ? 'Weiter' : 'Fertig'}
         </button>
       </div>

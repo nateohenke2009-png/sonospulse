@@ -18,30 +18,30 @@ import { Activity, Cast, Chevron, Music, Phone, QrCode, Sliders } from './Icons.
 // 2.20.1: "Einstellungen" (⚙ instead of ⓘ) – one tidy list of sections that fold open, each with a short
 // summary on the right so you see the state without opening it.
 
-const label = 'text-[11px] font-semibold uppercase tracking-widest text-white/50';
-const btn = 'shrink-0 rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold ring-1 ring-white/10 transition active:scale-95 disabled:opacity-50';
+const label = 'text-meta font-semibold text-fg-2';
+const btn = 'shrink-0 rounded-md bg-fill px-4 py-2 text-body font-semibold transition disabled:opacity-50';
 
 function Fold({ id, icon, title, summary, open, onToggle, children }) {
   return (
-    <section className="surface mb-2.5 overflow-hidden rounded-2xl">
+    <section className="bg-fill mb-2.5 overflow-hidden rounded-md">
       <button type="button" aria-expanded={open} aria-controls={`set-${id}`} onClick={() => onToggle(id)}
-        className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition hover:bg-white/[0.03]">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] text-white/80">{icon}</span>
+        className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition hover:bg-fill">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-fill text-fg">{icon}</span>
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{title}</span>
-          {summary && <span className="block truncate text-xs text-white/55">{summary}</span>}
+          {summary && <span className="block truncate text-meta text-fg-2">{summary}</span>}
         </span>
-        <Chevron size={18} className={`shrink-0 text-white/50 transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
+        <Chevron size={18} className={`shrink-0 text-fg-2 transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
       </button>
-      {open && <div id={`set-${id}`} className="animate-in border-t border-white/[0.06] px-4 pb-4 pt-2">{children}</div>}
+      {open && <div id={`set-${id}`} className="animate-in border-t border-line px-4 pb-4 pt-2">{children}</div>}
     </section>
   );
 }
 
 function Row({ label: name, children }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-white/5 py-2.5 text-sm last:border-0">
-      <span className="text-white/55">{name}</span>
+    <div className="flex items-start justify-between gap-4 border-b border-line py-2.5 text-body last:border-0">
+      <span className="text-fg-2">{name}</span>
       <span className="text-right font-medium">{children}</span>
     </div>
   );
@@ -60,15 +60,15 @@ function DeviceSection({ state, tabletMode, setTabletMode }) {
   return (
     <>
       <div className={label}>Darstellung</div>
-      <div className="segmented mt-2 flex gap-1 rounded-2xl p-1">
+      <div className="bg-fill mt-2 flex gap-1 rounded-md p-1">
         {[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([id, name]) => (
           <button key={id} type="button" onClick={() => setThemePref(id)} aria-pressed={themePref === id}
-            className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${themePref === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
+            className={`flex-1 rounded-md py-2 text-body font-semibold transition ${themePref === id ? 'bg-fg text-page' : 'text-fg-2 hover:text-fg'}`}>
             {name}
           </button>
         ))}
       </div>
-      <p className="mt-2 text-xs text-white/50">„Automatisch“ folgt deinem Handy bzw. Computer. Der Bilderrahmen bleibt immer dunkel.</p>
+      <p className="mt-2 text-meta text-fg-2">„Automatisch“ folgt deinem Handy bzw. Computer. Der Bilderrahmen bleibt immer dunkel.</p>
 
       {users.length > 0 && (
         <div className="mt-4">
@@ -76,19 +76,19 @@ function DeviceSection({ state, tabletMode, setTabletMode }) {
           <div className="mt-2 flex flex-wrap gap-2">
             {[...users.map((u) => [u.id, u.name]), ['', 'niemand']].map(([id, name]) => (
               <button key={id || 'none'} type="button" onClick={() => setOwner(id)} aria-pressed={owner === id}
-                className={`chip px-4 py-2 text-sm transition ${owner === id ? 'bg-white text-black' : 'bg-white/10 ring-1 ring-white/10'}`}>
+                className={`chip px-4 py-2 text-body transition ${owner === id ? 'bg-fg text-page' : 'bg-fill'}`}>
                 {name}
               </button>
             ))}
           </div>
-          <p className="mt-2 text-xs text-white/50">
+          <p className="mt-2 text-meta text-fg-2">
             Begrüßt diese Person und zeigt ihre Mixes. „niemand“ z. B. für das Wohnzimmer-Tablet.
             Neue Benutzer: auf der Startseite rechts neben der Begrüßung.
           </p>
         </div>
       )}
 
-      <div className="mt-3 divide-y divide-white/5">
+      <div className="mt-3 divide-y divide-line">
         <Toggle label="Tablet-Modus"
           hint="Nach 3 Minuten ohne Berührung: großes Cover mit Uhr. In der Android-App bleibt das Display an."
           checked={!!tabletMode} onChange={(v) => setTabletMode?.(v)} />
@@ -127,14 +127,14 @@ function FeaturesSection({ state, catalog, onError }) {
   };
   return (
     <>
-      <p className="text-xs text-white/50">Gilt für alle Geräte im Haushalt. Was aus ist, verschwindet ganz aus der App. Räume, Player, Gruppen, Szenen und Haus sind immer da.</p>
+      <p className="text-meta text-fg-2">Gilt für alle Geräte im Haushalt. Was aus ist, verschwindet ganz aus der App. Räume, Player, Gruppen, Szenen und Haus sind immer da.</p>
       {[['sources', 'Musikquellen'], ['extras', 'Extras']].map(([g, title]) => {
         const items = catalog.filter((f) => f.group === g);
         if (!items.length) return null;
         return (
           <div key={g} className="mt-3">
             <div className={label}>{title}</div>
-            <div className="divide-y divide-white/5">
+            <div className="divide-y divide-line">
               {items.map((f) => (
                 <Toggle key={f.id} label={f.name} hint={f.hint} checked={on(f)} disabled={busy === f.id} onChange={(v) => flip(f, v)} />
               ))}
@@ -158,7 +158,7 @@ function ServicesSection({ state }) {
       <div className="flex items-center justify-between gap-3 py-1">
         <div className="min-w-0">
           <div className={label}>Spotify</div>
-          <div className="mt-0.5 text-sm">
+          <div className="mt-0.5 text-body">
             {sp?.connected ? <>Eigene Verbindung ✓{sp.user ? ` · ${sp.user}` : ''}</> : 'Läuft – einrichten nur, wenn „Limit erreicht“ erscheint'}
           </div>
         </div>
@@ -168,20 +168,20 @@ function ServicesSection({ state }) {
 
       {/* 2.14: YouTube blocks logins through own Google apps (2025) – only shown if it was set up before */}
       {ytApp?.configured && (
-        <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/5 pt-3">
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
           <div className="min-w-0">
             <div className={label}>YouTube-Anmeldung</div>
-            <div className="mt-0.5 text-sm">Eigene Google-App ✓ – Profile per Code anmelden</div>
+            <div className="mt-0.5 text-body">Eigene Google-App ✓ – Profile per Code anmelden</div>
           </div>
           <button type="button" onClick={() => setYtOpen(true)} className={btn}>Verwalten</button>
         </div>
       )}
       <YtGoogleSetup open={ytOpen} onClose={() => setYtOpen(false)} onChanged={reloadYt} />
 
-      <div className="mt-3 border-t border-white/5 pt-3">
+      <div className="mt-3 border-t border-line pt-3">
         <div className={label}>YouTube „Mit TV-Code verknüpfen“</div>
-        <div className="mt-1 font-mono text-3xl font-bold tracking-[0.15em] text-accent">{yt.pairing_code || '— — —'}</div>
-        <p className="mt-1 text-xs text-white/50">
+        <div className="mt-1 font-mono text-title font-bold tracking-[0.15em] text-fg">{yt.pairing_code || '— — —'}</div>
+        <p className="mt-1 text-meta text-fg-2">
           YouTube-App → Einstellungen → Fernseher ansehen → Mit TV-Code verknüpfen. Im selben WLAN erscheint
           „{yt.device_name || 'SonosPulse'}“ auch direkt im Cast-Menü.
         </p>
@@ -196,11 +196,11 @@ const KIND = { room: 'Raum', verbund: 'Verbund', scene: 'Szene', virtual: 'Test'
 function ZonesSection({ zones, command, onError }) {
   return (
     <>
-      <p className="text-xs text-white/50">
+      <p className="text-meta text-fg-2">
         Jedes eingeschaltete Gerät erscheint in Spotify und im YouTube-Cast-Menü. Wählt jemand z. B. „Bad“,
         spielt nur das Bad seine Musik – die anderen Räume laufen weiter. Danach geht der Raum zurück.
       </p>
-      <div className="mt-1 flex flex-col divide-y divide-white/5">
+      <div className="mt-1 flex flex-col divide-y divide-line">
         {zones.map((z) => (
           <div key={z.id} className="py-0.5">
             <Toggle label={z.name}
@@ -211,7 +211,7 @@ function ZonesSection({ zones, command, onError }) {
               onChange={(v) => command('set_zone_enabled', { id: z.id, enabled: v }).catch(onError)} />
             {z.active && (
               <button type="button" onClick={() => command('end_zone', { id: z.id }).catch(onError)}
-                className="mb-2 text-xs font-semibold text-accent">Beenden &amp; Räume zurückgeben</button>
+                className="mb-2 text-meta font-semibold text-fg">Beenden &amp; Räume zurückgeben</button>
             )}
           </div>
         ))}
@@ -233,9 +233,9 @@ function SystemSection({ state, connected, onError }) {
       </Row>
       <Row label="YouTube Cast"><Dot ok={yt.online} />{yt.online ? (yt.senders?.length ? yt.senders.join(', ') : 'bereit') : 'offline'}</Row>
       <Row label="Lautsprecher">{state?.health?.speakers ?? 0}</Row>
-      <Row label="Stream"><span className="break-all font-mono text-xs">{state?.server?.stream_url}</span></Row>
+      <Row label="Stream"><span className="break-all font-mono text-meta">{state?.server?.stream_url}</span></Row>
       <Row label="Stream läuft auf">{state?.speakers?.find((s) => s.uid === state?.server?.streaming_on)?.name ?? '—'}</Row>
-      {state?.health?.sonos_error && <Row label="Letzter Fehler"><span className="text-red-300">{state.health.sonos_error}</span></Row>}
+      {state?.health?.sonos_error && <Row label="Letzter Fehler"><span className="text-bad">{state.health.sonos_error}</span></Row>}
       <Diagnostics state={state} onError={onError} />
     </>
   );
@@ -271,17 +271,17 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
       {(featureOn(state, 'recap') || featureOn(state, 'party')) && (
         <div className="mb-2.5 grid grid-cols-2 gap-2.5">
           {featureOn(state, 'recap') && (
-            <button type="button" onClick={() => setExtra('recap')} className="surface rounded-2xl p-3.5 text-left transition active:scale-[0.98]">
-              <span className="block text-2xl" aria-hidden>📅</span>
+            <button type="button" onClick={() => setExtra('recap')} className="bg-fill rounded-md p-3.5 text-left transition ">
+              <span className="block text-title" aria-hidden>📅</span>
               <span className="mt-1 block font-semibold">Monatsrückblick</span>
-              <span className="block text-xs text-white/55">Was lief wann und wo</span>
+              <span className="block text-meta text-fg-2">Was lief wann und wo</span>
             </button>
           )}
           {featureOn(state, 'party') && (
-            <button type="button" onClick={() => setExtra('party')} className="surface rounded-2xl p-3.5 text-left transition active:scale-[0.98]">
-              <span className="block text-2xl" aria-hidden>🎉</span>
+            <button type="button" onClick={() => setExtra('party')} className="bg-fill rounded-md p-3.5 text-left transition ">
+              <span className="block text-title" aria-hidden>🎉</span>
               <span className="mt-1 block font-semibold">Party-Modus</span>
-              <span className="block text-xs text-white/55">{state?.party?.active ? 'Läuft gerade' : 'Gäste wünschen Songs'}</span>
+              <span className="block text-meta text-fg-2">{state?.party?.active ? 'Läuft gerade' : 'Gäste wünschen Songs'}</span>
             </button>
           )}
         </div>

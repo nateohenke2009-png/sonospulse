@@ -5,20 +5,14 @@ import { Close } from './Icons.jsx';
 
 export function Toggle({ label, hint, checked, onChange, disabled = false }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={!!checked}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between gap-4 py-2.5 text-left disabled:opacity-40"
-    >
-      <span>
-        <span className="block font-medium">{label}</span>
-        {hint && <span className="block text-xs text-white/55">{hint}</span>}
+    <button type="button" role="switch" aria-checked={!!checked} disabled={disabled} onClick={() => onChange(!checked)}
+      className="flex min-h-[52px] w-full items-center justify-between gap-5 py-2 text-left disabled:opacity-40">
+      <span className="min-w-0">
+        <span className="block text-row font-semibold">{label}</span>
+        {hint && <span className="block text-meta text-fg-2">{hint}</span>}
       </span>
-      <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${checked ? 'bg-accent' : 'bg-white/15'}`}>
-        <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? 'left-6' : 'left-1'}`} />
+      <span className={`relative h-7 w-12 shrink-0 rounded-full transition ${checked ? 'bg-fg' : 'bg-fg-2/50'}`}>
+        <span className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-page transition-transform ${checked ? 'translate-x-5' : ''}`} />
       </span>
     </button>
   );
@@ -47,9 +41,9 @@ export function StepSlider({ label, value, min, max, onChange, format = (v) => (
 
   return (
     <div className="py-2">
-      <div className="mb-1 flex justify-between text-sm">
+      <div className="mb-1 flex justify-between text-body">
         <span className="font-medium">{label}</span>
-        <span className="tabular-nums text-white/60">{format(local)}</span>
+        <span className="tabular-nums text-fg-2">{format(local)}</span>
       </div>
       <input
         type="range"
@@ -58,7 +52,7 @@ export function StepSlider({ label, value, min, max, onChange, format = (v) => (
         step={1}
         value={local}
         onChange={(e) => change(Number(e.target.value))}
-        className="w-full accent-[rgb(var(--accent))]"
+        className="w-full h-11 accent-[rgb(var(--fg))]"
       />
     </div>
   );
@@ -70,7 +64,7 @@ const sheetStack = [];
 // Rendered into <body> via a portal: dialogs opened from inside the scrollable rooms panel
 // would otherwise be clipped by that panel's fade mask (mask-image clips all descendants).
 // 2.8: slides up with a grabber on phones – pull the top part down (or press Esc) to close.
-export function Sheet({ open, onClose, title, children }) {
+export function Sheet({ open, onClose, title, children, dark = false, tones = undefined }) {
   const close = useRef(onClose);
   close.current = onClose;
   const { handlers, offset } = useSwipe({ axes: 'y', onSwipe: (dir) => dir === 'down' && close.current?.() });
@@ -92,19 +86,19 @@ export function Sheet({ open, onClose, title, children }) {
   if (!open) return null;
   const drag = Math.max(0, offset.y);
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <div className="sheet-scrim scrim-in absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+    <div className={`fixed inset-0 z-50 flex items-end justify-center sm:items-center ${dark ? 'dark-scope' : ''}`}>
+      <div className="animate-in absolute inset-0 bg-pure-black/50" onClick={onClose} />
       <div role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}
-        className="sheet-panel glass-strong sheet-in pb-safe-lg scroll-thin relative max-h-[92vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-[28px] px-5 pt-2 max-sm:border-x-0 max-sm:border-b-0 sm:rounded-[28px] sm:px-6 sm:pt-6"
-        style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
-        <div {...handlers} style={{ touchAction: 'none' }} className="-mx-5 px-5 sm:mx-0 sm:px-0">
-          <div className="mx-auto mb-2 mt-1 h-1.5 w-10 rounded-full bg-white/25 sm:hidden" />
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <h2 className="truncate text-xl font-bold tracking-tight">{title}</h2>
-            <button type="button" aria-label="Schließen" onClick={onClose} className="btn-icon h-10 w-10 shrink-0 bg-white/5"><Close /></button>
+        className="sheet-in relative flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-lg bg-page text-fg shadow-over sm:max-h-[86dvh] sm:rounded-lg"
+        style={{ ...tones, ...(drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : {}) }}>
+        <div {...handlers} style={{ touchAction: 'none' }} className="shrink-0 px-5 pt-2 sm:pt-4">
+          <div className="mx-auto h-1 w-9 rounded-full bg-fg/20 sm:hidden" />
+          <div className="flex min-h-[56px] items-center justify-between gap-3">
+            <h2 className="min-w-0 truncate text-head font-bold tracking-tight">{title}</h2>
+            <button type="button" aria-label="Schließen" onClick={onClose} className="btn-icon -mr-3 h-11 w-11 text-fg-2"><Close /></button>
           </div>
         </div>
-        {children}
+        <div className="pb-safe-lg scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-5">{children}</div>
       </div>
     </div>,
     document.body,
@@ -126,7 +120,7 @@ export function bondChips(speaker) {
   if (roles.has('surround_left') || roles.has('surround_right')) chips.push('Surround');
   if (roles.has('sub')) chips.push('+ Sub');
   // 2.29: a room of the second Sonos system (S2 home theater next to S1) – its own room, never grouped
-  if (speaker?.separate) chips.push(`Sonos ${speaker.system || 'S2'} · eigenes System`);
+  if (speaker?.separate) chips.push(`Sonos ${speaker.system || 'S2'}`);
   return chips;
 }
 
@@ -142,10 +136,10 @@ export function linkOf(uid, state) {
 
 export function linkText(link) {
   switch (link?.status) {
-    case 'tv': return 'Fernseher läuft – SonosPulse schickt hier nichts';
-    case 'playing': return 'Spielt über SonosPulse mit';
-    case 'starting': return 'Startet über SonosPulse …';
+    case 'tv': return 'Fernseher läuft';
+    case 'playing': return 'Spielt mit';
+    case 'starting': return 'Startet …';
     case 'offline': return 'Nicht erreichbar';
-    default: return 'Spielt mit, sobald Musik über SonosPulse läuft';
+    default: return 'Spielt mit, sobald Musik läuft';
   }
 }

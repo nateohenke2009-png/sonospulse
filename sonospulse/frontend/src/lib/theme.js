@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 const KEY = 'sonospulse.theme';
 const EVENT = 'sonospulse-theme';
 const MQ = '(prefers-color-scheme: light)';
-const META = { light: '#f4f3f7', dark: '#07070a' };
+export const META = { light: '#ffffff', dark: '#0f0f11' };
 
 export function themePref() {
   const v = localStorage.getItem(KEY);

@@ -78,19 +78,19 @@ export default function Screensaver({ enabled, np, groupName, lyrics, clockOffse
             <HouseView state={state} command={command} onError={onError} readOnly maxH="62vh" />
           </div>
         ) : (
-          <div className="aspect-square w-[min(60vw,46vh)] overflow-hidden rounded-[32px] bg-white/5 shadow-cover ring-1 ring-white/10 lg:w-[min(38vw,62vh)]">
+          <div className="aspect-square w-[min(60vw,46vh)] overflow-hidden rounded-md bg-fill lg:w-[min(38vw,62vh)]">
             {cover ? <img src={cover} alt="" className="h-full w-full object-cover" />
-              : <div className="flex h-full w-full items-center justify-center text-white/20"><Disc size={120} /></div>}
+              : <div className="flex h-full w-full items-center justify-center text-fg-2"><Disc size={120} /></div>}
           </div>
         )}
         <div className="text-center lg:text-left">
-          <div className="text-7xl font-bold tabular-nums tracking-tight lg:text-8xl">{time}</div>
-          <div className="mt-1 text-lg capitalize text-white/60">{date}</div>
+          <div className="text-clock font-bold tabular-nums tracking-tight lg:text-clock">{time}</div>
+          <div className="mt-1 text-head text-fg-2">{date}</div>
           {np?.title && (
             <div className="mt-8 max-w-md">
-              <div className="line-clamp-2 text-3xl font-semibold">{np.title}</div>
-              <div className="mt-1 line-clamp-1 text-xl text-white/60">{np.artist}</div>
-              {groupName && <div className="mt-3 text-sm uppercase tracking-widest text-white/40">{groupName}</div>}
+              <div className="line-clamp-2 text-title font-semibold">{np.title}</div>
+              <div className="mt-1 line-clamp-1 text-head text-fg-2">{np.artist}</div>
+              {groupName && <div className="mt-3 text-body text-fg-2">{groupName}</div>}
               {lyrics?.synced?.length > 0 && <LyricsLines np={np} lyrics={lyrics} clockOffset={clockOffset} />}
             </div>
           )}

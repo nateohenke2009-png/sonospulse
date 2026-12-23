@@ -38,7 +38,7 @@ function AreaNames({ floor }) {
   return (floor.areas ?? []).filter((a) => !a.uid && a.name).map((a) => {
     const [x, y] = centroid(a.pts);
     return (
-      <span key={a.id} className="pointer-events-none absolute z-[5] -translate-x-1/2 -translate-y-1/2 truncate text-[11px] font-semibold text-white/45"
+      <span key={a.id} className="pointer-events-none absolute z-[5] -translate-x-1/2 -translate-y-1/2 truncate text-meta font-semibold text-fg-2"
         style={{ left: `${x * 100}%`, top: `${y * 100}%`, maxWidth: '9rem' }}>
         {a.name}
       </span>
@@ -72,8 +72,8 @@ function Handle({ p, onPointerDown, onDoubleClick, kind = 'corner', title }) {
   return (
     <span role="presentation" title={title} onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}
       className={`absolute z-30 -translate-x-1/2 -translate-y-1/2 cursor-move ${kind === 'mid'
-        ? 'h-2.5 w-2.5 rounded-full bg-accent/70 ring-1 ring-white/70 hover:bg-accent'
-        : 'h-3 w-3 rounded-[3px] bg-white ring-2 ring-accent'}`}
+ ? 'h-2.5 w-2.5 rounded-full bg-fill-2 hover:bg-fill-2'
+ : 'h-3 w-3 rounded-md bg-fg'}`}
       style={{ left: `${p[0] * 100}%`, top: `${p[1] * 100}%`, touchAction: 'none' }} />
   );
 }
@@ -286,7 +286,7 @@ export function PlanEditLayer({ floor, tool, grid, canvasRef, sel, setSel, edit 
       {areas.filter((a) => !a.uid && !a.name).map((a) => {
         const [x, y] = centroid(a.pts);
         return (
-          <span key={a.id} className="pointer-events-none absolute z-[5] -translate-x-1/2 -translate-y-1/2 text-[11px] text-white/35"
+          <span key={a.id} className="pointer-events-none absolute z-[5] -translate-x-1/2 -translate-y-1/2 text-meta text-fg-2"
             style={{ left: `${x * 100}%`, top: `${y * 100}%` }}>ohne Sonos</span>
         );
       })}
@@ -324,7 +324,7 @@ export function PlanEditLayer({ floor, tool, grid, canvasRef, sel, setSel, edit 
           onDoubleClick={stopDraw} onContextMenu={stopDraw} />
       )}
       {drawing && hover && (
-        <span className="pointer-events-none absolute z-30 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent ring-2 ring-white"
+        <span className="pointer-events-none absolute z-30 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-fill-2"
           style={{ left: `${hover[0] * 100}%`, top: `${hover[1] * 100}%` }} />
       )}
     </>

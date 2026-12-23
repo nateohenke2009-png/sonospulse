@@ -26,9 +26,9 @@ export function Qr({ text, label }) {
   }, [text]);
   return (
     <figure className="flex flex-col items-center gap-2">
-      <div className="h-44 w-44 overflow-hidden rounded-2xl bg-white p-2 shadow-lg shadow-pure-black/20"
+      <div className="h-44 w-44 overflow-hidden rounded-md bg-fg p-2"
         role="img" aria-label={`QR-Code: ${label}`} dangerouslySetInnerHTML={{ __html: svg }} />
-      <figcaption className="max-w-[16rem] break-all text-center font-mono text-[11px] text-white/45">{label}</figcaption>
+      <figcaption className="max-w-[16rem] break-all text-center font-mono text-meta text-fg-2">{label}</figcaption>
     </figure>
   );
 }
@@ -36,14 +36,14 @@ export function Qr({ text, label }) {
 export default function PhoneApp() {
   const info = useSetupInfo();
   const [kind, setKind] = useState('browser');
-  if (!info) return <p className="text-sm text-white/50">Lade …</p>;
+  if (!info) return <p className="text-body text-fg-2">Lade …</p>;
   const link = `sonospulse://connect?home=${encodeURIComponent(info.app_url)}`;
   return (
     <div>
-      <div className="segmented mb-4 flex gap-1 rounded-2xl p-1">
+      <div className="bg-fill mb-4 flex gap-1 rounded-md p-1">
         {[['browser', 'iPhone & Android'], ['app', 'Android-App']].map(([id, label]) => (
           <button key={id} type="button" onClick={() => setKind(id)}
-            className={`flex-1 rounded-xl py-2 text-sm font-semibold transition ${kind === id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'text-white/60 hover:text-white'}`}>
+            className={`flex-1 rounded-md py-2 text-body font-semibold transition ${kind === id ? 'bg-fg text-page' : 'text-fg-2 hover:text-fg'}`}>
             {label}
           </button>
         ))}
@@ -51,7 +51,7 @@ export default function PhoneApp() {
       {kind === 'browser' ? (
         <div className="flex flex-col items-center gap-3">
           <Qr text={info.app_url} label={info.app_url} />
-          <ol className="list-decimal space-y-1 self-stretch pl-5 text-sm text-white/65">
+          <ol className="list-decimal space-y-1 self-stretch pl-5 text-body text-fg-2">
             <li>Handy ins <b>selbe WLAN</b>, Kamera öffnen, Code scannen.</li>
             <li><b>iPhone:</b> Teilen → <b>Zum Home-Bildschirm</b>. <b>Android:</b> ⋮ → <b>Zum Startbildschirm hinzufügen</b>.</li>
           </ol>
@@ -59,16 +59,16 @@ export default function PhoneApp() {
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col items-center gap-2">
-            <div className="text-xs font-semibold uppercase tracking-widest text-white/45">1 · App laden</div>
+            <div className="text-meta font-semibold text-fg-2">1 · App laden</div>
             <Qr text={info.apk_url} label="SonosPulse.apk (GitHub)" />
-            <p className="text-center text-xs text-white/45">
+            <p className="text-center text-meta text-fg-2">
               Öffnen → Android fragt einmal, ob der Browser Apps installieren darf → erlauben → Installieren.
             </p>
           </div>
           <div className="flex flex-col items-center gap-2">
-            <div className="text-xs font-semibold uppercase tracking-widest text-white/45">2 · Verbinden</div>
+            <div className="text-meta font-semibold text-fg-2">2 · Verbinden</div>
             <Qr text={link} label={info.app_url} />
-            <p className="text-center text-xs text-white/45">
+            <p className="text-center text-meta text-fg-2">
               Meist unnötig: Die App sucht SonosPulse beim ersten Start selbst im WLAN. Klappt das nicht, diesen Code scannen.
             </p>
           </div>

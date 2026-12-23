@@ -1,6 +1,6 @@
 // Dominant, reasonably saturated colour of an (same-origin, proxied) image -> "r g b".
 const cache = new Map();
-const FALLBACK = '255 122 89';
+const FALLBACK = '120 120 126'; // no colour in the cover: a neutral tone
 
 /** WCAG relative luminance (0 = black, 1 = white) of r, g, b in 0–255. */
 export function luminance(r, g, b) {
@@ -11,18 +11,27 @@ export function luminance(r, g, b) {
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 }
 
-// 2.21.3: at most this luminance in light mode -> white text on accent buttons ≥ 5:1 and accent text on the
-// light page ≥ 4.5:1. Before, a quick weighted sum let strong reds through (Toto red 242 66 85: only 3.7:1).
-const LIGHT_MAX_LUM = 0.15;
-
-/** Accent for the active theme: on light backgrounds a bright cover colour is too pale for text. */
-export function accentFor(rgb, theme) {
-  if (theme !== 'light') return rgb;
-  let [r, g, b] = rgb.split(' ').map(Number);
-  for (let i = 0; i < 40 && luminance(r, g, b) > LIGHT_MAX_LUM; i += 1) {
-    [r, g, b] = [r, g, b].map((v) => v * 0.95);
-  }
-  return `${Math.round(r)} ${Math.round(g)} ${Math.round(b)}`;
+/**
+ * 3.0: the flat, dark tones the big player takes from a cover. Same hue, little saturation, fixed lightness –
+ * so white text always has more than 7:1, whatever the cover looks like.
+ */
+export function playerTones(rgb) {
+  const [r, g, b] = rgb.split(' ').map((v) => Number(v) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const l0 = (max + min) / 2;
+  const s = d ? Math.min(0.42, (d / (1 - Math.abs(2 * l0 - 1))) * 0.6) : 0;
+  const tone = (l) => {
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs((((h + 6) % 6) % 2) - 1));
+    const m = l - c / 2;
+    const [rr, gg, bb] = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor((h + 6) % 6)];
+    return [rr, gg, bb].map((v) => Math.round((v + m) * 255)).join(' ');
+  };
+  return { page: tone(0.17), fill: tone(0.24), fill2: tone(0.32) };
 }
 
 export function dominantColor(src) {

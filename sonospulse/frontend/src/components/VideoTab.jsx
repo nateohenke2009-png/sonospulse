@@ -104,10 +104,10 @@ function left(r) {
 function Thumb({ src, className = '', round = false, children }) {
   const [broken, setBroken] = useState(false);
   return (
-    <div className={`relative shrink-0 overflow-hidden bg-white/5 ring-1 ring-white/10 ${round ? 'rounded-full' : 'rounded-xl'} ${className}`}>
+    <div className={`relative shrink-0 overflow-hidden bg-fill ${round ? 'rounded-full' : 'rounded-md'} ${className}`}>
       {src && !broken
         ? <img src={artUrl(src)} alt="" loading="lazy" draggable={false} onError={() => setBroken(true)} className="h-full w-full object-cover" />
-        : <div className="flex h-full w-full items-center justify-center text-white/25"><YtLogo size={26} muted /></div>}
+        : <div className="flex h-full w-full items-center justify-center text-fg-2"><YtLogo size={26} muted /></div>}
       {children}
     </div>
   );
@@ -128,7 +128,7 @@ const playingVideo = (item, np) => Boolean(np?.playing && np?.title && item?.tit
 function SectionTitle({ children, right }) {
   return (
     <div className="mb-2 flex items-end justify-between gap-2 px-1">
-      <h3 className="text-xs font-semibold uppercase tracking-widest text-white/45">{children}</h3>
+      <h3 className="text-meta font-semibold text-fg-2">{children}</h3>
       {right}
     </div>
   );
@@ -138,26 +138,26 @@ function SectionTitle({ children, right }) {
 function ListenerBar({ users, user, locked, pick }) {
   if (locked) {
     return (
-      <div className="mb-4 flex items-center gap-2 px-1 text-xs text-white/50">
-        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-[10px] font-bold text-white/80">{user.name.slice(0, 1).toUpperCase()}</span>
-        Dein YouTube, <b className="font-semibold text-white/75">{user.name}</b> – nur auf deinen Geräten sichtbar
+      <div className="mb-4 flex items-center gap-2 px-1 text-meta text-fg-2">
+        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-fill text-meta font-bold text-fg">{user.name.slice(0, 1).toUpperCase()}</span>
+        Dein YouTube, <b className="font-semibold text-fg">{user.name}</b> – nur auf deinen Geräten sichtbar
       </div>
     );
   }
   if (!(users ?? []).length) {
     return (
-      <div className="surface mb-4 rounded-2xl p-3 text-sm text-white/60">
+      <div className="bg-fill mb-4 rounded-md p-3 text-body text-fg-2">
         Lege unter <b>⚙ → Personen</b> an, wer hier wohnt – dann merkt sich jede Person ihr eigenes „Weiterhören“.
       </div>
     );
   }
   return (
     <div className="mb-4">
-      <div className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-widest text-white/45">Wer hört zu?</div>
+      <div className="mb-1.5 px-1 text-meta font-semibold text-fg-2">Wer hört zu?</div>
       <div className="flex flex-wrap gap-2">
         {users.map((u) => (
           <button key={u.id} type="button" onClick={() => pick(u.id)} aria-pressed={user?.id === u.id}
-            className={`chip px-4 py-2 text-sm transition ${user?.id === u.id ? 'bg-white text-black shadow-md shadow-pure-black/25' : 'bg-white/[0.07] text-white/75 ring-1 ring-white/10'}`}>
+            className={`chip px-4 py-2 text-body transition ${user?.id === u.id ? 'bg-fg text-page' : 'bg-fill text-fg'}`}>
             {u.name}
           </button>
         ))}
@@ -170,7 +170,7 @@ function ListenerBar({ users, user, locked, pick }) {
 function VideoMenu({ item, me, act, onOpen, onClose, resume }) {
   if (!item) return null;
   const saved = isSaved(me, item);
-  const btn = 'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left font-medium transition hover:bg-white/10 active:bg-white/10';
+  const btn = 'flex w-full items-center gap-3 rounded-md px-3 py-3 text-left font-medium transition hover:bg-fill active:bg-fill';
   const go = (fn) => () => { onClose(); fn(); };
   const channel = item.channel_id && { service: 'video', kind: 'channel', id: item.channel_id, title: item.subtitle, subtitle: 'Kanal', cover: '' };
   return (
@@ -190,7 +190,7 @@ function VideoMenu({ item, me, act, onOpen, onClose, resume }) {
           <button type="button" className={btn} onClick={go(() => onOpen(channel))}><Chevron size={18} className="-rotate-90" /> Kanal „{item.subtitle}“ öffnen</button>
         )}
         {resume && (
-          <button type="button" className={`${btn} text-red-200`} onClick={go(() => act.forget(item))}><Close size={18} /> Aus dem Verlauf entfernen</button>
+          <button type="button" className={`${btn} text-bad`} onClick={go(() => act.forget(item))}><Close size={18} /> Aus dem Verlauf entfernen</button>
         )}
       </div>
     </Sheet>
@@ -203,24 +203,24 @@ function VideoRow({ item, np, busy, onPlay, onMenu, pos }) {
   const playing = playingVideo(item, np);
   const progress = pos && item.duration ? Math.min(100, (pos / item.duration) * 100) : 0;
   return (
-    <div className="group flex items-center gap-1 rounded-2xl p-1.5 transition hover:bg-white/5" {...press}>
+    <div className="group flex items-center gap-1 rounded-md p-1.5 transition hover:bg-fill" {...press}>
       <button type="button" disabled={!!busy} onClick={() => onPlay(item)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <Thumb src={item.cover} className="aspect-video w-32 sm:w-36">
-          {item.duration > 0 && <span className="absolute bottom-1 right-1 rounded-md bg-pure-black/75 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-pure-white">{fmtLen(item.duration)}</span>}
-          {progress > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-white/25"><span className="block h-full bg-[#ff0033]" style={{ width: `${progress}%` }} /></span>}
+          {item.duration > 0 && <span className="absolute bottom-1 right-1 rounded-md bg-pure-black/75 px-1.5 py-0.5 text-meta font-semibold tabular-nums text-pure-white">{fmtLen(item.duration)}</span>}
+          {progress > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-fill"><span className="block h-full bg-[#ff0033]" style={{ width: `${progress}%` }} /></span>}
           <span className={`absolute inset-0 flex items-center justify-center bg-pure-black/45 text-pure-white transition ${busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-            {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <Play size={22} />}
+            {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-line border-t-white" /> : <Play size={22} />}
           </span>
         </Thumb>
         <div className="min-w-0 flex-1">
-          <div className={`line-clamp-2 text-sm font-medium leading-snug ${playing ? 'text-accent' : ''}`}>
+          <div className={`line-clamp-2 text-body font-medium leading-snug ${playing ? 'text-fg' : ''}`}>
             {playing && <Eq className="mr-1.5 inline-flex" />}{item.title}
           </div>
-          <div className="mt-0.5 truncate text-xs text-white/50">{item.subtitle}</div>
+          <div className="mt-0.5 truncate text-meta text-fg-2">{item.subtitle}</div>
         </div>
       </button>
       <button type="button" aria-label="Mehr" title="Mehr" onClick={() => onMenu(item)}
-        className="btn-icon h-10 w-10 shrink-0 text-white/55 hover:text-white"><More size={18} /></button>
+        className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><More size={18} /></button>
     </div>
   );
 }
@@ -229,7 +229,7 @@ function ChannelBubble({ item, onOpen }) {
   return (
     <button type="button" onClick={() => onOpen(item)} className="group flex w-20 shrink-0 flex-col items-center gap-1.5 text-center sm:w-24">
       <Thumb src={item.cover} round className="h-16 w-16 transition group-active:scale-95 sm:h-20 sm:w-20" />
-      <span className="line-clamp-2 text-xs font-medium leading-tight text-white/80">{item.title}</span>
+      <span className="line-clamp-2 text-meta font-medium leading-tight text-fg">{item.title}</span>
     </button>
   );
 }
@@ -238,13 +238,13 @@ function PlaylistCard({ item, onOpen }) {
   return (
     <button type="button" onClick={() => onOpen(item)} className="group w-44 shrink-0 text-left sm:w-52">
       <Thumb src={item.cover} className="aspect-video w-full transition group-active:scale-[0.98]">
-        <span className="absolute inset-y-0 right-0 flex w-1/3 flex-col items-center justify-center gap-1 bg-pure-black/65 text-[11px] font-semibold text-pure-white">
+        <span className="absolute inset-y-0 right-0 flex w-1/3 flex-col items-center justify-center gap-1 bg-pure-black/65 text-meta font-semibold text-pure-white">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h12M4 12h12M4 18h8M18 15v6l4-3z" /></svg>
           Playlist
         </span>
       </Thumb>
-      <div className="mt-1.5 line-clamp-2 text-sm font-medium leading-snug">{item.title}</div>
-      <div className="truncate text-xs text-white/50">{item.subtitle}</div>
+      <div className="mt-1.5 line-clamp-2 text-body font-medium leading-snug">{item.title}</div>
+      <div className="truncate text-meta text-fg-2">{item.subtitle}</div>
     </button>
   );
 }
@@ -257,21 +257,21 @@ function ResumeCard({ r, np, busy, onPlay, onMenu }) {
   return (
     <div className="group relative w-60 shrink-0 sm:w-64" {...press}>
       <button type="button" disabled={!!busy} onClick={() => onPlay(r)} className="block w-full text-left">
-        <Thumb src={r.cover} className="aspect-video w-full rounded-2xl shadow-tile transition group-active:scale-[0.98]">
+        <Thumb src={r.cover} className="aspect-video w-full rounded-md transition group-">
           <span className="absolute inset-0 bg-gradient-to-t from-pure-black/70 via-transparent to-transparent" />
-          <span className="absolute bottom-2.5 left-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-pure-white text-pure-black shadow-lg">
+          <span className="absolute bottom-2.5 left-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-pure-white text-pure-black">
             {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/20 border-t-black" /> : playing ? <Eq /> : <Play size={18} />}
           </span>
-          <span className="absolute bottom-3 right-2.5 rounded-md bg-pure-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-pure-white">
+          <span className="absolute bottom-3 right-2.5 rounded-md bg-pure-black/70 px-1.5 py-0.5 text-meta font-semibold text-pure-white">
             {r.done ? <span className="inline-flex items-center gap-1"><Check size={12} /> Gehört</span> : left(r)}
           </span>
-          <span className="absolute inset-x-0 bottom-0 h-1 bg-white/25"><span className="block h-full bg-[#ff0033]" style={{ width: `${pct}%` }} /></span>
+          <span className="absolute inset-x-0 bottom-0 h-1 bg-fill"><span className="block h-full bg-[#ff0033]" style={{ width: `${pct}%` }} /></span>
         </Thumb>
-        <div className={`mt-2 line-clamp-2 text-sm font-semibold leading-snug ${playing ? 'text-accent' : ''}`}>{r.title}</div>
-        <div className="truncate text-xs text-white/50">{r.subtitle}</div>
+        <div className={`mt-2 line-clamp-2 text-body font-semibold leading-snug ${playing ? 'text-fg' : ''}`}>{r.title}</div>
+        <div className="truncate text-meta text-fg-2">{r.subtitle}</div>
       </button>
       <button type="button" aria-label="Mehr" title="Mehr" onClick={() => onMenu(r)}
-        className="btn-icon absolute right-1.5 top-1.5 h-9 w-9 bg-pure-black/45 text-pure-white opacity-90 backdrop-blur">
+        className="btn-icon absolute right-1.5 top-1.5 h-9 w-9 bg-pure-black/45 text-pure-white opacity-90">
         <More size={16} />
       </button>
     </div>
@@ -288,27 +288,27 @@ function DiscoverBar({ onSearch, big }) {
   const [text, setText] = useState('');
   const go = (t) => { const q = (t ?? text).trim(); if (q) onSearch(q); };
   return (
-    <div className={big ? 'surface mb-6 rounded-3xl p-5 text-center sm:p-6' : 'mb-6'}>
+    <div className={big ? 'bg-fill mb-6 rounded-md p-5 text-center sm:p-6' : 'mb-6'}>
       {big && (<>
         <div className="mb-3 flex justify-center"><YtLogo size={44} /></div>
-        <div className="text-lg font-bold">YouTube zum Zuhören</div>
-        <p className="mx-auto mb-4 mt-1 max-w-md text-sm text-white/60">
+        <div className="text-head font-bold">YouTube zum Zuhören</div>
+        <p className="mx-auto mb-4 mt-1 max-w-md text-body text-fg-2">
           Hörbücher, Hörspiele, Geschichten, Podcasts – als Ton auf deinen Sonos.
-          SonosPulse merkt sich die Stelle – beim nächsten Mal geht es <b className="text-white/80">genau dort weiter</b>.
+          SonosPulse merkt sich die Stelle – beim nächsten Mal geht es <b className="text-fg">genau dort weiter</b>.
         </p>
       </>)}
       <form onSubmit={(e) => { e.preventDefault(); go(); }} className="relative mx-auto max-w-xl">
-        <svg className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <svg className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-2" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Hörbuch oder Kanal suchen" aria-label="YouTube durchsuchen"
           enterKeyHint="search" type="text" inputMode="search" autoComplete="off" spellCheck={false}
-          className="w-full select-text rounded-2xl bg-white/[0.08] py-3 pl-11 pr-24 outline-none ring-1 ring-white/10 transition placeholder:text-white/40 focus:bg-white/10 focus:ring-2 focus:ring-accent/70" />
+          className="w-full select-text rounded-md bg-fill py-3 pl-11 pr-24 outline-none transition placeholder:text-fg-2 focus:bg-fill f focus:ring-fg" />
         <button type="submit" disabled={!text.trim()}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-black transition active:scale-95 disabled:opacity-40">Suchen</button>
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-fill-2 px-3.5 py-2 text-body font-semibold text-page transition disabled:opacity-40">Suchen</button>
       </form>
       <div className={`mt-3 flex flex-wrap gap-2 ${big ? 'justify-center' : ''}`}>
         {TOPICS.map((t) => (
           <button key={t} type="button" onClick={() => go(t)}
-            className="chip bg-white/[0.07] px-3.5 py-1.5 text-sm text-white/80 ring-1 ring-white/10 transition hover:text-white active:scale-95">{t}</button>
+            className="chip bg-fill px-3.5 py-1.5 text-body text-fg transition hover:text-fg ">{t}</button>
         ))}
       </div>
     </div>
@@ -332,23 +332,23 @@ function useVideoLibrary(user) {
 function NowCard({ n, here, busy, onTake, onOpenPlayer }) {
   const pct = n.item.duration && n.pos ? Math.min(100, (n.pos / n.item.duration) * 100) : 0;
   return (
-    <div className="surface mb-3 flex items-center gap-3 overflow-hidden rounded-2xl p-2.5 pr-3">
+    <div className="bg-fill mb-3 flex items-center gap-3 overflow-hidden rounded-md p-2.5 pr-3">
       <Thumb src={n.item.cover} className="aspect-video w-28 sm:w-32">
-        {pct > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-white/25"><span className="block h-full bg-[#ff0033]" style={{ width: `${pct}%` }} /></span>}
+        {pct > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-fill"><span className="block h-full bg-[#ff0033]" style={{ width: `${pct}%` }} /></span>}
       </Thumb>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-white/55">
-          {n.playing ? <Eq className="text-accent" /> : null}
-          {n.playing ? 'Läuft' : 'Pausiert'} {here ? 'hier' : <>in <b className="text-white/80">{n.room}</b></>}
-          {n.pos ? <span className="font-normal tabular-nums text-white/40">· {fmtLen(n.pos)}</span> : null}
+        <div className="flex items-center gap-1.5 text-meta font-semibold text-fg-2">
+          {n.playing ? <Eq className="text-fg" /> : null}
+          {n.playing ? 'Läuft' : 'Pausiert'} {here ? 'hier' : <>in <b className="text-fg">{n.room}</b></>}
+          {n.pos ? <span className="font-normal tabular-nums text-fg-2">· {fmtLen(n.pos)}</span> : null}
         </div>
-        <div className="line-clamp-2 text-sm font-semibold leading-snug">{n.item.title}</div>
+        <div className="line-clamp-2 text-body font-semibold leading-snug">{n.item.title}</div>
       </div>
       {here ? (
-        <button type="button" onClick={onOpenPlayer} className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold ring-1 ring-white/10 transition active:scale-95">Player</button>
+        <button type="button" onClick={onOpenPlayer} className="shrink-0 rounded-md bg-fill px-3 py-2 text-body font-semibold transition ">Player</button>
       ) : (
         <button type="button" disabled={busy} onClick={onTake}
-          className="flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-sm font-semibold text-black transition active:scale-95 disabled:opacity-50">
+          className="flex shrink-0 items-center gap-1.5 rounded-md bg-fill-2 px-3 py-2 text-body font-semibold text-page transition disabled:opacity-50">
           {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/20 border-t-black" /> : <Play size={16} />}
           Hier weiterhören
         </button>
@@ -404,21 +404,21 @@ function History({ items, yt, np, act, onMenu }) {
   };
   const tab = (key, label) => (
     <button type="button" onClick={() => { setMode(key); setAll(false); }} aria-pressed={view === key}
-      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${view === key ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'}`}>{label}</button>
+      className={`rounded-md px-2.5 py-1 text-meta font-semibold transition ${view === key ? 'bg-fill text-fg' : 'text-fg-2 hover:text-fg'}`}>{label}</button>
   );
   return (
     <section className="mb-6">
-      <SectionTitle right={linked && <div className="flex gap-0.5 rounded-xl bg-white/[0.06] p-0.5 ring-1 ring-white/10">{tab('yt', 'YouTube')}{tab('here', 'In SonosPulse')}</div>}>Verlauf</SectionTitle>
+      <SectionTitle right={linked && <div className="flex gap-0.5 rounded-md bg-fill p-0.5">{tab('yt', 'YouTube')}{tab('here', 'In SonosPulse')}</div>}>Verlauf</SectionTitle>
       {view === 'yt' && !yt?.sections?.length && (
-        yt?.error ? <div className="rounded-2xl bg-amber-500/15 px-3 py-2.5 text-xs text-amber-100">{yt.error}</div>
-          : yt?.message ? <div className="rounded-2xl bg-white/[0.05] px-3 py-2.5 text-xs text-white/60 ring-1 ring-white/10">{yt.message}</div>
-            : yt ? <div className="px-1 text-sm text-white/55">Auf YouTube ist noch nichts im Verlauf.</div>
+        yt?.error ? <div className="rounded-md bg-fill px-3 py-2.5 text-meta text-fg">{yt.error}</div>
+          : yt?.message ? <div className="rounded-md bg-fill px-3 py-2.5 text-meta text-fg-2">{yt.message}</div>
+            : yt ? <div className="px-1 text-body text-fg-2">Auf YouTube ist noch nichts im Verlauf.</div>
               : <ListSkeleton n={3} size="aspect-video w-32" />
       )}
-      {view === 'here' && !items.length && <div className="px-1 text-sm text-white/55">In SonosPulse noch nichts gehört.</div>}
+      {view === 'here' && !items.length && <div className="px-1 text-body text-fg-2">In SonosPulse noch nichts gehört.</div>}
       <div className="space-y-0.5">
         {shown.map((r, i) => (r.head
-          ? <div key={`d${i}`} className="px-1.5 pb-1 pt-3 text-xs font-semibold text-white/55 first:pt-0">{r.head}</div>
+          ? <div key={`d${i}`} className="px-1.5 pb-1 pt-3 text-meta font-semibold text-fg-2 first:pt-0">{r.head}</div>
           : (
             <VideoRow key={`${view}${r.it.id}`} item={r.it} np={np} busy={act.busy === `h${r.it.id}`} pos={posOf(r.it)}
               onMenu={(it) => onMenu(own[it.id] ? { ...it, pos: own[it.id].pos, done: own[it.id].done } : it)}
@@ -426,7 +426,7 @@ function History({ items, yt, np, act, onMenu }) {
           )))}
       </div>
       {total > 8 && (
-        <button type="button" onClick={() => setAll((v) => !v)} className="mt-1 px-2 py-1 text-sm font-semibold text-white/60 hover:text-white">
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-1 px-2 py-1 text-body font-semibold text-fg-2 hover:text-fg">
           {all ? 'Weniger anzeigen' : `Alle ${total} anzeigen`}
         </button>
       )}
@@ -512,12 +512,12 @@ export function VideoHome({ users, np, deviceGroup, onOpen, onSearch, onPlayed, 
         </section>
       )}
       {lib && lib.linked === false && listener.user && (
-        <div className="mb-6 rounded-2xl bg-white/[0.05] px-3 py-2.5 text-xs text-white/55 ring-1 ring-white/10">
-          Deine eigenen YouTube-Playlists erscheinen hier, sobald {listener.user.name} unter <b className="text-white/75">⚙ → Personen</b> ein
+        <div className="mb-6 rounded-md bg-fill px-3 py-2.5 text-meta text-fg-2">
+          Deine eigenen YouTube-Playlists erscheinen hier, sobald {listener.user.name} unter <b className="text-fg">⚙ → Personen</b> ein
           YouTube-Music-Profil verknüpft hat (YouTube und YouTube Music teilen sich die Playlists).
         </div>
       )}
-      {lib?.error && <div className="mb-6 rounded-2xl bg-amber-500/15 px-3 py-2.5 text-xs text-amber-100">{lib.error}</div>}
+      {lib?.error && <div className="mb-6 rounded-md bg-fill px-3 py-2.5 text-meta text-fg">{lib.error}</div>}
 
       {channels.length > 0 && (
         <section className="mb-6">
@@ -549,19 +549,19 @@ export function VideoHome({ users, np, deviceGroup, onOpen, onSearch, onPlayed, 
 
 function PlaylistRow({ item, onOpen, onMenu }) {
   return (
-    <div className="flex items-center gap-1 rounded-2xl p-1.5 transition hover:bg-white/5">
+    <div className="flex items-center gap-1 rounded-md p-1.5 transition hover:bg-fill">
       <button type="button" onClick={() => onOpen(item)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <Thumb src={item.cover} className="aspect-video w-32 sm:w-36">
-          <span className="absolute inset-y-0 right-0 flex w-2/5 items-center justify-center bg-pure-black/65 text-[11px] font-semibold text-pure-white">Playlist</span>
+          <span className="absolute inset-y-0 right-0 flex w-2/5 items-center justify-center bg-pure-black/65 text-meta font-semibold text-pure-white">Playlist</span>
         </Thumb>
         <div className="min-w-0 flex-1">
-          <div className="line-clamp-2 text-sm font-medium leading-snug">{item.title}</div>
-          <div className="mt-0.5 truncate text-xs text-white/50">{item.subtitle}</div>
+          <div className="line-clamp-2 text-body font-medium leading-snug">{item.title}</div>
+          <div className="mt-0.5 truncate text-meta text-fg-2">{item.subtitle}</div>
         </div>
-        <Chevron size={16} className="mr-1 shrink-0 -rotate-90 text-white/30" />
+        <Chevron size={16} className="mr-1 shrink-0 -rotate-90 text-fg-2" />
       </button>
       <button type="button" aria-label="Mehr" title="Mehr" onClick={() => onMenu(item)}
-        className="btn-icon h-10 w-10 shrink-0 text-white/55 hover:text-white"><More size={18} /></button>
+        className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><More size={18} /></button>
     </div>
   );
 }
@@ -585,9 +585,9 @@ export function VideoSearch({ q, users, np, onOpen, onPlayed, onError, onNotice 
 
   return (
     <div>
-      <div className="mb-3 flex items-center gap-2 px-1 text-xs text-white/50"><YtLogo size={16} /> Videos auf YouTube{user ? <> · für <b className="text-white/70">{user.name}</b></> : null}</div>
+      <div className="mb-3 flex items-center gap-2 px-1 text-meta text-fg-2"><YtLogo size={16} /> Videos auf YouTube{user ? <> · für <b className="text-fg-2">{user.name}</b></> : null}</div>
       {!res && <ListSkeleton size="aspect-video w-32" />}
-      {res?.error && <div className="surface rounded-2xl p-4 text-center text-sm text-red-200">{res.error}</div>}
+      {res?.error && <div className="bg-fill rounded-md p-4 text-center text-body text-bad">{res.error}</div>}
       {res?.channels?.length > 0 && (
         <section className="mb-5">
           <SectionTitle>Kanäle</SectionTitle>
@@ -603,7 +603,7 @@ export function VideoSearch({ q, users, np, onOpen, onPlayed, onError, onNotice 
       {res?.videos && (
         <section>
           <SectionTitle>Videos</SectionTitle>
-          {!res.videos.length && <div className="py-6 text-center text-sm text-white/50">Nichts gefunden.</div>}
+          {!res.videos.length && <div className="py-6 text-center text-body text-fg-2">Nichts gefunden.</div>}
           <div className="space-y-0.5">
             {res.videos.map((v) => <VideoRow key={v.id} item={v} np={np} busy={act.busy === v.id} onPlay={(x) => act.play(x)} onMenu={setMenu} pos={pos(v.id)} />)}
           </div>
@@ -617,7 +617,7 @@ export function VideoSearch({ q, users, np, onOpen, onPlayed, onError, onNotice 
 // ----------------------------------------------------------------- channel + playlist pages
 function Back({ onBack }) {
   return (
-    <button type="button" onClick={onBack} className="mb-3 flex items-center gap-1 rounded-xl px-1 py-1 text-sm font-semibold text-white/70 hover:text-white">
+    <button type="button" onClick={onBack} className="mb-3 flex items-center gap-1 rounded-md px-1 py-1 text-body font-semibold text-fg-2 hover:text-fg">
       <Chevron size={18} className="rotate-90" /> Zurück
     </button>
   );
@@ -627,7 +627,7 @@ function SaveButton({ item, me, act }) {
   const saved = isSaved(me, item);
   return (
     <button type="button" disabled={act.busy === `save:${item.id}`} onClick={() => act.save(item)}
-      className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold ring-1 transition active:scale-95 ${saved ? 'bg-white/10 text-white ring-white/15' : 'bg-white/[0.07] text-white/85 ring-white/10'}`}>
+      className={`flex items-center justify-center gap-2 rounded-md px-4 py-2.5 font-semibold transition ${saved ? 'bg-fill text-fg' : 'bg-fill text-fg'}`}>
       {saved ? <><Check size={18} /> Gemerkt</> : <><Star size={18} /> Merken</>}
     </button>
   );
@@ -654,20 +654,20 @@ export function VideoChannel({ item, users, np, onBack, onOpen, onPlayed, onErro
       <div className="mb-4 flex items-center gap-4">
         <Thumb src={ch.cover} round className="h-24 w-24 sm:h-28 sm:w-28" />
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-white/45"><YtLogo size={14} /> Kanal</div>
-          <h3 className="line-clamp-2 text-2xl font-bold leading-tight">{ch.title}</h3>
-          {videos.length > 0 && <div className="mt-0.5 text-xs text-white/40">{videos.length} neueste Videos</div>}
+          <div className="flex items-center gap-1.5 text-meta font-semibold text-fg-2"><YtLogo size={14} /> Kanal</div>
+          <h3 className="line-clamp-2 text-title font-bold leading-tight">{ch.title}</h3>
+          {videos.length > 0 && <div className="mt-0.5 text-meta text-fg-2">{videos.length} neueste Videos</div>}
         </div>
       </div>
       <div className="mb-5 flex gap-2">
         <button type="button" disabled={!videos.length || act.busy !== null} onClick={() => act.play(videos[0], { tracks: videos, key: 'all' })}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent py-2.5 font-semibold text-black transition active:scale-95 disabled:opacity-40">
+          className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill-2 py-2.5 font-semibold text-page transition disabled:opacity-40">
           {act.busy === 'all' ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/20 border-t-black" /> : <Play size={18} />} Neueste abspielen
         </button>
         <SaveButton item={{ ...ch, service: 'video', kind: 'channel' }} me={me} act={act} />
       </div>
       {!data && <ListSkeleton size="aspect-video w-32" />}
-      {data?.error && <div className="surface rounded-2xl p-4 text-center text-sm text-red-200">{data.error}</div>}
+      {data?.error && <div className="bg-fill rounded-md p-4 text-center text-body text-bad">{data.error}</div>}
       {data?.playlists?.length > 0 && (
         <section className="mb-5">
           <SectionTitle>Playlists</SectionTitle>
@@ -708,24 +708,24 @@ export function VideoPlaylist({ item, users, np, onBack, onOpen, onPlayed, onErr
     <div>
       <Back onBack={onBack} />
       <div className="mb-4 flex items-center gap-4">
-        <Thumb src={pl.cover} className="aspect-video w-40 shrink-0 rounded-2xl sm:w-48" />
+        <Thumb src={pl.cover} className="aspect-video w-40 shrink-0 rounded-md sm:w-48" />
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-white/45"><YtLogo size={14} /> Playlist</div>
-          <h3 className="line-clamp-2 text-xl font-bold leading-tight sm:text-2xl">{pl.title}</h3>
-          <div className="truncate text-sm text-white/55">{pl.subtitle}</div>
-          {videos.length > 0 && <div className="mt-0.5 text-xs text-white/40">{videos.length} Videos{total ? ` · ${Math.round(total / 60)} Min` : ''}</div>}
+          <div className="flex items-center gap-1.5 text-meta font-semibold text-fg-2"><YtLogo size={14} /> Playlist</div>
+          <h3 className="line-clamp-2 text-head font-bold leading-tight sm:text-title">{pl.title}</h3>
+          <div className="truncate text-body text-fg-2">{pl.subtitle}</div>
+          {videos.length > 0 && <div className="mt-0.5 text-meta text-fg-2">{videos.length} Videos{total ? ` · ${Math.round(total / 60)} Min` : ''}</div>}
         </div>
       </div>
       <div className="mb-5 flex gap-2">
         <button type="button" disabled={!videos.length || act.busy !== null} onClick={() => act.play(pl, { tracks: videos, key: 'all' })}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent py-2.5 font-semibold text-black transition active:scale-95 disabled:opacity-40">
+          className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill-2 py-2.5 font-semibold text-page transition disabled:opacity-40">
           {act.busy === 'all' ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/20 border-t-black" /> : <Play size={18} />} Alle abspielen
         </button>
         <SaveButton item={{ ...pl, service: 'video', kind: 'playlist' }} me={me} act={act} />
       </div>
       {!data && <ListSkeleton size="aspect-video w-32" />}
-      {data?.error && <div className="surface rounded-2xl p-4 text-center text-sm text-red-200">{data.error}</div>}
-      {data && !data.error && !videos.length && <div className="py-6 text-center text-sm text-white/50">Keine Videos in dieser Playlist.</div>}
+      {data?.error && <div className="bg-fill rounded-md p-4 text-center text-body text-bad">{data.error}</div>}
+      {data && !data.error && !videos.length && <div className="py-6 text-center text-body text-fg-2">Keine Videos in dieser Playlist.</div>}
       <div className="space-y-0.5">
         {videos.map((v, i) => (
           <VideoRow key={`${v.id}-${i}`} item={v} np={np} busy={act.busy === `i${i}`} pos={pos(v.id)} onMenu={setMenu}
