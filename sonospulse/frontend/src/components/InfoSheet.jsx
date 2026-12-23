@@ -279,7 +279,7 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
       </Fold>
 
       <Fold {...f('system')} icon={<Activity />} title="System"
-        summary={<><Dot ok={allOk} />{allOk ? 'Alles läuft' : connected ? 'Etwas braucht Aufmerksamkeit' : 'Verbinde …'}</>}>
+        summary={<>{!allOk && <Dot ok={false} />}{allOk ? 'Alles läuft' : connected ? 'Etwas braucht Aufmerksamkeit' : 'Verbinde …'}</>}>
         <SystemSection state={state} connected={connected} onError={onError} />
       </Fold>
       <Updates onError={onError} />

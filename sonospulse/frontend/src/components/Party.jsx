@@ -107,8 +107,7 @@ export default function PartySheet({ open, onClose, state, onError }) {
       {!party ? <div className="skeleton h-60 rounded-md" /> : !party.active ? (
         <div className="animate-in">
           <p className="text-body text-fg-2">
-            Gäste scannen einen QR-Code und wünschen sich Songs. Sie sehen nur die Suche und was läuft –
-            keine Lautstärke, keine Räume, keine Einstellungen. Ein Wunsch läuft nach dem aktuellen Song – der Reihe nach.
+            Gäste scannen einen QR-Code und wünschen sich Songs. Lautstärke und Räume bleiben bei dir.
           </p>
           <div className="mt-5">
             <div className="label">Die Party läuft in</div>
@@ -136,12 +135,12 @@ export default function PartySheet({ open, onClose, state, onError }) {
             )}
           </div>
           <div className="mt-4 divide-y divide-line">
-            <Toggle label="Wünsche erst freigeben" hint="Du tippst ✓ oder ✕, bevor ein Song in die Liste kommt" checked={approve} onChange={setApprove} />
+            <Toggle label="Wünsche erst freigeben" hint="Du entscheidest, was in die Liste kommt" checked={approve} onChange={setApprove} />
             <Stepper value={max} onChange={setMax} />
           </div>
           <button type="button" disabled={busy || !chosen} onClick={() => call('party/start', { uid: chosen.id, approve, max_wishes: max })}
             className="btn btn-main mt-5 w-full">
-            🎉 Party starten
+            Party starten
           </button>
         </div>
       ) : (

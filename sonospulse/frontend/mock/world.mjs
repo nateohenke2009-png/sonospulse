@@ -239,7 +239,14 @@ export class World {
         } else if (a.member) join(a.uid, this.groupOf(a.coordinator)); else leave(a.uid);
         break;
       }
-      case 'leave_group': leave(a.uid); break;
+      case 'leave_group': { // like detach_unit: a Verbund leaves as a whole and stays together
+        const v = this.s.scenes.find((x) => x.verbund && x.members.includes(a.uid));
+        const from = this.groupOf(a.uid);
+        const out = v ? v.members.filter((u) => from.members.includes(u)) : [a.uid];
+        out.forEach(leave);
+        out.slice(1).forEach((u) => join(u, this.groupOf(out[0])));
+        break;
+      }
       case 'make_chef': {
         const from = g.id;
         g.id = a.uid;

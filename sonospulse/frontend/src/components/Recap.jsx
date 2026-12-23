@@ -165,7 +165,7 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
           <div className="mt-3 flex items-end gap-5">
             <Cover big src={top?.cover} size="h-32 w-32" />
             <div className="min-w-0">
-              <div className="text-[2.75rem] font-bold leading-none tracking-tight tabular-nums">{fmtListen(data.minutes)}</div>
+              <div className="text-title font-bold tracking-tight tabular-nums">{fmtListen(data.minutes)}</div>
               <p className="mt-2 text-body text-fg-2">{who}{data.days_active ? `, an ${data.days_active} Tagen` : ''}</p>
             </div>
           </div>
@@ -187,7 +187,7 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
               {top && (
                 <>
                   <h4 className={subhead}>Dein Song des Monats</h4>
-                  <div className="bg-fill flex items-center gap-4 rounded-md p-3">
+                  <div className="flex items-center gap-4">
                     {top.cover ? <img src={artUrl(top.cover)} alt="" className="h-20 w-20 shrink-0 rounded-md object-cover" />
                       : <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md bg-fill text-fg-2"><Disc size={32} /></span>}
                     <div className="min-w-0">

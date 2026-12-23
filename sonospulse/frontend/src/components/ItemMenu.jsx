@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { allRooms } from '../lib/rooms.js';
 import { Sheet } from './Controls.jsx';
 import { Chevron, Play, PlayNext, Plus, Speaker } from './Icons.jsx';
-import { isContainer } from './MusicParts.jsx';
+import { KIND, isContainer } from './MusicParts.jsx';
 import { ActionRow, Cover, Lamp } from './ui.jsx';
 
 export default function ItemMenu({ item, state, onClose, onAction, onPlayIn }) {
@@ -13,11 +13,11 @@ export default function ItemMenu({ item, state, onClose, onAction, onPlayIn }) {
   const sonos = item.service === 'sonos';
   const act = (a) => { onClose(); onAction(a, item); };
   return (
-    <Sheet open onClose={onClose} title={rooms ? 'In welchem Raum?' : isContainer(item) || !item.subtitle ? item.title : 'Song'}>
+    <Sheet open onClose={onClose} title={rooms ? 'In welchem Raum?' : item.title}>
       {!rooms && (
         <div className="mb-2 flex items-center gap-3 border-b border-line pb-4">
           <Cover src={item.cover} size="h-14 w-14" round={item.kind === 'artist'} />
-          <div className="min-w-0"><div className="truncate text-row font-semibold">{item.title}</div><div className="truncate text-meta text-fg-2">{item.subtitle}</div></div>
+          <p className="min-w-0 truncate text-body text-fg-2">{[KIND[item.kind], item.subtitle].filter(Boolean).join(' · ')}</p>
         </div>
       )}
       {!rooms ? (
