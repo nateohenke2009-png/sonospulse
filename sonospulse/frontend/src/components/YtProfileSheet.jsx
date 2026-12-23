@@ -46,7 +46,7 @@ export default function ProfileSheet({ open, onClose, onSaved, onError, profile 
     }
   };
   return (
-    <Sheet open={open} onClose={onClose} title={profile ? `„${profile.name}“ neu anmelden` : 'YouTube-Music-Profil hinzufügen'}>
+    <Sheet open={open} onClose={onClose} title={profile ? `„${profile.name}“ neu anmelden` : 'Profil hinzufügen'}>
       <TextTabs tabs={modes} value={mode} onChange={setMode} label="Art der Anmeldung" className="mb-3" />
       {mode === 'google' ? <GoogleLogin profile={profile} onDone={googleDone} /> : (<>
       {mode === 'file' ? (<>
