@@ -260,7 +260,7 @@ export function ArtistPage({ item, onBack, onError, onNotice }) {
       {songs.length > 0 && (
         <section className="mb-9">
           <SectionHead title="Beliebt" action={songs.length > 5 && <TextButton onClick={() => setMore((m) => !m)}>{more ? 'Weniger' : 'Mehr'}</TextButton>} />
-          <ol>{songs.slice(0, more ? 20 : 5).map((t, i) => <SongRow key={`${t.ref}-${i}`} n={i + 1} item={{ ...t, id: t.ref, tracks: [t] }} onPlay={() => play(i, songs.slice(i))} />)}</ol>
+          <ol>{songs.slice(0, more ? 20 : 5).map((t, i) => <SongRow key={`${t.ref}-${i}`} n={i + 1} item={{ ...t, subtitle: t.album ?? '', id: t.ref, tracks: [t] }} onPlay={() => play(i, songs.slice(i))} />)}</ol>
         </section>
       )}
       <Shelf title="Alben" items={page?.albums} />

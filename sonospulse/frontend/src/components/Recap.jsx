@@ -5,7 +5,7 @@ import { getOwner } from '../lib/owner.js';
 import { Cover } from './ui.jsx';
 import { dominantColor, playerTones } from '../lib/color.js';
 import { Sheet } from './Controls.jsx';
-import { Chevron, Close, Disc, Music } from './Icons.jsx';
+import { Chevron, Close, Music } from './Icons.jsx';
 
 // 2.21: "Dein November" – the monthly recap from the listening diary (backend diary.py).
 // On Home during the first week of a month, otherwise in ⚙ Einstellungen.
@@ -82,7 +82,7 @@ function Bars({ values, labels, highlight }) {
     <div>
       <div className="flex h-24 items-end gap-[3px]" aria-hidden>
         {values.map((v, i) => (
-          <div key={i} className={`flex-1 rounded-t-md ${i === highlight ? 'bg-fill-2' : 'bg-fill'}`}
+          <div key={i} className={`flex-1 rounded-t-md ${i === highlight ? 'bg-fg' : 'bg-fill-2'}`}
             style={{ height: `${Math.max(v ? 6 : 2, (v / max) * 100)}%` }} />
         ))}
       </div>
@@ -91,14 +91,7 @@ function Bars({ values, labels, highlight }) {
   );
 }
 
-function Stat({ value, label }) {
-  return (
-    <div className="bg-fill rounded-md px-3 py-2.5 text-center">
-      <div className="text-title font-bold tracking-tight">{value}</div>
-      <div className="text-meta font-semibold text-fg-2">{label}</div>
-    </div>
-  );
-}
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 const subhead = 'mb-2 mt-6 text-meta font-semibold text-fg-2';
 
@@ -142,8 +135,8 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="Monatsrückblick">
-      <div className="scroll-row -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1">
+    <Sheet open={open} onClose={onClose} title="Rückblick">
+      <div className="scroll-row -mx-page mb-3 flex gap-2 overflow-x-auto px-page pb-1">
         {['', ...people].map((id) => (
           <button key={id || 'house'} type="button" onClick={() => setUser(id)}
             className={`btn shrink-0 ${user === id ? 'btn-main' : ''}`}>
@@ -166,50 +159,27 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
             <Cover big src={top?.cover} size="h-32 w-32" />
             <div className="min-w-0">
               <div className="text-title font-bold tracking-tight">{fmtListen(data.minutes)}</div>
-              <p className="mt-2 text-body text-fg-2">{who}{data.days_active ? `, an ${data.days_active} Tagen` : ''}</p>
+              {data.plays > 0 && <p className="mt-1 text-body text-fg-2">{plural(data.plays, 'Song', 'Songs')} von {data.artists_count} Künstlern{data.rooms?.length > 1 ? ` in ${data.rooms.length} Räumen` : ''}{data.days_active ? `, an ${plural(data.days_active, 'Tag', 'Tagen')}` : ''}</p>}
             </div>
           </div>
 
           {!data.plays ? (
             <div className="bg-fill mt-4 rounded-md p-5 text-center text-body text-fg-2">
               <Music size={28} className="mx-auto mb-2 text-fg-2" />
-              Noch nichts gehört in diesem Monat{user ? ` von ${who}` : ''}. Jeder Song zählt ab 30 Sekunden –
-              wer Musik in SonosPulse startet, bekommt sie in seinen Rückblick.
+              In diesem Monat lief noch nichts{user ? ` von ${who}` : ''}.
             </div>
           ) : (
             <>
-              <div className="mt-3 grid grid-cols-3 gap-2">
-                <Stat value={data.plays} label="Songs" />
-                <Stat value={data.artists_count} label="Künstler" />
-                <Stat value={data.rooms?.length ?? 0} label="Räume" />
-              </div>
-
-              {top && (
-                <>
-                  <h4 className={subhead}>Dein Song des Monats</h4>
-                  <div className="flex items-center gap-4">
-                    {top.cover ? <img src={artUrl(top.cover)} alt="" className="h-20 w-20 shrink-0 rounded-md object-cover" />
-                      : <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md bg-fill text-fg-2"><Disc size={32} /></span>}
-                    <div className="min-w-0">
-                      <div className="line-clamp-2 text-head font-bold leading-tight">{top.title}</div>
-                      <div className="truncate text-body text-fg-2">{top.artist}</div>
-                      <div className="mt-1 text-meta font-semibold text-fg-2">{top.plays}× gehört · {fmtListen(Math.round(top.secs / 60))}</div>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {data.top_songs.length > 1 && (
+              {data.top_songs.length > 0 && (
                 <>
                   <h4 className={subhead}>Top-Songs</h4>
-                  <ol className="flex flex-col gap-1">
+                  <ol>
                     {data.top_songs.slice(0, 5).map((s, i) => (
-                      <li key={`${s.title}-${s.artist}`} className="flex items-center gap-3 rounded-md px-1 py-1.5">
-                        <span className="w-5 text-right text-body font-bold tabular-nums text-fg-2">{i + 1}</span>
-                        {s.cover ? <img src={artUrl(s.cover)} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" loading="lazy" />
-                          : <span className="h-10 w-10 shrink-0 rounded-md bg-fill" />}
+                      <li key={`${s.title}-${s.artist}`} className="row">
+                        <span className="w-5 text-body tabular-nums text-fg-2">{i + 1}</span>
+                        <Cover src={s.cover} />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-body font-semibold">{s.title}</span>
+                          <span className="block truncate text-row font-semibold">{s.title}</span>
                           <span className="block truncate text-meta text-fg-2">{s.artist}</span>
                         </span>
                         <span className="text-meta tabular-nums text-fg-2">{s.plays}×</span>
@@ -227,7 +197,7 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
                       <div key={a.name}>
                         <div className="flex justify-between text-body"><span className="truncate font-semibold">{a.name}</span><span className="text-fg-2">{fmtListen(a.minutes)}</span></div>
                         <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-fill">
-                          <div className="h-full rounded-full bg-fill-2" style={{ width: `${(a.minutes / Math.max(1, data.top_artists[0].minutes)) * 100}%` }} />
+                          <div className="h-full rounded-full bg-fg" style={{ width: `${(a.minutes / Math.max(1, data.top_artists[0].minutes)) * 100}%` }} />
                         </div>
                       </div>
                     ))}
@@ -238,8 +208,8 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
               {data.rooms.length > 0 && (
                 <>
                   <h4 className={subhead}>Lieblingsraum</h4>
-                  <div className="bg-fill rounded-md p-4">
-                    <div className="text-title font-bold tracking-tight">{data.rooms[0].name}</div>
+                  <div>
+                    <div className="text-head font-bold tracking-tight">{data.rooms[0].name}</div>
                     <div className="text-body text-fg-2">{fmtListen(data.rooms[0].minutes)}
                       {data.rooms.length > 1 && ` · danach ${data.rooms.slice(1, 3).map((r) => r.name).join(', ')}`}</div>
                   </div>
@@ -247,7 +217,7 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
               )}
 
               <h4 className={subhead}>Wann du hörst</h4>
-              <div className="bg-fill rounded-md p-4">
+              <div>
                 {peak && <p className="mb-3 text-body">Am liebsten <b>{peak.label}</b>{topDay >= 0 && <> – und am meisten am <b>{['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][topDay]}</b></>}.</p>}
                 <Bars values={data.hours} labels={['0', '6', '12', '18', '24']} highlight={peak?.hour} />
                 <div className="mt-4"><Bars values={wd} labels={DAYS} highlight={topDay} /></div>

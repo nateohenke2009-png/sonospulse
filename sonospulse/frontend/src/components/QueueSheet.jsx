@@ -75,8 +75,8 @@ export function QueueList({ queue, onError, playing = false }) {
               </button>
               {!(current && q.active) && (
                 <>
-                  <button type="button" aria-label={`${it.title} entfernen`} onClick={() => send('remove', { qid: it.qid })} className="btn-icon h-11 w-10 text-fg-2"><Close size={18} /></button>
-                  <button type="button" aria-label={`${it.title} verschieben`} {...grip(i, it)} className="-mr-2 flex h-11 w-10 shrink-0 cursor-grab touch-none items-center justify-center text-fg-2"><Grip size={20} /></button>
+                  <button type="button" aria-label={`${it.title} entfernen`} onClick={() => send('remove', { qid: it.qid })} className="btn-icon h-11 w-11 text-fg-2"><Close size={18} /></button>
+                  <button type="button" aria-label={`${it.title} verschieben`} {...grip(i, it)} className="-mr-3 flex h-11 w-11 shrink-0 cursor-grab touch-none items-center justify-center text-fg-2"><Grip size={20} /></button>
                 </>
               )}
             </li>

@@ -43,9 +43,9 @@ export function SongRow({ item, n = null, onPlay = null, showKind = false, inShe
             : <Cover src={item.cover} round={item.kind === 'artist'} playing={playing} />}
           <span className="min-w-0 flex-1">
             <span className={`block truncate text-row ${playing ? 'font-bold' : 'font-semibold'}`}>{item.title}</span>
-            <span className="flex items-center gap-1.5 text-meta text-fg-2">
+            {(meta || showKind) && <span className="flex items-center gap-1.5 text-meta text-fg-2">
               {showKind && <SourceBadge service={item.service} also={item.also} />}<span className="truncate">{meta}</span>
-            </span>
+            </span>}
           </span>
         </button>
         {!inShelf && <button type="button" aria-label={`Mehr zu ${item.title}`} onClick={() => onMenu(item)} className="btn-icon -mr-3 h-11 w-11 text-fg-2"><More size={20} /></button>}

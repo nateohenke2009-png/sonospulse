@@ -43,12 +43,12 @@ export function TextTabs({ tabs, value, onChange, label, className = '' }) {
     else if (left + el.offsetWidth > row.current.scrollLeft + row.current.clientWidth) row.current.scrollLeft = left + el.offsetWidth - row.current.clientWidth + 20;
   }, [value]);
   return (
-    <div ref={row} role="tablist" aria-label={label} className={`scroll-row flex gap-[18px] overflow-x-auto max-[374px]:gap-3.5 ${className}`}>
+    <div ref={row} role="tablist" aria-label={label} className={`scroll-row flex overflow-x-auto ${className}`}>
       {tabs.map(([id, name]) => (
         <button key={id} type="button" role="tab" aria-selected={value === id} onClick={() => onChange(id)}
-          className={`relative flex h-11 shrink-0 items-center whitespace-nowrap text-body font-semibold transition ${value === id ? 'text-fg' : 'text-fg-2 hover:text-fg'}`}>
+          className={`relative flex h-11 shrink-0 items-center whitespace-nowrap px-[9px] first:-ml-[9px] last:-mr-[9px] max-[374px]:px-2 max-[374px]:first:-ml-2 max-[374px]:last:-mr-2 text-body font-semibold transition ${value === id ? 'text-fg' : 'text-fg-2 hover:text-fg'}`}>
           {name}
-          <span className={`absolute inset-x-0 bottom-1.5 h-0.5 bg-fg transition-opacity ${value === id ? '' : 'opacity-0'}`} />
+          <span className={`absolute inset-x-[9px] bottom-1.5 h-0.5 max-[374px]:inset-x-2 bg-fg transition-opacity ${value === id ? '' : 'opacity-0'}`} />
         </button>
       ))}
     </div>

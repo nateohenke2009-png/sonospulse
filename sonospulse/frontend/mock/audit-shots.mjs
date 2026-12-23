@@ -18,7 +18,7 @@ const audit = (p) => p.eval(() => {
   }
   for (const e of document.querySelectorAll('button,a[href],[role=slider],input')) {
     if (!seen(e) || e.disabled) continue; taps += 1; const r = e.getBoundingClientRect();
-    if (r.height < 43.5 || r.width < 39.5) out.add(`Tipp ${Math.round(r.width)}×${Math.round(r.height)} „${(e.getAttribute('aria-label') || e.textContent).trim().slice(0, 24)}“`);
+    if (r.height < 43.5 || r.width < 43.5) out.add(`Tipp ${Math.round(r.width)}×${Math.round(r.height)} „${(e.getAttribute('aria-label') || e.textContent).trim().slice(0, 24)}“`);
   }
   if (document.documentElement.scrollWidth > innerWidth) out.add(`Seite zu breit: ${document.documentElement.scrollWidth}`);
   return `${texts} Texte, ${taps} Flächen: ${out.size ? [...out].join(' · ') : 'gut'}`;

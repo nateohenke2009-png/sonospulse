@@ -273,7 +273,7 @@ function DiscoverBar({ onSearch, big }) {
     <div className="mb-9">
       {big && <p className="mb-3 max-w-prose text-row text-fg-2">Hörbücher, Hörspiele und Podcasts von YouTube, als Ton auf deinen Lautsprechern. Beim nächsten Mal geht es an derselben Stelle weiter.</p>}
       <div className={big ? 'flex flex-wrap gap-2' : 'scroll-row -mx-page flex gap-2 overflow-x-auto px-page'}>
-        <button type="button" onClick={() => onSearch('')} className="btn btn-main shrink-0"><Search size={18} /> Suchen</button>
+        <button type="button" onClick={() => onSearch('')} className="btn shrink-0"><Search size={18} /> Suchen</button>
         {TOPICS.map((t) => <button key={t} type="button" onClick={() => onSearch(t)} className="btn shrink-0">{t}</button>)}
       </div>
     </div>

@@ -58,7 +58,6 @@ function Stepper({ value, onChange }) {
     <div className="flex items-center justify-between gap-4 py-2.5">
       <span>
         <span className="block font-semibold">Wünsche pro Gast</span>
-        <span className="block text-meta text-fg-2">{value ? `Jeder Gast hat ${value} offene Wünsche` : 'Ohne Grenze'}</span>
       </span>
       <span className="flex items-center gap-1">
         <button type="button" aria-label="Weniger" onClick={() => set(value ? value - 1 : 10)} className="btn-icon h-11 w-11 bg-fill"><Minus size={16} /></button>
@@ -113,14 +112,14 @@ export default function PartySheet({ open, onClose, state, onError }) {
             <div className="label">Die Party läuft in</div>
             <div className="mt-0.5 text-head font-bold tracking-tight">{chosen?.name ?? '—'}</div>
             <div className="truncate text-body text-fg-2">
-              {chosenNow?.title ? `${chosenNow.playing ? 'Läuft gerade' : 'Pausiert'}: ${chosenNow.title}` : 'Noch keine Musik – der erste Wunsch startet sie'}
+              {chosenNow?.title ? chosenNow.title : 'Der erste Wunsch startet die Musik'}
             </div>
             {chosenNow?.title && !ours && (
-              <div className="mt-1 text-meta text-fg-2">Das kommt nicht über SonosPulse (z. B. Radio) – der erste Wunsch löst es ab.</div>
+              <div className="mt-1 text-meta text-fg-2">Der erste Wunsch löst das ab.</div>
             )}
             {groups.length > 1 && (
               <button type="button" onClick={() => setOther(!other)} className="mt-2 text-body font-semibold text-fg underline-offset-2 hover:underline">
-                {other ? 'Fertig' : 'Andere Gruppe wählen'}
+                {other ? 'Fertig' : 'Anderer Raum'}
               </button>
             )}
             {other && (
