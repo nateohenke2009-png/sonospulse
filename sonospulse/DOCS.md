@@ -133,6 +133,7 @@ Räume grob in der echten Lage beschreiben („Küche links hinten, Wohnzimmer v
 nicht sein – die Punkte setzt du selbst.
 
 **Bilderrahmen:** Einstellungen → Dieses Gerät → Tablet-Modus → „Haus statt Cover“.
+**Vollbild:** Einstellungen → Dieses Gerät → Vollbild (wo der Browser es erlaubt).
 
 ## YouTube-Music-Anmeldung
 

@@ -23,6 +23,18 @@ import { Activity, Cast, Chevron, Clock, Music, PersonIcon, Phone, QrCode, Slide
 const label = 'label';
 const btn = 'btn shrink-0';
 
+/** The whole screen without the browser's bars (a tablet on the wall). Hidden where the browser does not allow it. */
+function Fullscreen() {
+  const [on, setOn] = useState(Boolean(document.fullscreenElement));
+  useEffect(() => {
+    const sync = () => setOn(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+  if (!document.fullscreenEnabled) return null;
+  return <Toggle label="Vollbild" checked={on} onChange={(v) => { (v ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => {}); }} />;
+}
+
 function Fold({ id, icon, title, summary, open, onToggle, children }) {
   return (
     <section className="border-t border-line">
@@ -59,6 +71,7 @@ function DeviceSection({ tabletMode, setTabletMode }) {
         ))}
       </div>
       <div className="mt-3 divide-y divide-line">
+        <Fullscreen />
         <Toggle label="Tablet-Modus"
           hint="Nach 3 Minuten ohne Berührung großes Cover mit Uhr"
           checked={!!tabletMode} onChange={(v) => setTabletMode?.(v)} />
