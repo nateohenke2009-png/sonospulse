@@ -297,10 +297,10 @@ async function recapImage(d, who) {
   const ctx = c.getContext('2d');
   // 3.0: one flat tone from the cover of the top song, like the big player
   const { page } = playerTones(await dominantColor(artUrl(d.top_songs?.[0]?.cover)));
-  await document.fonts?.load('700 40px "Schibsted Grotesk Variable"').catch(() => {});
+  await document.fonts?.load('700 40px "Schibsted Grotesk"').catch(() => {});
   ctx.fillStyle = `rgb(${page.split(' ').join(',')})`;
   ctx.fillRect(0, 0, W, H);
-  const font = (w, s) => `${w} ${s}px "Schibsted Grotesk Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  const font = (w, s) => `${w} ${s}px "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   ctx.fillStyle = '#fff';
   ctx.font = font(600, 34);
   ctx.globalAlpha = 0.85;
