@@ -14,7 +14,7 @@ function position(np, clockOffset) {
  * The player line at the bottom. Tap or swipe up = big player, swipe left/right = next/previous song,
  * the room button = where the music plays. Silent room: only the room itself, nothing pretends to be a player.
  */
-export default function MiniPlayer({ np, group, clockOffset, command, onError, onOpen, onRooms, onVolume, wide = false }) {
+export default function MiniPlayer({ np, group, clockOffset, command, onError, onOpen, onRooms, onVolume, wide = false, ready = true }) {
   useTicker(Boolean(np?.playing && np?.duration), 1000);
   const run = (action) => command('transport', { action }).catch(onError);
   const { handlers, offset } = useSwipe({
@@ -27,10 +27,14 @@ export default function MiniPlayer({ np, group, clockOffset, command, onError, o
   });
   if (!np?.title) {
     return (
-      <button type="button" onClick={onRooms} className="flex h-12 w-full items-center gap-3 px-page text-left">
+      <button type="button" disabled={!group} onClick={onRooms} className="flex h-12 w-full items-center gap-3 px-page text-left">
         <Speaker size={20} className="shrink-0 text-fg-2" />
-        <span className="min-w-0 flex-1 truncate text-body"><span className="text-fg-2">Spielt in </span><span className="font-semibold">{group?.name ?? '…'}</span></span>
-        <span className="text-body font-semibold text-fg-2">Ändern</span>
+        {group ? (
+          <>
+            <span className="min-w-0 flex-1 truncate text-body"><span className="text-fg-2">Spielt in </span><span className="font-semibold">{group.name}</span></span>
+            <span className="text-body font-semibold text-fg-2">Ändern</span>
+          </>
+        ) : <span className="text-body text-fg-2">{ready ? 'Suche Lautsprecher …' : 'Verbinde …'}</span>}
       </button>
     );
   }

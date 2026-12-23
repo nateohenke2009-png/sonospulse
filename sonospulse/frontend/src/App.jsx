@@ -234,7 +234,7 @@ export default function App() {
 
       <div ref={bottomBar} className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-page">
         {lost && <p role="status" className="bg-fill px-page py-1.5 text-meta font-semibold text-fg-2">Keine Verbindung zum Haus. Ich versuche es weiter …</p>}
-        <MiniPlayer {...player} onOpen={() => setPlayerOpen(true)} onRooms={openRooms} onVolume={setVolume} wide={wide} />
+        <MiniPlayer {...player} onOpen={() => setPlayerOpen(true)} onRooms={openRooms} onVolume={setVolume} wide={wide} ready={Boolean(state?.speakers)} />
         {!wide && (
           <nav aria-label="Bereiche" className="grid grid-cols-3">
             {PAGES.map(([id, label, Icon]) => (

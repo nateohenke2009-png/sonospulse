@@ -74,6 +74,7 @@ function PullIndicator({ pull, busy }) {
 /** Start page: what plays elsewhere, continue listening, own mixes, playlists, favourites. */
 export default function Home({ state, np, command, onError, status, quiet, header, active = true }) {
   const [history, setHistory] = useState(null);
+  const [failed, setFailed] = useState(false); // the house itself did not answer
   const [profiles, setProfiles] = useState(null);
   const [yt, setYt] = useState(null);
   const [spotify, setSpotify] = useState(null);
@@ -91,7 +92,7 @@ export default function Home({ state, np, command, onError, status, quiet, heade
     || profiles?.find((p) => p.id === lastId) || profiles?.[0];
 
   useEffect(() => {
-    apiGet('history').then(setHistory).catch(() => setHistory([]));
+    apiGet('history').then((h) => { setHistory(h); setFailed(false); }).catch(() => setFailed(true));
   }, [np?.title]);
   useEffect(() => {
     if (ytOn) apiGet('music/youtube/profiles').then(setProfiles).catch((e) => setYt({ error: e.message }));
@@ -115,13 +116,18 @@ export default function Home({ state, np, command, onError, status, quiet, heade
     if (pid) setYt(null); // the rows show their placeholders while new suggestions load
     try { navigator.vibrate?.(10); } catch { /* not supported */ }
     await Promise.allSettled([
-      apiGet('history').then(setHistory),
+      apiGet('history').then((h) => { setHistory(h); setFailed(false); }),
       ytOn ? apiGet('music/youtube/profiles').then(setProfiles) : null,
       loadYt(),
       loadSpotify(),
     ]);
     setBusy(false);
   };
+  // the connection is (back) there: load what was missing
+  const ready = Boolean(state?.speakers);
+  const missing = useRef(false);
+  missing.current = failed || Boolean(yt?.error);
+  useEffect(() => { if (ready && missing.current) refresh(); }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const root = useRef(null);
   const pull = usePullToRefresh(root, refresh);
 
@@ -129,6 +135,9 @@ export default function Home({ state, np, command, onError, status, quiet, heade
     service: 'sonos', kind: 'favorite', id: f.id, title: f.title, subtitle: f.folder ? 'Ordner' : 'Sonos-Favorit', cover: f.cover, folder: f.folder,
   }));
 
+  if (!ready && (failed || yt?.error)) { // no connection: the line above the player says so, the page keeps its shape
+    return <div ref={root} hidden={!active}>{header}<ShelfSkeleton title="Weiterhören" rows /><ShelfSkeleton /></div>;
+  }
   return (
     <div ref={root} hidden={!active}>
       <PullIndicator pull={pull} busy={busy} />
@@ -139,7 +148,7 @@ export default function Home({ state, np, command, onError, status, quiet, heade
       <RecapSheet open={recap !== false} onClose={() => setRecap(false)} state={state} initialMonth={recap || null} onError={onError} />
       <Elsewhere state={state} command={command} onError={onError} quiet={quiet} />
 
-      {history === null ? <ShelfSkeleton title="Weiterhören" rows /> : <RowShelf title="Weiterhören" items={history} />}
+      {history === null && !failed ? <ShelfSkeleton title="Weiterhören" rows /> : <RowShelf title="Weiterhören" items={history} />}
 
       {profile && !yt && <ShelfSkeleton />}
       {ytOn && yt?.error && (

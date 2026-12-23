@@ -6,7 +6,7 @@ import { useLongPress } from '../lib/gestures.js';
 import { featureOn } from '../lib/features.js';
 import { forgetSearch, mergeResults, norm, recentSearches } from '../lib/search.js';
 import { BackButton, BrowserCtx, Grid, KIND, ListSkeleton, Message, SERVICE, Shelf, SongList, SongRow, SourceBadge, isContainer, useDebounced } from './MusicParts.jsx';
-import { Clock, Close, FillUp, Play, Radio, Search as SearchIcon, Shuffle } from './Icons.jsx';
+import { Clock, Close, FillUp, PersonIcon, Play, Radio, Search as SearchIcon, Shuffle } from './Icons.jsx';
 import { Cover, SectionHead, Spinner, TextButton } from './ui.jsx';
 
 const SOURCES = ['spotify', 'youtube'];
@@ -31,6 +31,7 @@ export function useSearch(q, state, status) {
   const on = { spotify: spFeature && status?.spotify?.available !== false, youtube: featureOn(state, 'youtube') };
   const [res, setRes] = useState(EMPTY);
   const seq = useRef(0);
+  const [again, setAgain] = useState(0);
   const spReason = spFeature && !on.spotify ? status?.spotify?.reason || 'nicht verbunden' : null;
 
   useEffect(() => {
@@ -53,13 +54,15 @@ export function useSearch(q, state, status) {
         .catch((e) => put(src, [], e.message));
     }
     if (!asked) setRes(fresh);
-  }, [q, on.spotify, on.youtube]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, on.spotify, on.youtube, again]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const favs = state?.favorites;
   const merged = useMemo(() => (res.q ? mergeResults({ spotify: res.spotify, youtube: res.youtube, favorites: localFavorites({ favorites: favs }, res.q) }, res.q) : null), [res, favs]);
   const stale = Boolean(q) && res.q !== q;
   const pending = stale ? SOURCES.filter((s) => on[s]) : SOURCES.filter((s) => res[s] === null);
-  return { merged, stale, pending, errors: res.errors, q: res.q };
+  const asked = SOURCES.filter((s) => on[s]);
+  const down = asked.length > 0 && asked.every((s) => res.errors[s]); // nobody answered – that is not "nothing found"
+  return { merged, stale, pending, errors: res.errors, q: res.q, down, retry: () => { setRes(EMPTY); setAgain((n) => n + 1); } };
 }
 
 /** Suggestions while typing (YouTube Music's autocomplete). Tap = search for it, the arrow = put it in the field. */
@@ -82,13 +85,13 @@ function Words({ items, icon: Icon, onPick, side }) {
   return (
     <ul className="mb-4">
       {items.map((s) => {
-        const r = side(s);
+        const r = side?.(s);
         return (
           <li key={s} className="flex items-center">
             <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(s)} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 text-left text-row">
               <Icon size={20} className="shrink-0 text-fg-2" /><span className="truncate">{s}</span>
             </button>
-            <button type="button" aria-label={r.label} onMouseDown={(e) => e.preventDefault()} onClick={r.run} className="btn-icon -mr-3 h-11 w-11 text-fg-2"><r.Icon size={18} /></button>
+            {r && <button type="button" aria-label={r.label} onMouseDown={(e) => e.preventDefault()} onClick={r.run} className="btn-icon -mr-3 h-11 w-11 text-fg-2"><r.Icon size={18} /></button>}
           </li>
         );
       })}
@@ -99,14 +102,31 @@ function Words({ items, icon: Icon, onPick, side }) {
 /** Empty field: the last searches on this device. */
 export function RecentSearches({ onPick, tick }) {
   const [list, setList] = useState(recentSearches);
+  const [heard, setHeard] = useState([]);
   useEffect(() => { setList(recentSearches()); }, [tick]);
-  if (!list.length) return null;
+  useEffect(() => { // 3.0: whom this house listens to – so the page is never empty
+    apiGet('history').then((h) => {
+      const names = (h ?? []).map((i) => (i.kind === 'artist' ? i.title : i.kind === 'song' || i.kind === 'track' ? i.subtitle : null));
+      setHeard([...new Set(names.filter((n) => n && n.length < 40 && !n.includes(',')))]);
+    }).catch(() => {});
+  }, []);
   const forget = (q) => { forgetSearch(q); setList(recentSearches()); };
+  const artists = heard.filter((n) => !list.some((q) => q.toLowerCase() === n.toLowerCase())).slice(0, 8);
   return (
-    <section className="pt-2">
-      <SectionHead title="Zuletzt gesucht" action={<TextButton onClick={() => forget(null)}>Löschen</TextButton>} />
-      <Words items={list} icon={Clock} onPick={onPick} side={(s) => ({ label: `„${s}“ entfernen`, Icon: Close, run: () => forget(s) })} />
-    </section>
+    <div className="pt-2">
+      {list.length > 0 && (
+        <section>
+          <SectionHead title="Zuletzt gesucht" action={<TextButton onClick={() => forget(null)}>Löschen</TextButton>} />
+          <Words items={list} icon={Clock} onPick={onPick} side={(s) => ({ label: `„${s}“ entfernen`, Icon: Close, run: () => forget(s) })} />
+        </section>
+      )}
+      {artists.length > 0 && (
+        <section className={list.length ? 'mt-8' : ''}>
+          <SectionHead title="Zuletzt gehört" />
+          <Words items={artists} icon={PersonIcon} onPick={onPick} />
+        </section>
+      )}
+    </div>
   );
 }
 
@@ -151,10 +171,13 @@ export function SearchResults({ q, search, filter, onFilter }) {
   const { top } = merged;
   const notes = pending.length ? [] : Object.entries(errors ?? {}).filter(([src]) => !merged.song.some((s) => s.service === src) && !merged.album.some((s) => s.service === src));
   let body;
+  if (!top && search.down) {
+    return <Message title="Die Suche geht gerade nicht" action={<button type="button" onClick={search.retry} className="btn bg-fill-2">Nochmal versuchen</button>}>{Object.keys(errors).map((s) => SERVICE[s]).join(' und ')} {Object.keys(errors).length > 1 ? 'haben' : 'hat'} nicht geantwortet.</Message>;
+  }
   if (!top) {
     body = (
       <Message title={`Nichts gefunden für „${shownQ || q}“`}>
-        Prüfe die Schreibweise oder nimm weniger Wörter. Apple Music lässt sich nicht durchsuchen, solche Playlists kannst du in der Sonos-App als Favorit speichern.
+        Versuch es mit weniger Wörtern.
       </Message>
     );
   } else if (filter !== 'all') {
