@@ -8,7 +8,7 @@ import { useLongPress } from '../lib/gestures.js';
 import { Sheet } from './Controls.jsx';
 import { Eq, SectionHead, Spinner } from './ui.jsx';
 import { BackButton, ListSkeleton } from './MusicParts.jsx';
-import { Check, Chevron, Close, More, Play, PlayNext, Plus, Refresh, Star } from './Icons.jsx';
+import { Check, Chevron, Close, More, Play, PlayNext, Plus, Refresh, Search, Star } from './Icons.jsx';
 
 const PICK_KEY = 'sonospulse.videouser';
 const CHANGED = 'sonospulse-videos';

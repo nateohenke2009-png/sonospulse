@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { apiGet, artUrl } from '../lib/api.js';
 import { featureOn } from '../lib/features.js';
 import { getOwner } from '../lib/owner.js';
+import { Cover } from './ui.jsx';
+import { dominantColor, playerTones } from '../lib/color.js';
 import { Sheet } from './Controls.jsx';
 import { Chevron, Close, Disc, Music } from './Icons.jsx';
 
@@ -60,24 +62,16 @@ export function RecapBanner({ state, onOpen }) {
     localStorage.setItem(SEEN_KEY, data.month);
     setSeen(data.month);
   };
-  const cover = data.top_songs?.[0]?.cover;
   return (
-    <div className="dark-scope animate-in relative mb-7 overflow-hidden rounded-md">
-      <div className="absolute inset-0 bg-gradient-to-br from-accent via-accent/70 to-pure-black/90" />
-      {cover && <img src={artUrl(cover)} alt="" aria-hidden className="absolute -right-6 -top-6 h-44 w-44 rotate-12 rounded-md object-cover opacity-60 blur-[1px]" />}
-      <div className="absolute inset-0 bg-gradient-to-r from-pure-black/70 via-pure-black/40 to-transparent" />
-      <button type="button" onClick={() => { mark(); onOpen(data.month); }} className="relative flex w-full flex-col items-start gap-1 p-5 text-left text-pure-white">
-        <span className="text-meta font-semibold text-fg">Dein Monatsrückblick</span>
-        <span className="text-title font-bold tracking-tight">Dein {monthName(data.month)} ist da</span>
-        <span className="text-body text-fg">{fmtListen(data.minutes)} Musik · {data.songs} Songs · Lieblingsraum {data.rooms?.[0]?.name ?? '—'}</span>
-        <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-pure-white px-4 py-1.5 text-body font-bold text-pure-black">
-          Ansehen <Chevron size={16} className="-rotate-90" />
+    <div className="animate-in mb-9 flex items-center gap-4">
+      <button type="button" onClick={() => { mark(); onOpen(data.month); }} className="flex min-w-0 flex-1 items-center gap-4 text-left">
+        <Cover big src={data.top_songs?.[0]?.cover} size="h-20 w-20" />
+        <span className="min-w-0">
+          <span className="block text-head font-bold tracking-tight">Dein {monthName(data.month)}</span>
+          <span className="block text-body text-fg-2">{fmtListen(data.minutes)} Musik, am liebsten im Raum {data.rooms?.[0]?.name ?? '…'}</span>
         </span>
       </button>
-      <button type="button" aria-label="Rückblick ausblenden" onClick={mark}
-        className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-pure-black/40 text-pure-white">
-        <Close size={16} />
-      </button>
+      <button type="button" aria-label="Rückblick ausblenden" onClick={mark} className="btn-icon -mr-3 h-11 w-11 text-fg-2"><Close size={20} /></button>
     </div>
   );
 }
@@ -152,7 +146,7 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
       <div className="scroll-row -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1">
         {['', ...people].map((id) => (
           <button key={id || 'house'} type="button" onClick={() => setUser(id)}
-            className={`chip shrink-0 px-3.5 py-1.5 text-body transition ${user === id ? 'bg-fg text-page' : 'bg-fill text-fg'}`}>
+            className={`btn shrink-0 ${user === id ? 'btn-main' : ''}`}>
             {id ? nameOf(id) : 'Ganzes Haus'}
           </button>
         ))}
@@ -163,26 +157,16 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
 
       {data && (
         <div className="animate-in" key={`${data.month}-${user}`}>
-          <div className="dark-scope relative overflow-hidden rounded-md p-5 text-pure-white">
-            <div className="absolute inset-0 bg-gradient-to-br from-accent via-accent/60 to-pure-black" />
-            {top?.cover && <img src={artUrl(top.cover)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-xl" />}
-            <div className="absolute inset-0 bg-gradient-to-t from-pure-black/75 to-pure-black/10" />
-            <div className="relative">
-              <div className="flex items-center justify-between">
-                <button type="button" aria-label="Monat davor" disabled={mi < 0 || mi >= months.length - 1}
-                  onClick={() => setMonth(months[mi + 1])} className="btn-icon h-9 w-9 bg-pure-black/30 disabled:opacity-30">
-                  <Chevron size={18} className="rotate-90" />
-                </button>
-                <span className="text-meta font-semibold text-fg">{who}</span>
-                <button type="button" aria-label="Monat danach" disabled={mi <= 0}
-                  onClick={() => setMonth(months[mi - 1])} className="btn-icon h-9 w-9 bg-pure-black/30 disabled:opacity-30">
-                  <Chevron size={18} className="-rotate-90" />
-                </button>
-              </div>
-              <h3 className="mt-3 text-title font-bold tracking-tight">Dein {monthName(data.month)}</h3>
-              <p className="text-body text-fg">{monthLabel(data.month)}</p>
-              <div className="mt-5 text-title font-bold leading-none tabular-nums tracking-tight sm:text-title">{fmtListen(data.minutes)}</div>
-              <p className="text-body text-fg">Musik gehört{data.days_active ? ` an ${data.days_active} Tagen` : ''}</p>
+          <div className="flex items-center justify-between">
+            <button type="button" aria-label="Monat davor" disabled={mi < 0 || mi >= months.length - 1} onClick={() => setMonth(months[mi + 1])} className="btn-icon -ml-3 h-11 w-11"><Chevron size={24} className="rotate-90" /></button>
+            <span className="text-row font-semibold">{monthLabel(data.month)}</span>
+            <button type="button" aria-label="Monat danach" disabled={mi <= 0} onClick={() => setMonth(months[mi - 1])} className="btn-icon -mr-3 h-11 w-11"><Chevron size={24} className="-rotate-90" /></button>
+          </div>
+          <div className="mt-3 flex items-end gap-5">
+            <Cover big src={top?.cover} size="h-32 w-32" />
+            <div className="min-w-0">
+              <div className="text-[2.75rem] font-bold leading-none tracking-tight tabular-nums">{fmtListen(data.minutes)}</div>
+              <p className="mt-2 text-body text-fg-2">{who}{data.days_active ? `, an ${data.days_active} Tagen` : ''}</p>
             </div>
           </div>
 
@@ -311,16 +295,12 @@ async function recapImage(d, who) {
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d');
-  const accent = `rgb(${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().split(/\s+/).join(',')})`;
-  const g = ctx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, accent);
-  g.addColorStop(0.55, '#141018');
-  g.addColorStop(1, '#050507');
-  ctx.fillStyle = g;
+  // 3.0: one flat tone from the cover of the top song, like the big player
+  const { page } = playerTones(await dominantColor(artUrl(d.top_songs?.[0]?.cover)));
+  await document.fonts?.load('700 40px "Schibsted Grotesk Variable"').catch(() => {});
+  ctx.fillStyle = `rgb(${page.split(' ').join(',')})`;
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(0,0,0,0.28)'; // white text stays readable on a pale cover colour
-  ctx.fillRect(0, 0, W, H);
-  const font = (w, s) => `${w} ${s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  const font = (w, s) => `${w} ${s}px "Schibsted Grotesk Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   ctx.fillStyle = '#fff';
   ctx.font = font(600, 34);
   ctx.globalAlpha = 0.85;
