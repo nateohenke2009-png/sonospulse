@@ -69,7 +69,7 @@ export function SectionHead({ title, action }) {
 }
 
 export const TextButton = ({ className = '', ...p }) => (
-  <button type="button" className={`-my-3 shrink-0 py-3 text-body font-semibold text-fg-2 transition hover:text-fg disabled:opacity-40 ${className}`} {...p} />
+  <button type="button" className={`-my-3 min-w-[44px] shrink-0 py-3 text-right text-body font-semibold text-fg-2 transition hover:text-fg disabled:opacity-40 ${className}`} {...p} />
 );
 
 /** Icon + words, full width: the entries of menus and room details. */

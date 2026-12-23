@@ -40,7 +40,7 @@ export default function ProgressBar({ np, clockOffset, onSeek }) {
   return (
     <div className="w-full select-none">
       <div ref={bar} {...handlers} onKeyDown={step} role="slider" tabIndex={seekable ? 0 : -1} aria-label="Stelle im Song" aria-valuemin={0} aria-valuemax={Math.round(duration)}
-        aria-valuenow={Math.round(shown)} aria-valuetext={fmtTime(shown)} className={`relative flex h-8 touch-none items-end pb-2 ${seekable ? 'cursor-pointer' : ''}`}>
+        aria-valuenow={Math.round(shown)} aria-valuetext={fmtTime(shown)} className={`relative -mt-3 flex h-11 touch-none items-end pb-2 ${seekable ? 'cursor-pointer' : ''}`}>
         <div className="relative h-1 w-full overflow-hidden rounded-full bg-fill-2">
           <div className="absolute inset-0 origin-left bg-fg" style={{ transform: `scaleX(${shown / duration})` }} />
         </div>

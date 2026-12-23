@@ -369,7 +369,7 @@ function History({ items, yt, np, act, onMenu }) {
   };
   const tab = (key, label) => (
     <button type="button" onClick={() => { setMode(key); setAll(false); }} aria-pressed={view === key}
-      className={`-my-3 py-3 text-body font-semibold transition ${view === key ? 'text-fg underline decoration-2 underline-offset-[6px]' : 'text-fg-2 hover:text-fg'}`}>{label}</button>
+      className={`-my-3 min-w-[44px] py-3 text-body font-semibold transition ${view === key ? 'text-fg underline decoration-2 underline-offset-[6px]' : 'text-fg-2 hover:text-fg'}`}>{label}</button>
   );
   return (
     <section className="mb-9">

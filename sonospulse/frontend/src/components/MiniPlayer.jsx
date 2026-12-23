@@ -45,9 +45,9 @@ export default function MiniPlayer({ np, group, clockOffset, command, onError, o
           transform: `translate(${offset.x}px, ${Math.min(0, offset.y / 3)}px)`, opacity: dragging ? Math.max(0.35, 1 - Math.abs(offset.x) / 260) : 1,
           transition: dragging ? 'none' : 'transform .2s cubic-bezier(.2,.7,.2,1), opacity .2s' }}>
           <Cover src={np.cover} size={wide ? 'h-14 w-14' : 'h-11 w-11'} />
-          <button type="button" aria-label="Player öffnen" data-swipe className="min-w-0 flex-1 text-left" onClick={(e) => { if (e.detail === 0) onOpen(); }}>
-            <span className="block truncate text-body font-semibold">{np.title}</span>
-            <span className="block truncate text-meta text-fg-2">{[np.artist, wide ? null : group?.name].filter(Boolean).join(' · ')}</span>
+          <button type="button" aria-label="Player öffnen" data-swipe className="flex min-h-[48px] min-w-0 flex-1 flex-col justify-center text-left" onClick={(e) => { if (e.detail === 0) onOpen(); }}>
+            <span className="block w-full truncate text-body font-semibold">{np.title}</span>
+            <span className="block w-full truncate text-meta text-fg-2">{[np.artist, wide ? null : group?.name].filter(Boolean).join(' · ')}</span>
           </button>
         </div>
         {wide && <button type="button" aria-label="Zurück" disabled={!np.can_skip} onClick={() => run('previous')} className="btn-icon h-11 w-11"><Prev size={24} /></button>}

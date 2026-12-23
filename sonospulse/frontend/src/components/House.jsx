@@ -93,7 +93,7 @@ export function GroupLines({ floor, state, named = [] }) {
 
 // a label near the edge of the plan stays inside it
 const place = (pos) => ({
-  className: `absolute z-10 flex gap-1 outline-none ${pos[0] > 0.85 ? '-translate-x-full items-end' : pos[0] < 0.15 ? 'items-start' : '-translate-x-1/2 items-center'} ${
+  className: `absolute z-10 flex min-h-[44px] min-w-[44px] justify-center gap-1 outline-none ${pos[0] > 0.85 ? '-translate-x-full items-end' : pos[0] < 0.15 ? 'items-start' : '-translate-x-1/2 items-center'} ${
     pos[1] > 0.85 ? '-translate-y-full flex-col-reverse' : '-translate-y-1/2 flex-col'}`,
   style: { left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%` },
 });
