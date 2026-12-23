@@ -1,7 +1,7 @@
 // 3.0: the few parts every screen is made of. The rules are in DESIGN.md.
 import { useEffect, useRef, useState } from 'react';
 import { artUrl } from '../lib/api.js';
-import { Music } from './Icons.jsx';
+import { Music, PersonIcon } from './Icons.jsx';
 
 export const Spinner = ({ size = 18, className = '' }) => (
   <span className={`inline-block shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent ${className}`} style={{ width: size, height: size }} />
@@ -62,9 +62,9 @@ export function Cover({ src, title, size = 'h-12 w-12', round = false, className
     <span className={`relative block shrink-0 overflow-hidden bg-fill-2 ${round ? 'rounded-full' : big ? 'rounded-md' : 'rounded-sm'} ${size} ${className}`}>
       {src && broken !== src ? (
         <img src={artUrl(src)} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-cover" onError={() => setBroken(src)} />
-      ) : big && title ? (
+      ) : big && title && !round ? (
         <span className="line-clamp-4 absolute inset-x-3 bottom-3 text-row font-bold leading-tight tracking-tight text-fg">{title}</span>
-      ) : <span className="flex h-full w-full items-center justify-center text-fg-2"><Music size={20} /></span>}
+      ) : <span className="flex h-full w-full items-center justify-center text-fg-2">{round ? <PersonIcon size={big ? 48 : 20} /> : <Music size={20} />}</span>}
       <span className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-fg/[0.09]" />
       {playing && <span className="absolute inset-0 flex items-center justify-center bg-pure-black/55 text-lamp"><Eq /></span>}
     </span>

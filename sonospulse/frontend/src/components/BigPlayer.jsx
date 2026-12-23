@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBack } from '../lib/back.js';
 import { useSwipe } from '../lib/gestures.js';
 import { Sheet } from './Controls.jsx';
 import { Chevron, Mic, Moon, QueueIcon, Speaker } from './Icons.jsx';
@@ -17,6 +18,7 @@ import { TextTabs } from './ui.jsx';
  */
 export default function BigPlayer({ open, onClose, wide, np, group, lyrics, lyricsOn = true, clockOffset, state, command, onError, tones,
   sleepTimer, sleepOn, onVolume, solo, setSolo }) {
+  useBack(open, onClose);
   const [pick, setTab] = useState('queue');
   const [sheet, setSheet] = useState(null); // 'queue' | 'lyrics' | 'rooms' | 'sleep'
   const panels = [['queue', 'Als Nächstes', QueueIcon], ['lyrics', 'Songtext', Mic], ['rooms', 'Räume', Speaker]].filter(([id]) => id !== 'lyrics' || lyricsOn);
@@ -58,11 +60,11 @@ export default function BigPlayer({ open, onClose, wide, np, group, lyrics, lyri
         transition: dragging ? 'none' : `transform .28s cubic-bezier(.2,.7,.2,1), background-color .6s, visibility 0s linear ${open ? '0s' : '.28s'}`,
       }}>
       <div className="pt-safe relative shrink-0" {...handlers} style={{ touchAction: 'none' }}>
-        <div className={`flex h-14 items-center justify-between ${wide ? 'px-8' : 'px-3'}`}>
+        <div className={`grid h-14 grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-2 ${wide ? 'px-8' : 'px-3'}`}>
           <button type="button" aria-label="Player schließen" onClick={onClose} className="btn-icon h-11 w-11"><Chevron size={26} /></button>
           <span className="min-w-0 truncate text-body font-semibold">{group?.name}</span>
           {wide && sleepOn ? (
-            <button type="button" onClick={() => setSheet('sleep')} className="btn bg-transparent"><Moon size={20} /> {sleeping ?? 'Schlafen'}</button>
+            <button type="button" onClick={() => setSheet('sleep')} className="btn justify-self-end bg-transparent"><Moon size={20} /> {sleeping ?? 'Schlafen'}</button>
           ) : <span className="h-11 w-11" />}
         </div>
       </div>
@@ -85,7 +87,7 @@ export default function BigPlayer({ open, onClose, wide, np, group, lyrics, lyri
               {[...panels, ...(sleepOn ? [['sleep', sleeping ?? 'Schlafen', Moon]] : [])].map(([id, label, Icon]) => (
                 <button key={id} type="button" onClick={() => setSheet(id)}
                   className={`flex h-16 flex-col items-center justify-center gap-1 text-meta font-semibold transition ${id === 'sleep' && sleepTimer ? 'text-fg' : 'text-fg-2 hover:text-fg'}`}>
-                  <Icon size={22} /> <span className="tabular-nums">{id === 'queue' ? 'Liste' : label}</span>
+                  <Icon size={22} /> <span>{id === 'queue' ? 'Liste' : label}</span>
                 </button>
               ))}
             </div>

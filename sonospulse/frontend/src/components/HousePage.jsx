@@ -8,6 +8,7 @@ import ScenesBar from './ScenesBar.jsx';
 import VerbundEditor from './VerbundEditor.jsx';
 import VerbundSuggestions from './VerbundSuggestions.jsx';
 import { ActionRow, Spinner } from './ui.jsx';
+import { useBack } from '../lib/back.js';
 
 const HouseEditor = lazy(() => import('./HouseEditor.jsx'));
 
@@ -25,6 +26,7 @@ function QuietButton({ quiet }) {
 export default function HousePage({ state, command, onError, solo, setSolo, quiet, wide }) {
   const [house, update] = useHouse();
   const [editing, setEditing] = useState(false);
+  useBack(editing, () => setEditing(false));
   const [verbund, setVerbund] = useState(null); // null | 'new' | {suggestion}
   const speakers = state?.speakers ?? [];
   const scenes = state?.scenes ?? [];

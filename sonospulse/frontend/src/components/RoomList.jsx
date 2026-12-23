@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { bondChips, linkText, Sheet, Toggle } from './Controls.jsx';
 import CastMember from './CastMember.jsx';
-import { Check, Chevron, Crown, Gear, Minus, Muted, Pause, Play, Plus, Rooms, Target, Unlink, Volume, Walk } from './Icons.jsx';
+import { Check, Chevron, Close, Crown, Gear, Minus, Muted, Pause, Play, Plus, Rooms, Target, Unlink, Volume, Walk } from './Icons.jsx';
 import RoomSheet from './RoomSheet.jsx';
 import VerbundEditor from './VerbundEditor.jsx';
 import VolumeSlider from './VolumeSlider.jsx';
@@ -42,7 +42,7 @@ function TogetherRow({ r, busy, alone, onOpen, onLeave, onVolume }) {
       <span className="w-7 shrink-0 text-right text-body tabular-nums text-fg-2">{r.volume}</span>
       {!alone && (
         <button type="button" aria-label={`${r.name} herausnehmen`} disabled={Boolean(busy)} onClick={onLeave}
-          className="btn-icon -mr-3 h-11 w-11 text-fg-2">{busy === r.key ? <Spinner /> : <Minus size={20} />}</button>
+          className="btn-icon -mr-3 h-11 w-11 text-fg-2">{busy === r.key ? <Spinner /> : <Close size={18} />}</button>
       )}
     </li>
   );
@@ -107,7 +107,7 @@ function RoomDetail({ room, state, command, onError, onClose, onDone, onSettings
       <div className="border-t border-line pt-1">
         {canMoveHere(room, state) && (
           <ActionRow icon={<Walk />} busy={busy === 'move'} disabled={Boolean(busy)} onClick={() => go('move', () => act.moveHere(room))}
-            hint={`Spielt danach nur noch in ${room.name}`}>Musik hierher mitnehmen</ActionRow>
+            hint="Alle anderen Räume dieser Gruppe werden still">Musik hierher mitnehmen</ActionRow>
         )}
         {!room.inMine && !room.offline && group && (
           <ActionRow icon={<Plus size={20} />} busy={busy === 'join'} disabled={Boolean(busy)} onClick={() => go('join', () => act.join(room))}>
@@ -119,7 +119,7 @@ function RoomDetail({ room, state, command, onError, onClose, onDone, onSettings
         )}
         {room.inMine && room.shared && !room.chef && !room.linked && (
           <ActionRow icon={<Crown size={20} />} busy={busy === 'chef'} disabled={Boolean(busy)} onClick={() => go('chef', () => command('make_chef', { uid: room.uid }))}
-            hint="Neue Musik von hier läuft in allen Räumen">Führenden Raum machen</ActionRow>
+            hint="Neue Musik von hier läuft in allen Räumen">Zum führenden Raum machen</ActionRow>
         )}
         {(room.inMine ? room.shared || room.linked : false) && (
           <ActionRow icon={<Minus size={20} />} busy={busy === 'leave'} disabled={Boolean(busy)} onClick={() => go('leave', () => act.leave(room))}>Aus der Gruppe nehmen</ActionRow>
@@ -220,9 +220,9 @@ export default function RoomList({ state, command, onError, solo = false, setSol
             </button></li></ul>
           )}
           {setSolo && together && myUnit?.chef && (
-            <Toggle label={`Neue Musik nur in ${myUnit.name}`} hint="Die anderen Räume spielen dann ohne dich weiter" checked={solo} onChange={setSolo} />
+            <Toggle label={`Neue Musik nur hier: ${myUnit.name}`} hint="Die anderen spielen ohne dich weiter" checked={solo} onChange={setSolo} />
           )}
-          {guest && <p className="mt-2 text-meta text-fg-2">Neue Musik startet nur in {myUnit.name}, die anderen spielen weiter.</p>}
+          {guest && <p className="mt-2 text-meta text-fg-2">Neue Musik startet nur hier: {myUnit.name}</p>}
         </section>
       )}
 

@@ -82,6 +82,7 @@ export function roomActions(command, state) {
       const from = state.groups.find((g) => g.id === target);
       const others = groupUnits(from, state).filter((u) => u.key !== r.key);
       if (!r.inMine) await join(r);
+      for (const x of allRooms(state).filter((x) => x.linked && x.key !== r.key)) await leave(x);
       for (const u of [...others.filter((x) => !x.chef), ...others.filter((x) => x.chef)]) {
         await removeUnit(command, from, u, state); // one after the other: Sonos regroups step by step
       }

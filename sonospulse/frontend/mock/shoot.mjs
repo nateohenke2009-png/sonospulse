@@ -26,6 +26,7 @@ const wsUrl = await new Promise((resolve, reject) => {
 });
 const ws = new WebSocket(wsUrl);
 await new Promise((r) => { ws.onopen = r; });
+ws.onclose = () => { console.log('ABBRUCH: Der Browser wurde beendet (zu wenig Speicher?)'); process.exit(1); };
 let id = 0;
 const waiting = new Map();
 const listeners = new Map();
@@ -55,7 +56,7 @@ async function shoot(s) {
   if (s.init) await c('Page.addScriptToEvaluateOnNewDocument', { source: `(${s.init})()` });
   await c('Page.navigate', { url: base + (s.path ?? '/') });
   const page = {
-    w, h, wait: sleep,
+    w, h, wait: sleep, cdp: c,
     eval: async (fn, ...a) => { const r = await c('Runtime.evaluate', { expression: `(${fn})(...${JSON.stringify(a)})`, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'eval'); return r.result.value; },
     // click by aria-label or visible text; `nth` picks one of several
     click: async (text, nth = 0) => {
@@ -72,7 +73,7 @@ async function shoot(s) {
       await page.tap(...pos);
     },
     tap: async (x, y) => { for (const type of ['mousePressed', 'mouseReleased']) await c('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, buttons: 1 }); await sleep(450); },
-    hold: async (x, y, ms = 650) => { await c('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, buttons: 1 }); await sleep(ms); await c('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }); await sleep(450); },
+    hold: async (x, y, ms = 750) => { await c('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await sleep(ms); await c('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(450); },
     drag: async (from, to, steps = 12) => {
       await c('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from[0], y: from[1] }] });
       for (let i = 1; i <= steps; i += 1) { await c('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from[0] + ((to[0] - from[0]) * i) / steps, y: from[1] + ((to[1] - from[1]) * i) / steps }] }); await sleep(16); }
@@ -112,6 +113,7 @@ for (const scene of scenes) {
   for (const s of list.filter((x) => x.alone)) { await fetch(`${base}/mock/${scene}`); bad += (await shoot(s)) ? 1 : 0; }
 }
 console.log(`${all.length} Bilder, ${bad} mit Fehlern, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+ws.onclose = null;
 ws.close();
 proc.kill();
 await sleep(600);

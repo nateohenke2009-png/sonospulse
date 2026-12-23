@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBack } from '../lib/back.js';
 import { useSwipe } from '../lib/gestures.js';
 import { Close } from './Icons.jsx';
 
@@ -72,6 +73,7 @@ const sheetStack = [];
 export function Sheet({ open, onClose, title, children, dark = false, tones = undefined }) {
   const close = useRef(onClose);
   close.current = onClose;
+  useBack(Boolean(open), onClose);
   const { handlers, offset } = useSwipe({ axes: 'y', onSwipe: (dir) => dir === 'down' && close.current?.() });
   useEffect(() => {
     if (!open) return undefined;

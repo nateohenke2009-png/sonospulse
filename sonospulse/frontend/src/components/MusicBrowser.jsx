@@ -9,6 +9,7 @@ import { BackButton, BrowserCtx, KIND, ListSkeleton, Message, Shelf, ShelfSkelet
 import { ArtistPage, Head, RecentSearches, SearchResults, SearchSuggestions, searchTabs, useSearch } from './Search.jsx';
 import SpotifySetup from './SpotifySetup.jsx';
 import { Spinner, TextButton, TextTabs } from './ui.jsx';
+import { useBack } from '../lib/back.js';
 import { VideoChannel, VideoHome, VideoPlaylist, VideoSearch } from './VideoTab.jsx';
 import YtProfileSheet from './YtProfileSheet.jsx';
 import { Close, Gear, Play, Plus, Search, Shuffle } from './Icons.jsx';
@@ -136,7 +137,7 @@ function SpotifyHome({ status, onError }) {
 /** The person this device belongs to; the way to everything rare (settings). */
 function Avatar({ name, onClick }) {
   return (
-    <button type="button" aria-label="Einstellungen" onClick={onClick} className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-fill text-row font-bold transition hover:bg-fill-2">
+    <button type="button" aria-label="Einstellungen" onClick={onClick} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-fill text-row font-bold transition hover:bg-fill-2">
       {name ? name.trim()[0].toUpperCase() : <Gear size={22} />}
     </button>
   );
@@ -177,6 +178,7 @@ export default function MusicBrowser({ state, np, command, onError, onNotice, wi
     jump(scrolls.current[where][stacks[where].length - 1] ?? 0);
     setStacks((s) => ({ ...s, [where]: s[where].slice(0, -1) }));
   };
+  useBack(opened[where] ? where : false, back);
   const first = useRef(true);
   useEffect(() => { // another source or a new search starts at the top, with nothing opened
     if (first.current) { first.current = false; return; }
@@ -228,7 +230,7 @@ export default function MusicBrowser({ state, np, command, onError, onNotice, wi
   const header = (
     <>
       <div className={`flex items-center justify-between gap-4 ${wide ? 'pb-6 pt-9' : 'pb-1 pt-5'}`}>
-        <h1 className="min-w-0 truncate text-title font-bold tracking-tight">{source === 'home' ? `${greeting()}${name ? `, ${name}` : ''}` : sources.find(([id]) => id === source)?.[1]}</h1>
+        <h1 className="min-w-0 text-title font-bold tracking-tight max-[374px]:text-[1.5rem] max-[374px]:leading-8">{source === 'home' ? `${greeting()}${name ? `, ${name}` : ''}` : sources.find(([id]) => id === source)?.[1]}</h1>
         {!wide && <Avatar name={name} onClick={onSettings} />}
       </div>
     </>

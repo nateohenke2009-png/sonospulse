@@ -14,6 +14,7 @@ import { featureOn } from './lib/features.js';
 import { useSonosPulse } from './hooks/useSonosPulse.js';
 import { artUrl } from './lib/api.js';
 import { dominantColor, playerTones } from './lib/color.js';
+import { useBack } from './lib/back.js';
 import { META, useTheme } from './lib/theme.js';
 import { useMyRoom, withNames } from './lib/myroom.js';
 import { useQuiet } from './lib/quiet.js';
@@ -140,6 +141,7 @@ export default function App() {
     setPageRaw(id);
     requestAnimationFrame(() => window.scrollTo({ top: scrolls.current[id] ?? 0 }));
   };
+  useBack(page !== 'music', () => setPage('music')); // back from house or search leads to the start page
   const [playerOpen, setPlayerOpen] = useState(false); // 2.4: big player over everything
   const [roomsOpen, setRoomsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);

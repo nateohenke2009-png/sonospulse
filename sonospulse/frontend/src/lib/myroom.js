@@ -53,9 +53,12 @@ function verbundHere(v, g, speakers) {
 export function groupLabel(g, state) {
   const units = groupUnits(g, state);
   if (!units.length) return g?.name ?? '';
-  if (units.length === 1) return units[0].name;
-  if (units.length === 2) return `${units[0].name} + ${units[1].name}`;
-  return `${units[0].name} + ${units.length - 1}`;
+  // 3.0: a room of the other Sonos system playing along counts too – the name says how many rooms one really hears
+  const along = (state?.links ?? []).filter((l) => l.group === g.id).map((l) => state.speakers?.find((s) => s.uid === l.guest)?.name).filter(Boolean);
+  const names = [...units.map((u) => u.name), ...along];
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} + ${names[1]}`;
+  return `${names[0]} + ${names.length - 1}`;
 }
 
 /** 2.16: rooms of a Verbund that sit alone, idle, while the Verbund's main room is elsewhere.

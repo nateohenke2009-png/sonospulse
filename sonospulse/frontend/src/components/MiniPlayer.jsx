@@ -38,7 +38,7 @@ export default function MiniPlayer({ np, group, clockOffset, command, onError, o
   const dragging = offset.x !== 0 || offset.y !== 0;
   const playing = np.playing;
   return (
-    <div className="relative" {...handlers} style={{ touchAction: 'pan-y' }}>
+    <div className="relative" {...handlers} style={{ touchAction: 'none' }}>
       {np.duration > 0 && <div aria-hidden className="absolute inset-x-0 -top-px h-0.5 origin-left bg-fg" style={{ transform: `scaleX(${pct})`, transition: playing ? 'transform 1s linear' : 'none' }} />}
       <div className={`flex items-center gap-3 px-page ${wide ? 'h-20' : 'h-16'}`}>
         <div className="flex min-w-0 flex-1 cursor-pointer items-center gap-3" style={{
