@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>SonosPulse 3.0 – Vorschau</title>
+<style>
+  @font-face { font-family: S; src: url(mock-font.woff2); font-weight: 400 900; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #d9d9dd; color: #111114; font: 450 15px S, system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; padding: 10px 20px; }
+  p { margin: 0 auto 0 0; }
+  fieldset { display: flex; gap: 4px; margin: 0; padding: 0; border: 0; }
+  button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: inherit; font: 600 15px S, system-ui, sans-serif; cursor: pointer; }
+  button[aria-pressed=true] { background: #111114; color: #fff; }
+  main { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+  iframe { border: 0; background: #fff; }
+</style>
+<header>
+  <p>Nachgebautes Haus. Es schaltet keine echten Lautsprecher.</p>
+  <fieldset id="size"></fieldset><fieldset id="scene"></fieldset><fieldset id="theme"></fieldset>
+</header>
+<main><iframe id="app" title="SonosPulse"></iframe></main>
+<script>
+  const app = document.getElementById('app'); const main = document.querySelector('main');
+  const SIZE = { Handy: [390, 844], Tablet: [1280, 800], PC: null };
+  const now = { size: 'Handy', scene: 'musik', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' };
+  const fit = () => {
+    const [w, h] = SIZE[now.size] ?? [main.clientWidth, main.clientHeight];
+    const k = Math.min(1, (main.clientWidth - (SIZE[now.size] ? 24 : 0)) / w, (main.clientHeight - (SIZE[now.size] ? 20 : 0)) / h);
+    Object.assign(app.style, { width: `${w}px`, height: `${h}px`, transform: `scale(${k})`, margin: `${-(h - h * k) / 2}px ${-(w - w * k) / 2}px`, borderRadius: SIZE[now.size] ? '20px' : 0 });
+  };
+  const load = () => { localStorage.setItem('sonospulse.theme', now.theme); app.src = './?vorschau'; };
+  const group = (id, options, act) => {
+    const box = document.getElementById(id);
+    for (const [value, label] of options) {
+      const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', now[id] === value);
+      b.onclick = async () => { now[id] = value; for (const x of box.children) x.setAttribute('aria-pressed', x === b); await act(); };
+      box.append(b);
+    }
+  };
+  group('size', Object.keys(SIZE).map((k) => [k, k]), () => { fit(); load(); });
+  group('scene', [['musik', 'Musik läuft'], ['gruppe', 'Vier Räume zusammen'], ['still', 'Alles still']], async () => { await fetch(`mock/${now.scene}`); load(); });
+  group('theme', [['light', 'Hell'], ['dark', 'Dunkel']], load);
+  addEventListener('resize', fit); fit(); load();
+</script>
+</html>

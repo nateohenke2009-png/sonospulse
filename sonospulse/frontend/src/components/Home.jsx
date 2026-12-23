@@ -71,6 +71,12 @@ function PullIndicator({ pull, busy }) {
   );
 }
 
+/** The same song heard as a Sonos favorite and from YouTube is one entry, not two: the newer one stays. */
+const once = (list) => {
+  const same = (a, b) => a.title?.trim().toLowerCase() === b.title?.trim().toLowerCase() && (a.kind === 'favorite') !== (b.kind === 'favorite');
+  return (list ?? []).filter((x, i, all) => !all.slice(0, i).some((y) => same(x, y)));
+};
+
 /** Start page: what plays elsewhere, continue listening, own mixes, playlists, favourites. */
 export default function Home({ state, np, command, onError, status, quiet, header, active = true }) {
   const [history, setHistory] = useState(null);
@@ -92,7 +98,7 @@ export default function Home({ state, np, command, onError, status, quiet, heade
     || profiles?.find((p) => p.id === lastId) || profiles?.[0];
 
   useEffect(() => {
-    apiGet('history').then((h) => { setHistory(h); setFailed(false); }).catch(() => setFailed(true));
+    apiGet('history').then((h) => { setHistory(once(h)); setFailed(false); }).catch(() => setFailed(true));
   }, [np?.title]);
   useEffect(() => {
     if (ytOn) apiGet('music/youtube/profiles').then(setProfiles).catch((e) => setYt({ error: e.message }));
@@ -116,7 +122,7 @@ export default function Home({ state, np, command, onError, status, quiet, heade
     if (pid) setYt(null); // the rows show their placeholders while new suggestions load
     try { navigator.vibrate?.(10); } catch { /* not supported */ }
     await Promise.allSettled([
-      apiGet('history').then((h) => { setHistory(h); setFailed(false); }),
+      apiGet('history').then((h) => { setHistory(once(h)); setFailed(false); }),
       ytOn ? apiGet('music/youtube/profiles').then(setProfiles) : null,
       loadYt(),
       loadSpotify(),

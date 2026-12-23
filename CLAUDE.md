@@ -8,7 +8,7 @@ Immer auf Deutsch antworten und einfach erklären.
   - `backend/app/` FastAPI: `main.py` (Routen, `_ok()`, ValueError→400, KeyError→404, RuntimeError→502),
     `music.py` (YouTube Music über ytmusicapi, Profile, Cookie-Keepalive, Premium-Fallback `same_song`/`_OTHER_VERSION`,
     Spotify Web API mit 429-Sperre und Cache), `yt_google.py` (Google-Login per Device-Code, 2.9.0),
-    `spotify_app.py` (eigene Spotify-App, PKCE), `playqueue.py` (`_select`/`_launch`/`_gen`),
+    `spotify_app.py` (eigene Spotify-App, PKCE), `playqueue.py` (`_select`/`_launch`/`_gen`; 3.0: `_advance` überspringt kaputte Songs, `problem` meldet sie allen Geräten),
     `router.py` (Gruppen, `_align_volumes`), `sonos.py`, `diagnostics.py`, `updates.py`, `history.py`,
     `cast.py` (2.24: Google-Cast-Lautsprecher wie Nest Mini im Verbund, über die HA-API mit `SUPERVISOR_TOKEN`;
     Versatz `offset_ms` > 0 = `?delay=` am Cast-Stream, < 0 = Sonos-Stream später über `SonosManager.stream_delay`).
@@ -19,8 +19,11 @@ Immer auf Deutsch antworten und einfach erklären.
   - `backend/audio_streamer.py` Muxer: `?delay=<ms>` pro Hörer (bis 8 s, sonst Stille-Frames), `POST /clicks` = Hall-Test.
   - `backend/tests/smoke_test.py` – Smoke-Tests, bei jeder Backend-Änderung erweitern.
   - `yt-bridge/` Node: yt-cast-receiver im Dashboard-Modus.
-  - `frontend/` React + Vite + Tailwind. Theme über CSS-Variablen (`--fg/--bg/--ink`, `html.light`, `.dark-scope`),
-    `.glass`/`.glass-strong` für schwebende Ebenen, `.surface` für Karten (ohne backdrop-filter, Performance).
+  - `frontend/` React + Vite + Tailwind. **3.0: Gestaltungslinie in `frontend/DESIGN.md`, vor jeder Änderung an der Optik lesen**
+    (Lampengelb = hier läuft Musik, eine Ebene, nur `btn`/`btn-main`/`btn-icon`/`field`/`row`). Zurück-Taste: `lib/back.js`.
+    Entwickeln ohne echte Lautsprecher: `node mock/server.mjs --data <Aufnahme> --dist dist` (Aufnahme ist privat, nie ins Repo),
+    Bilder und Prüfungen mit `mock/shoot.mjs` (`audit-shots.mjs` = Kontrast und Tippflächen, `gesten-shots.mjs` = Gesten,
+    Zurück, Android-Brücke), fehlende Importe mit `mock/undef.mjs` (Vite meldet sie nicht).
     Gesten in `lib/gestures.js`, Lautstärke-Slider nur über den Griff ziehbar (Touch-sicher beim Scrollen).
 - `android/` WebView-App (Bridge: isNight, setDarkBars, checkUpdates, keepScreenOn; Updater alle 3 h).
   Die APK wird nur von `main` in das Release `android-latest` veröffentlicht.
@@ -54,9 +57,6 @@ Immer auf Deutsch antworten und einfach erklären.
 - Der Nutzer unterbricht oft und schreibt dann „weiter“ – einfach dort weitermachen.
 
 ## Offene Punkte (Stand Übernahme, Dez. 2026)
-- „When It Rains It Pours“ (YouTube) startet ohne Fehlermeldung nicht.
-- Bei „Mein Heroin“ (Premium-only) löst die Meldung „nicht verfügbar“ noch nicht in jedem Fall die Suche
-  nach der freien Version aus – live nachprüfen.
 - 2.9.0 (Google-Login per Code) live mit dem Nutzer einrichten: Google-Cloud-App anlegen, auf „In Produktion“
   stellen (sonst läuft die Anmeldung nach 7 Tagen ab), beide Profile anmelden.
 - Optional: eigene Spotify-App einrichten, Haus-Bilder für die Haus-Ansicht hochladen.

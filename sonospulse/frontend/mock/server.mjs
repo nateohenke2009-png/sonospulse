@@ -1,6 +1,7 @@
 // Preview server: serves the built page (or sits behind `vite dev`) with a pretend house behind it.
 //   node mock/server.mjs --data C:/pfad/aufnahme --dist dist --port 8078 [--host 127.0.0.1,100.x.y.z]
 // No request ever leaves this computer, no speaker is touched. No npm packages needed.
+//   /ansehen     the same page in a phone, a tablet or the full window, with a switch for the scenes
 //   /mock/<name>   musik · still · gruppe · lang · leer · laden · fehler · offline · party · sleep · suche-lautsprecher
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -16,6 +17,10 @@ const HOSTS = arg('host', '127.0.0.1').split(',');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.json': 'application/json' };
 
 const data = JSON.parse(readFileSync(join(DATA, 'api.json'), 'utf8'));
+const HERE = import.meta.dirname;
+const VERSION = readFileSync(join(HERE, '../../config.yaml'), 'utf8').match(/^version: "(.+)"/m)?.[1];
+if (data.state) data.state.version = VERSION;
+if (data['update-check']) Object.assign(data['update-check'], { current: VERSION, latest: VERSION, update: null });
 const sockets = new Set();
 let queued = null;
 const world = new World(data, () => { clearTimeout(queued); queued = setTimeout(() => push(), 15); });
@@ -65,6 +70,8 @@ async function handle(req, res) {
       return send(code, out);
     } catch (e) { return send(400, { error: e.message }); }
   }
+  if (url.pathname === '/ansehen') return send(200, readFileSync(join(HERE, 'ansehen.html')), TYPES['.html']);
+  if (url.pathname === '/mock-font.woff2') return send(200, readFileSync(join(HERE, '../src/fonts/schibsted-grotesk-latin-wght-normal.woff2')), TYPES['.woff2']);
   let file = normalize(join(DIST, url.pathname === '/' ? 'index.html' : url.pathname));
   if (!file.startsWith(normalize(DIST)) || !existsSync(file) || !statSync(file).isFile()) file = join(DIST, 'index.html');
   return send(200, readFileSync(file), TYPES[extname(file)] ?? 'application/octet-stream');
