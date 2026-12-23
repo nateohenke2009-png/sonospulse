@@ -94,7 +94,7 @@ function Bars({ values, labels, highlight }) {
 function Stat({ value, label }) {
   return (
     <div className="bg-fill rounded-md px-3 py-2.5 text-center">
-      <div className="text-title font-bold tabular-nums tracking-tight">{value}</div>
+      <div className="text-title font-bold tracking-tight">{value}</div>
       <div className="text-meta font-semibold text-fg-2">{label}</div>
     </div>
   );
@@ -165,7 +165,7 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
           <div className="mt-3 flex items-end gap-5">
             <Cover big src={top?.cover} size="h-32 w-32" />
             <div className="min-w-0">
-              <div className="text-title font-bold tracking-tight tabular-nums">{fmtListen(data.minutes)}</div>
+              <div className="text-title font-bold tracking-tight">{fmtListen(data.minutes)}</div>
               <p className="mt-2 text-body text-fg-2">{who}{data.days_active ? `, an ${data.days_active} Tagen` : ''}</p>
             </div>
           </div>
@@ -259,7 +259,7 @@ export default function RecapSheet({ open, onClose, state, initialMonth = null, 
               )}
 
               <button type="button" onClick={share} disabled={sharing}
-                className="mt-5 w-full rounded-md bg-fill-2 py-3 font-bold text-page transition disabled:opacity-50">
+                className="btn btn-main mt-5 w-full">
                 {sharing ? 'Bild wird erstellt …' : 'Als Bild teilen'}
               </button>
             </>

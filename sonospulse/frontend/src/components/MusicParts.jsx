@@ -18,23 +18,24 @@ export const isPlayingItem = (item, np) => Boolean(
 );
 const kindLabel = (it) => (it.video === 'ugc' ? 'Video' : it.video === 'music' ? 'Musikvideo' : KIND[it.kind] ?? it.kind);
 
-/** A line of a list: tap = play / open, hold or the dots = menu, swipe right = play next. */
-export function SongRow({ item, n = null, onPlay = null, showKind = false }) {
+/** A line of a list: tap = play / open, hold or the dots = menu, swipe right = play next. `inShelf`: the row lies in a sideways shelf, so no swipe and no dots. */
+export function SongRow({ item, n = null, onPlay = null, showKind = false, inShelf = false }) {
   const { np, onMenu, onAction, busy } = useContext(BrowserCtx);
   const press = useLongPress(() => onMenu(item));
-  const queueable = item.service !== 'sonos';
+  const queueable = item.service !== 'sonos' && !inShelf;
   const swipe = useSwipeNext(() => onAction('next', item));
   const playing = isPlayingItem(item, np);
   const container = isContainer(item);
   const mine = busy != null && busy === (item.id ?? item.ref);
-  const meta = [showKind || container ? kindLabel(item) : item.video === 'ugc' ? 'Video' : null, item.subtitle, fmtDuration(item.duration)].filter(Boolean).join(' · ');
+  const kind = kindLabel(item);
+  const meta = [(showKind || container) && !item.subtitle?.includes(kind) ? kind : item.video === 'ugc' ? 'Video' : null, item.subtitle, fmtDuration(item.duration)].filter(Boolean).join(' · ');
   return (
-    <li className="group relative list-none overflow-hidden">
+    <li className="group relative min-w-0 snap-start list-none overflow-hidden">
       {swipe.dx > 0 && (
         <div className={`absolute inset-y-0 left-0 flex items-center gap-2 overflow-hidden whitespace-nowrap rounded-md pl-4 text-body font-semibold ${swipe.armed ? 'bg-fg text-page' : 'bg-fill text-fg-2'}`}
           style={{ width: swipe.dx }}><PlayNext size={20} className="shrink-0" /> Als Nächstes</div>
       )}
-      <div className="flex items-center" style={{ transform: swipe.dx ? `translateX(${swipe.dx}px)` : undefined, transition: swipe.dx ? 'none' : 'transform .2s', touchAction: 'pan-y' }}
+      <div className="flex items-center" style={{ transform: swipe.dx ? `translateX(${swipe.dx}px)` : undefined, transition: swipe.dx ? 'none' : 'transform .2s', touchAction: inShelf ? undefined : 'pan-y' }}
         {...mergeHandlers(press, queueable ? swipe.handlers : {})}>
         <button type="button" disabled={mine} onClick={onPlay ?? (() => onAction(container ? 'open' : 'play', item))} className="row min-w-0 flex-1">
           {n != null && <span className="w-6 shrink-0 text-body tabular-nums text-fg-2">{n}</span>}
@@ -47,7 +48,7 @@ export function SongRow({ item, n = null, onPlay = null, showKind = false }) {
             </span>
           </span>
         </button>
-        <button type="button" aria-label={`Mehr zu ${item.title}`} onClick={() => onMenu(item)} className="btn-icon -mr-3 h-11 w-11 text-fg-2"><More size={20} /></button>
+        {!inShelf && <button type="button" aria-label={`Mehr zu ${item.title}`} onClick={() => onMenu(item)} className="btn-icon -mr-3 h-11 w-11 text-fg-2"><More size={20} /></button>}
       </div>
     </li>
   );
@@ -88,6 +89,19 @@ export function Shelf({ title, items, onAll, action }) {
       <div className="scroll-row -mx-page flex snap-x gap-3.5 overflow-x-auto px-page">
         {items.map((it, i) => <Tile key={`${it.service}:${it.kind}:${it.id}:${i}`} item={it} />)}
       </div>
+    </section>
+  );
+}
+
+/** Songs are read, not looked at: three lines per column, more columns to the right. */
+export function RowShelf({ title, items, action }) {
+  if (!items?.length) return null;
+  return (
+    <section className="mb-9">
+      <SectionHead title={title} action={action} />
+      <ul className="scroll-row -mx-page -mt-1 grid snap-x auto-cols-[min(84%,330px)] grid-flow-col gap-x-5 overflow-x-auto px-page" style={{ gridTemplateRows: `repeat(${Math.min(3, items.length)}, auto)` }}>
+        {items.map((it, i) => <SongRow key={`${it.service}:${it.kind}:${it.id}:${i}`} item={it} inShelf />)}
+      </ul>
     </section>
   );
 }
@@ -138,15 +152,17 @@ export function ListSkeleton({ n = 6 }) {
   );
 }
 
-export function ShelfSkeleton({ title }) {
+export function ShelfSkeleton({ title, rows = false }) {
   return (
     <section className="mb-9" aria-hidden>
       {title ? <SectionHead title={title} /> : <div className="skeleton mb-4 h-5 w-40 rounded-sm" />}
+      {rows ? <ListSkeleton n={3} /> : (
       <div className="flex gap-3.5 overflow-hidden">
         {Array.from({ length: 7 }, (_, i) => (
           <div key={i} className="w-36 shrink-0 sm:w-40"><div className="skeleton aspect-square rounded-md" /><div className="skeleton mt-2.5 h-3.5 w-3/4 rounded-sm" /></div>
         ))}
       </div>
+      )}
     </section>
   );
 }

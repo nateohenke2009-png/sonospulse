@@ -82,6 +82,12 @@ h1, h2, h3 { text-wrap: balance; }
   .note { @apply rounded-md bg-fill px-4 py-3 text-body text-fg-2; }
 }
 
+.range { width: 100%; height: 44px; appearance: none; background: none; cursor: pointer; --track: linear-gradient(90deg, rgb(var(--fill-2)) var(--a), rgb(var(--fg)) var(--a) var(--b), rgb(var(--fill-2)) var(--b)); }
+.range::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); }
+.range::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
+.range::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: rgb(var(--fg)); }
+.range::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: rgb(var(--fg)); }
+
 .skeleton { background: rgb(var(--fill)); animation: wait 1.6s ease-in-out infinite; }
 @keyframes wait { 50% { opacity: 0.45; } }
 

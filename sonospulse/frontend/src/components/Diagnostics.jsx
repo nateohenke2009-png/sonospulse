@@ -23,22 +23,21 @@ export default function Diagnostics({ state, onError }) {
 
   return (
     <div className="mt-5">
-      <div className="mb-2 text-meta font-semibold text-fg-2">Diagnose</div>
-      <div className="flex gap-2">
+            <div className="flex gap-2">
         <button type="button" onClick={run} disabled={busy}
-          className="flex-1 rounded-md bg-fill py-2.5 text-body font-semibold transition disabled:opacity-50">
+          className="btn flex-1">
           {busy ? 'Teste …' : data ? 'Erneut testen' : 'Selbsttest starten'}
         </button>
         {data && (
           <button type="button" onClick={report}
-            className="flex-1 rounded-md bg-fill-2 py-2.5 text-body font-semibold text-page transition ">
-            {copied ? 'Kopiert ✓' : 'Bericht kopieren'}
+            className="btn flex-1">
+            {copied ? 'Kopiert' : 'Bericht kopieren'}
           </button>
         )}
       </div>
       {data && (
         <>
-          <ul className="mt-3 divide-y divide-line bg-fill rounded-md px-4">
+          <ul className="mt-3 divide-y divide-line">
             {data.checks.map((c) => (
               <li key={c.name} className="flex gap-3 py-2 text-body">
                 <span className={`w-4 shrink-0 font-bold ${c.ok === true ? 'text-fg' : c.ok === false ? 'text-bad' : 'text-fg-2'}`}>
@@ -51,7 +50,7 @@ export default function Diagnostics({ state, onError }) {
               </li>
             ))}
           </ul>
-          <pre className="scroll-thin mt-3 max-h-64 select-text overflow-auto whitespace-pre-wrap break-all rounded-md bg-page/80 p-3 font-mono text-meta leading-snug text-fg-2">
+          <pre className="scroll-thin mt-3 max-h-64 select-text overflow-auto whitespace-pre-wrap break-all rounded-md bg-fill p-3 font-mono text-meta leading-snug text-fg-2">
             {data.log || 'Noch keine Log-Einträge.'}
           </pre>
         </>

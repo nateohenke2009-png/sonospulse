@@ -26,7 +26,7 @@ export function Qr({ text, label }) {
   }, [text]);
   return (
     <figure className="flex flex-col items-center gap-2">
-      <div className="h-44 w-44 overflow-hidden rounded-md bg-fg p-2"
+      <div className="h-44 w-44 overflow-hidden rounded-md bg-pure-white"
         role="img" aria-label={`QR-Code: ${label}`} dangerouslySetInnerHTML={{ __html: svg }} />
       <figcaption className="max-w-[16rem] break-all text-center font-mono text-meta text-fg-2">{label}</figcaption>
     </figure>
@@ -43,7 +43,7 @@ export default function PhoneApp() {
       <div className="bg-fill mb-4 flex gap-1 rounded-md p-1">
         {[['browser', 'iPhone & Android'], ['app', 'Android-App']].map(([id, label]) => (
           <button key={id} type="button" onClick={() => setKind(id)}
-            className={`flex-1 rounded-md py-2 text-body font-semibold transition ${kind === id ? 'bg-fg text-page' : 'text-fg-2 hover:text-fg'}`}>
+            className={`flex-1 min-h-[44px] rounded-md text-body font-semibold transition ${kind === id ? 'bg-page text-fg' : 'text-fg-2 hover:text-fg'}`}>
             {label}
           </button>
         ))}

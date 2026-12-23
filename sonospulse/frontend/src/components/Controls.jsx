@@ -39,10 +39,13 @@ export function StepSlider({ label, value, min, max, onChange, format = (v) => (
     }, 250);
   };
 
+  // the bar grows from the neutral middle, so "0" looks like nothing changed
+  const zero = Math.max(min, Math.min(0, max));
+  const pct = (v) => ((v - min) / (max - min)) * 100;
   return (
-    <div className="py-2">
-      <div className="mb-1 flex justify-between text-body">
-        <span className="font-medium">{label}</span>
+    <div className="py-1">
+      <div className="flex justify-between text-body">
+        <span className="text-row font-semibold">{label}</span>
         <span className="tabular-nums text-fg-2">{format(local)}</span>
       </div>
       <input
@@ -52,7 +55,9 @@ export function StepSlider({ label, value, min, max, onChange, format = (v) => (
         step={1}
         value={local}
         onChange={(e) => change(Number(e.target.value))}
-        className="w-full h-11 accent-[rgb(var(--fg))]"
+        aria-label={label}
+        className="range"
+        style={{ '--a': `${pct(Math.min(local, zero))}%`, '--b': `${pct(Math.max(local, zero))}%` }}
       />
     </div>
   );

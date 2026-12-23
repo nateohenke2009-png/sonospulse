@@ -225,8 +225,8 @@ export default function HouseView({ state, command, onError, readOnly = false, m
   return (
     <div>
       {!readOnly && floors.length > 1 && (
-        <TextTabs label="Stockwerk" value={floor.id} onChange={(id) => setIndex(floors.findIndex((f) => f.id === id))} className="mb-2"
-          tabs={floors.map((f) => [f.id, <span key="n" className="flex items-center gap-2"><Lamp on={plays(f)} size={16} />{f.name}</span>])} />
+        <TextTabs label="Stockwerk" value={floor.id} onChange={(id) => setIndex(floors.findIndex((f) => f.id === id))} className="-mx-page mb-2 px-page lg:mx-0 lg:px-0"
+          tabs={floors.map((f) => [f.id, <span key="n" className="flex items-center gap-2">{plays(f) && <Lamp on size={16} />}{f.name}</span>])} />
       )}
       <div {...(readOnly ? {} : handlers)} style={{ touchAction: 'pan-x' }}>
         <div key={floor.id} style={{ animation: dir ? `${dir > 0 ? 'floor-up' : 'floor-down'} .28s cubic-bezier(.2,.7,.2,1) both` : undefined }}>

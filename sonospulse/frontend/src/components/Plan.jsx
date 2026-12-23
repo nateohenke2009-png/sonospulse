@@ -243,13 +243,13 @@ export function PlanEditLayer({ floor, tool, grid, canvasRef, sel, setSel, edit 
           const on = selArea?.id === a.id;
           return (
             <polygon key={a.id} points={toPoints(a.pts)} vectorEffect="non-scaling-stroke" strokeWidth={on ? 2.5 : 1.5} strokeLinejoin="round"
-              style={{ fill: a.uid ? 'rgb(var(--accent) / .16)' : 'rgb(var(--fg) / .06)', stroke: on ? 'rgb(var(--fg))' : 'rgb(var(--fg) / .35)', cursor: 'move' }}
+              style={{ fill: a.uid ? 'rgb(var(--fg) / .1)' : 'rgb(var(--fg) / .04)', stroke: on ? 'rgb(var(--fg))' : 'rgb(var(--fg) / .35)', cursor: 'move' }}
               onPointerDown={(e) => { setSel({ type: 'area', id: a.id }); startDrag(e, { kind: 'area', id: a.id, base: a.pts }); }} />
           );
         })}
         {walls.map((w, i) => (
           <g key={i}>
-            {L([w[0], w[1]], [w[2], w[3]], { strokeWidth: selWall && sel.i === i ? 5 : 3.5, style: { stroke: selWall && sel.i === i ? 'rgb(var(--accent))' : WALL } })}
+            {L([w[0], w[1]], [w[2], w[3]], { strokeWidth: selWall && sel.i === i ? 5 : 3.5, style: { stroke: selWall && sel.i === i ? 'rgb(var(--fg))' : WALL } })}
             {L([w[0], w[1]], [w[2], w[3]], {
               strokeWidth: 14, stroke: 'transparent', style: { cursor: 'move', pointerEvents: 'stroke' },
               onPointerDown: (e) => { setSel({ type: 'wall', i }); startDrag(e, { kind: 'wall', i, base: w }); },
@@ -257,14 +257,14 @@ export function PlanEditLayer({ floor, tool, grid, canvasRef, sel, setSel, edit 
           </g>
         ))}
         {/* what is being drawn right now */}
-        {tool === 'wall' && draft?.from && hover && L(draft.from, hover, { strokeWidth: 3.5, strokeDasharray: '6 5', style: { stroke: 'rgb(var(--accent))' } })}
+        {tool === 'wall' && draft?.from && hover && L(draft.from, hover, { strokeWidth: 3.5, strokeDasharray: '6 5', style: { stroke: 'rgb(var(--fg))' } })}
         {tool === 'rect' && draft?.start && (
           <polygon points={toPoints([draft.start, [draft.cur[0], draft.start[1]], draft.cur, [draft.start[0], draft.cur[1]]])}
-            vectorEffect="non-scaling-stroke" strokeWidth={2} strokeDasharray="6 5" style={{ fill: 'rgb(var(--accent) / .15)', stroke: 'rgb(var(--accent))' }} />
+            vectorEffect="non-scaling-stroke" strokeWidth={2} strokeDasharray="6 5" style={{ fill: 'rgb(var(--fg) / .15)', stroke: 'rgb(var(--fg))' }} />
         )}
         {tool === 'poly' && draft?.pts && (
           <polyline points={toPoints(hover ? [...draft.pts, hover] : draft.pts)} vectorEffect="non-scaling-stroke" strokeWidth={2}
-            strokeDasharray="6 5" strokeLinejoin="round" style={{ fill: 'rgb(var(--accent) / .12)', stroke: 'rgb(var(--accent))' }} />
+            strokeDasharray="6 5" strokeLinejoin="round" style={{ fill: 'rgb(var(--fg) / .12)', stroke: 'rgb(var(--fg))' }} />
         )}
       </svg>
 

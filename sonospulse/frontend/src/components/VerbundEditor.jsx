@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { bondChips, otherSystem, Sheet, Toggle } from './Controls.jsx';
 import { Check } from './Icons.jsx';
-import { MemberIcon, memberKind } from './CastMember.jsx';
+import { memberKind } from './CastMember.jsx';
 
 // Create / edit a Verbund (fixed room made of several Sonos rooms).
 // 2.15: `preset` = a suggestion ({name, members, coordinator}) filled in, still editable before saving.
@@ -16,7 +16,7 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
 
   useEffect(() => {
     if (!open) return;
-    setName(preset?.name ?? verbund?.name ?? 'Wohnzimmer');
+    setName(preset?.name ?? verbund?.name ?? '');
     setMembers(preset?.members ?? verbund?.members ?? []);
     setCastMembers((verbund?.casts ?? []).map((c) => c.entity));
     setCoordinator(preset?.coordinator ?? verbund?.coordinator ?? '');
@@ -24,10 +24,6 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
     setNameOnly(verbund?.plan_name_only ?? false);
   }, [open, verbund, preset]);
 
-  // rooms already used by another Verbund cannot be picked twice
-  const taken = new Set(
-    (scenes ?? []).filter((s) => s.verbund && s.id !== verbund?.id).flatMap((s) => s.members),
-  );
   const toggle = (uid) => setMembers((m) => (m.includes(uid) ? m.filter((u) => u !== uid) : [...m, uid]));
   // 2.29: a Verbund stays in ONE Sonos system (S1 and S2 rooms cannot be grouped)
   const firstRoom = speakers.find((s) => s.uid === members[0]);
@@ -61,106 +57,74 @@ export default function VerbundEditor({ open, onClose, verbund, preset, speakers
     }
   };
 
+  // what can be picked first, the rest below with the reason
+  const rows = speakers.map((sp) => {
+    const on = members.includes(sp.uid);
+    const other = (scenes ?? []).find((x) => x.verbund && x.id !== verbund?.id && x.members.includes(sp.uid));
+    return { key: sp.uid, name: sp.name, on, toggle: () => toggle(sp.uid), blocked: other ? `Gehört zu ${other.name}` : !on && otherSystem(sp, firstRoom) ? 'Anderes Sonos-System' : null,
+      hint: [sp.model, ...bondChips(sp)].filter(Boolean).join(' · ') };
+  }).sort((a, b) => Boolean(a.blocked) - Boolean(b.blocked));
+  const castRows = castDevices.map((d) => {
+    const other = d.verbund && d.verbund !== verbund?.id ? (scenes ?? []).find((x) => x.id === d.verbund) : null;
+    return { key: d.entity, name: d.name, on: castMembers.includes(d.entity), toggle: () => toggleCast(d.entity), hint: d.available ? memberKind(d) : 'Nicht erreichbar',
+      blocked: d.verbund && d.verbund !== verbund?.id ? `Gehört zu ${other?.name ?? 'einem anderen Verbund'}` : null };
+  }).sort((a, b) => Boolean(a.blocked) - Boolean(b.blocked));
+
   return (
     <Sheet open={open} onClose={onClose} title={verbund ? 'Verbund bearbeiten' : 'Neuer Verbund'}>
-      <p className="mb-4 text-body text-fg-2">
-        Ein Verbund fasst mehrere Sonos-Räume zu einem festen Raum zusammen, z. B. zwei Stereopaare und zwei Amps
-        zum „Wohnzimmer“. Er wird beim Abspielen automatisch zusammengeschaltet.
-      </p>
+      <label className="label mb-1.5 block" htmlFor="v-name">Name</label>
+      <input id="v-name" value={name} maxLength={40} placeholder="z. B. Wohnzimmer" onChange={(e) => setName(e.target.value)} className="field mb-6" />
 
-      <label className="mb-1 block text-meta font-semibold text-fg-2" htmlFor="v-name">Name</label>
-      <input id="v-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)}
-        className="mb-5 w-full select-text rounded-md bg-fill px-3 py-2.5 outline-none focus:ring-fg" />
-
-      <div className="mb-1 text-meta font-semibold text-fg-2">Räume im Verbund</div>
-      <div className="mb-5 flex flex-col gap-1.5">
-        {speakers.map((sp) => {
-          const on = members.includes(sp.uid);
-          const blocked = taken.has(sp.uid) || (!on && otherSystem(sp, firstRoom));
-          return (
-            <button key={sp.uid} type="button" disabled={blocked} onClick={() => toggle(sp.uid)}
-              className={`flex items-center justify-between rounded-md px-3 py-2.5 text-left transition disabled:opacity-35 ${
- on ? 'bg-fill-2' : 'bg-fill'}`}>
-              <span>
-                <span className="font-medium">{sp.name}</span>
-                <span className="ml-2 text-meta text-fg-2">{[sp.model, ...bondChips(sp)].filter(Boolean).join(' · ')}</span>
-              </span>
-              <span className={`flex h-6 w-6 items-center justify-center rounded-full ${on ? 'bg-fg text-page' : 'bg-fill'}`}>
-                {on && <Check size={14} />}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {castDevices.length > 0 && (
+      <div className="label">Spielen immer zusammen</div>
+      <PickList rows={rows} />
+      {castRows.length > 0 && (
         <>
-          <div className="mb-1 text-meta font-semibold text-fg-2">Mitspieler (Nest Mini, Sonos S2)</div>
-          <div className="mb-2 flex flex-col gap-1.5">
-            {castDevices.map((d) => {
-              const on = castMembers.includes(d.entity);
-              const blocked = !!d.verbund && d.verbund !== verbund?.id;
-              return (
-                <button key={d.entity} type="button" disabled={blocked} onClick={() => toggleCast(d.entity)}
-                  className={`flex items-center justify-between rounded-md px-3 py-2.5 text-left transition disabled:opacity-35 ${
- on ? 'bg-fill-2' : 'bg-fill'}`}>
-                  <span className="flex min-w-0 items-center gap-2">
-                    <MemberIcon device={d} size={16} className="shrink-0 text-fg-2" />
-                    <span className="truncate font-medium">{d.name}</span>
-                    <span className="shrink-0 text-meta text-fg-2">{d.available ? memberKind(d) : 'nicht erreichbar'}</span>
-                  </span>
-                  <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${on ? 'bg-fg text-page' : 'bg-fill'}`}>
-                    {on && <Check size={14} />}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <p className="mb-5 text-meta text-fg-2">
-            Spielt mit, sobald im Verbund SonosPulse-Musik läuft (Spotify, YouTube, Warteschlange) – nicht bei Sonos-Favoriten
-            oder Sonos-Radio. Den Gleichlauf stellst du danach in der Verbund-Karte ein.
-          </p>
+          <div className="label mt-6">Spielen mit</div>
+          <PickList rows={castRows} />
         </>
       )}
 
       {members.length > 1 && (
-        <>
-          <label className="mb-1 block text-meta font-semibold text-fg-2" htmlFor="v-coord">
-            Chef-Gerät (verteilt die Musik)
-          </label>
-          <select id="v-coord" value={coord} onChange={(e) => setCoordinator(e.target.value)}
-            className="mb-1 w-full rounded-md bg-fill px-3 py-2.5 outline-none focus:ring-fg">
-            {members.map((uid) => {
-              const sp = speakers.find((s) => s.uid === uid);
-              return <option key={uid} value={uid} className="bg-neutral-900">{sp?.name ?? uid}</option>;
-            })}
+        <div className="mt-6">
+          <label className="label mb-1.5 block" htmlFor="v-coord">Verteilt die Musik</label>
+          <select id="v-coord" value={coord} onChange={(e) => setCoordinator(e.target.value)} className="field">
+            {members.map((uid) => <option key={uid} value={uid}>{speakers.find((s) => s.uid === uid)?.name ?? uid}</option>)}
           </select>
-          <p className="mb-4 text-meta text-fg-2">Am besten das Gerät mit Netzwerkkabel – das ist am stabilsten.</p>
-        </>
+          <p className="mt-1.5 text-meta text-fg-2">Am besten der Lautsprecher mit Netzwerkkabel.</p>
+        </div>
       )}
 
-      <Toggle label="Automatisch zusammenhalten"
-        hint="Fällt ein Gerät während der Wiedergabe raus, holt SonosPulse es zurück."
-        checked={keep} onChange={setKeep} />
-      <Toggle label={`Im Grundriss nur „${name.trim() || 'Verbund'}“ zeigen`}
-        hint="Statt jedem einzelnen Lautsprecher steht im Grundriss nur ein Name – übersichtlicher."
-        checked={nameOnly} onChange={setNameOnly} />
-      <p className="mt-2 text-meta text-fg-2">
-        Beim Speichern merkt sich SonosPulse die aktuellen Lautstärke-Verhältnisse der Räume.
-      </p>
+      <div className="mt-4 divide-y divide-line">
+        <Toggle label="Zusammenhalten" hint="Fällt einer heraus, kommt er von selbst zurück" checked={keep} onChange={setKeep} />
+        <Toggle label="Ein Name im Grundriss" hint="Statt jedes einzelnen Lautsprechers" checked={nameOnly} onChange={setNameOnly} />
+      </div>
 
-      <div className="mt-5 flex gap-2">
-        {verbund && (
-          <button type="button" onClick={remove}
-            className="rounded-md bg-fill px-4 py-3 font-semibold text-bad transition ">
-            Löschen
-          </button>
-        )}
-        <button type="button" disabled={busy || !name.trim() || members.length < 1} onClick={save}
-          className="flex-1 rounded-md bg-fill-2 py-3 font-semibold text-page transition disabled:opacity-40">
-          {busy ? 'Speichere …' : 'Speichern'}
-        </button>
+      <div className="mt-6 flex gap-2">
+        {verbund && <button type="button" onClick={remove} className="btn text-bad">Löschen</button>}
+        <button type="button" disabled={busy || !name.trim() || members.length < 1} onClick={save} className="btn btn-main flex-1">{busy ? 'Speichere …' : 'Speichern'}</button>
       </div>
     </Sheet>
+  );
+}
+
+function PickList({ rows }) {
+  return (
+    <ul className="divide-y divide-line">
+      {rows.map((r) => (
+        <li key={r.key}>
+          <button type="button" role="checkbox" aria-checked={r.on} disabled={Boolean(r.blocked)} onClick={r.toggle} className="row min-h-[56px]">
+            <span className="min-w-0 flex-1">
+              <span className={`block truncate text-row font-semibold ${r.blocked ? 'text-fg-2' : ''}`}>{r.name}</span>
+              <span className="block truncate text-meta text-fg-2">{r.blocked ?? r.hint}</span>
+            </span>
+            {!r.blocked && (
+              <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-sm transition ${r.on ? 'bg-fg text-page' : 'ring-[1.5px] ring-inset ring-fg-2'}`}>
+                {r.on && <Check size={16} />}
+              </span>
+            )}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -266,7 +266,7 @@ export default function MusicBrowser({ state, np, command, onError, onNotice, wi
                   className="btn-icon absolute right-1 top-1/2 h-11 w-11 -translate-y-1/2 text-fg-2"><Close size={20} /></button>
               )}
             </div>
-            {(q || filter === 'video') && tabs.length > 0 ? <TextTabs tabs={tabs} value={filter} onChange={setFilter} label="Ergebnisse filtern" className="mt-1" /> : <div className="h-3" />}
+            {(q || filter === 'video') && tabs.length > 0 ? <TextTabs tabs={tabs} value={filter} onChange={setFilter} label="Ergebnisse filtern" className="-mx-page mt-1 px-page" /> : <div className="h-3" />}
           </div>
           <div className="pt-3">
             {typing && query.trim() && filter !== 'video' && featureOn(state, 'youtube') && (

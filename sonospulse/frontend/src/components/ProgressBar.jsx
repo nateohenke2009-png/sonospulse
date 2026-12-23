@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useTicker } from '../hooks/useSonosPulse.js';
 import { clamp, fmtTime } from '../lib/format.js';
+import { Digits } from './ui.jsx';
 
 // Position is interpolated client-side from the server anchor (position @ position_ts).
 export default function ProgressBar({ np, clockOffset, onSeek }) {
@@ -46,9 +47,9 @@ export default function ProgressBar({ np, clockOffset, onSeek }) {
         </div>
         {scrub != null && <div className="absolute bottom-[3px] h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-fg" style={{ left: `${(shown / duration) * 100}%` }} />}
       </div>
-      <div className="flex justify-between text-meta tabular-nums text-fg-2">
-        <span>{fmtTime(shown)}</span>
-        <span>−{fmtTime(Math.max(0, duration - shown))}</span>
+      <div className="flex justify-between text-meta text-fg-2">
+        <span><Digits>{fmtTime(shown)}</Digits></span>
+        <span><Digits>{`−${fmtTime(Math.max(0, duration - shown))}`}</Digits></span>
       </div>
     </div>
   );

@@ -39,8 +39,8 @@ export default function RoomSheet({ speaker, open, onClose, command, onError }) 
 
   return (
     <Sheet open={open} onClose={onClose} title={speaker.name}>
-      <section className="mb-5">
-        <label className="mb-1 block text-meta font-semibold text-fg-2" htmlFor="room-name">
+      <section className="mb-6">
+        <label className="label mb-1.5 block" htmlFor="room-name">
           Raumname
         </label>
         <div className="flex gap-2">
@@ -49,34 +49,32 @@ export default function RoomSheet({ speaker, open, onClose, command, onError }) 
             value={name}
             maxLength={40}
             onChange={(e) => setName(e.target.value)}
-            className="min-w-0 flex-1 select-text rounded-md bg-fill px-3 py-2.5 outline-none focus:ring-fg"
+            className="field min-w-0 flex-1"
           />
           <button
             type="button"
             disabled={saving || !name.trim() || name.trim() === speaker.name}
             onClick={rename}
-            className="rounded-md bg-fill-2 px-4 font-semibold text-page transition disabled:opacity-40"
+            className="btn btn-main"
           >
             {saving ? '…' : 'Speichern'}
           </button>
         </div>
-        <p className="mt-1 text-meta text-fg-2">Wird direkt im Sonos-System geändert (gilt auch in der S1-App).</p>
       </section>
 
-      <section className="bg-fill mb-5 rounded-md p-4 text-body">
-        <div className="mb-1 text-meta font-semibold text-fg-2">Geräte in diesem Raum</div>
-        <div className="flex justify-between py-1"><span>{speaker.model || 'Sonos'}</span><span className="text-fg-2">Hauptgerät · {speaker.ip}</span></div>
+      <section className="mb-6 text-body">
+        <div className="label mb-1">Geräte</div>
+        <div className="flex justify-between py-1"><span>{speaker.model || 'Sonos'}</span><span className="text-fg-2">{speaker.ip}</span></div>
         {(speaker.bonded ?? []).map((b) => (
           <div key={b.uid} className="flex justify-between py-1">
             <span>{b.model || 'Sonos'}</span>
             <span className="text-fg-2">{BOND_LABEL[b.role] ?? b.role}</span>
           </div>
         ))}
-        {!speaker.bonded?.length && <p className="text-fg-2">Keine gekoppelten Geräte (Sub, Stereopaar, Surround).</p>}
       </section>
 
       <section>
-        <div className="mb-1 text-meta font-semibold text-fg-2">Klang</div>
+        <div className="label mb-1">Klang</div>
         {settings === null ? (
           <div className="py-6 text-center text-fg-2">Lade Einstellungen …</div>
         ) : (
@@ -89,7 +87,7 @@ export default function RoomSheet({ speaker, open, onClose, command, onError }) 
             )}
             {has('sub_enabled') && (
               <>
-                <div className="mt-3 text-meta font-semibold text-fg-2">Sub</div>
+                <div className="label mt-4">Sub</div>
                 <Toggle label="Sub eingeschaltet" checked={settings.sub_enabled} onChange={(v) => set('sub_enabled', v)} />
               </>
             )}
@@ -97,7 +95,7 @@ export default function RoomSheet({ speaker, open, onClose, command, onError }) 
               <StepSlider label="Sub-Pegel" min={-15} max={15} value={settings.sub_gain} onChange={(v) => set('sub_gain', v)} />
             )}
             {(has('night_mode') || has('dialog_mode')) && (
-              <div className="mt-3 text-meta font-semibold text-fg-2">Soundbar</div>
+              <div className="label mt-4">Soundbar</div>
             )}
             {has('night_mode') && (
               <Toggle label="Nachtmodus" hint="Laute Stellen leiser, leise lauter"

@@ -1,5 +1,5 @@
 // 3.0: the few parts every screen is made of. The rules are in DESIGN.md.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { artUrl } from '../lib/api.js';
 import { Music } from './Icons.jsx';
 
@@ -18,6 +18,9 @@ export function Lamp({ on, size = 18, className = '' }) {
   );
 }
 
+/** Times like 1:07 – digits stand still while they count, the colon keeps its natural narrow space. */
+export const Digits = ({ children }) => String(children).split(/(\D+)/).map((p, i) => <span key={i} className={i % 2 ? '' : 'tabular-nums'}>{p}</span>);
+
 /** Three bars on a cover: this song plays right now. */
 export function Eq({ className = '' }) {
   return (
@@ -31,8 +34,16 @@ export function Eq({ className = '' }) {
 
 /** Tabs are words. The chosen one is dark and underlined, the row starts at the page edge. */
 export function TextTabs({ tabs, value, onChange, label, className = '' }) {
+  const row = useRef(null);
+  useEffect(() => { // the chosen word is always fully in view
+    const el = row.current?.querySelector('[aria-selected=true]');
+    if (!el) return;
+    const left = el.offsetLeft - row.current.offsetLeft;
+    if (left < row.current.scrollLeft) row.current.scrollLeft = left - 20;
+    else if (left + el.offsetWidth > row.current.scrollLeft + row.current.clientWidth) row.current.scrollLeft = left + el.offsetWidth - row.current.clientWidth + 20;
+  }, [value]);
   return (
-    <div role="tablist" aria-label={label} className={`scroll-row flex gap-5 overflow-x-auto max-[374px]:gap-4 ${className}`}>
+    <div ref={row} role="tablist" aria-label={label} className={`scroll-row flex gap-[18px] overflow-x-auto max-[374px]:gap-3.5 ${className}`}>
       {tabs.map(([id, name]) => (
         <button key={id} type="button" role="tab" aria-selected={value === id} onClick={() => onChange(id)}
           className={`relative flex h-11 shrink-0 items-center whitespace-nowrap text-body font-semibold transition ${value === id ? 'text-fg' : 'text-fg-2 hover:text-fg'}`}>
@@ -54,6 +65,7 @@ export function Cover({ src, title, size = 'h-12 w-12', round = false, className
       ) : big && title ? (
         <span className="line-clamp-4 absolute inset-x-3 bottom-3 text-row font-bold leading-tight tracking-tight text-fg">{title}</span>
       ) : <span className="flex h-full w-full items-center justify-center text-fg-2"><Music size={20} /></span>}
+      <span className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-fg/[0.09]" />
       {playing && <span className="absolute inset-0 flex items-center justify-center bg-pure-black/55 text-lamp"><Eq /></span>}
     </span>
   );

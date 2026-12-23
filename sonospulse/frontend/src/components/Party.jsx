@@ -103,7 +103,7 @@ export default function PartySheet({ open, onClose, state, onError }) {
   const done = wishes.filter((w) => w.status !== 'pending');
 
   return (
-    <Sheet open={open} onClose={onClose} title="Party-Modus">
+    <Sheet open={open} onClose={onClose} title="Party">
       {!party ? <div className="skeleton h-60 rounded-md" /> : !party.active ? (
         <div className="animate-in">
           <p className="text-body text-fg-2">

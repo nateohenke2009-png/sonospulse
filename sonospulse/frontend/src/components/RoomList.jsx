@@ -18,7 +18,7 @@ function status(r) {
   if (r.tv) return 'Fernseher';
   const { now } = r;
   if (now.title && (now.playing || now.paused)) return `${now.paused ? 'Pause · ' : ''}${now.title}${now.artist ? ` · ${now.artist}` : ''}`;
-  return r.muted ? 'Stumm' : 'Still';
+  return r.muted ? 'Stumm' : ''; // a dark window says it already
 }
 
 function useBusy(onError) {
@@ -52,11 +52,11 @@ function TogetherRow({ r, busy, alone, onOpen, onLeave, onVolume }) {
 function OtherRow({ r, busy, onOpen, onJoin }) {
   return (
     <li className="flex items-center">
-      <button type="button" onClick={onOpen} className={`row min-w-0 flex-1 ${r.offline ? 'opacity-60' : ''}`}>
+      <button type="button" onClick={onOpen} className={`row min-h-[52px] min-w-0 flex-1 ${r.offline ? 'opacity-60' : ''}`}>
         <Lamp on={r.now.playing} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-row font-semibold">{r.name}</span>
-          <span className="block truncate text-meta text-fg-2">{status(r)}</span>
+          {status(r) && <span className="block truncate text-meta text-fg-2">{status(r)}</span>}
         </span>
       </button>
       {!r.offline && (
@@ -215,7 +215,7 @@ export default function RoomList({ state, command, onError, solo = false, setSol
             <ul><li><button type="button" onClick={() => setDetail(mine[0].key)} className="row">
               <Lamp on={mine[0].now.playing} />
               <span className="min-w-0 flex-1"><span className="block truncate text-row font-semibold">{mine[0].name}</span>
-                <span className="block truncate text-meta text-fg-2">{status(mine[0])}</span></span>
+                {status(mine[0]) && <span className="block truncate text-meta text-fg-2">{status(mine[0])}</span>}</span>
               <Check size={20} aria-label="Dein Raum" />
             </button></li></ul>
           )}

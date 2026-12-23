@@ -6,7 +6,7 @@ import { featureOn } from '../lib/features.js';
 import { groupNow } from '../lib/groups.js';
 import { groupUnits } from '../lib/myroom.js';
 import { Pause, Refresh } from './Icons.jsx';
-import { Message, Shelf, ShelfSkeleton } from './MusicParts.jsx';
+import { Message, RowShelf, Shelf, ShelfSkeleton } from './MusicParts.jsx';
 import { Cover, SectionHead, Spinner, TextButton } from './ui.jsx';
 import RecapSheet, { RecapBanner } from './Recap.jsx';
 import PartySheet, { PartyBanner } from './Party.jsx';
@@ -17,6 +17,15 @@ export function greeting(d = new Date()) {
   if (h < 11) return 'Guten Morgen';
   if (h < 17) return 'Hallo';
   return h < 22 ? 'Guten Abend' : 'Gute Nacht';
+}
+
+/** Songs become lines, everything else covers – and never two lists of lines in a row, so the page keeps a rhythm. */
+function withForm(shelves) {
+  let last = true; // "Weiterhören" above is made of lines
+  return (shelves ?? []).map((s) => {
+    last = !last && s.items.filter((i) => i.kind === 'song').length > s.items.length * 0.8;
+    return { ...s, rows: last };
+  });
 }
 
 /** What plays in the other rooms: tap = control that room, the button pauses it. Silent rooms are not news. */
@@ -35,7 +44,7 @@ function Elsewhere({ state, command, onError, quiet }) {
         ? <TextButton disabled={quiet.busy} onClick={quiet.resume}>Weiterspielen</TextButton>
         : <TextButton disabled={quiet.busy} onClick={quiet.pauseAll}>Alles pausieren</TextButton>} />
       {quiet.waiting > 0 && !rooms.length && <p className="-mt-1 text-body text-fg-2">{quiet.waiting === 1 ? 'Ein Raum ist' : `${quiet.waiting} Räume sind`} auf Pause.</p>}
-      <ul className="md:grid md:grid-cols-2 md:gap-x-10">
+      <ul className="md:grid md:grid-cols-[repeat(auto-fill,330px)] md:gap-x-5">
         {rooms.map(({ g, now, n }) => (
           <li key={g.id} className="flex items-center">
             <button type="button" onClick={() => command('activate_group', { uid: g.id }).catch(onError)} className="row min-w-0 flex-1">
@@ -130,16 +139,17 @@ export default function Home({ state, np, command, onError, status, quiet, heade
       <RecapSheet open={recap !== false} onClose={() => setRecap(false)} state={state} initialMonth={recap || null} onError={onError} />
       <Elsewhere state={state} command={command} onError={onError} quiet={quiet} />
 
-      {history === null ? <ShelfSkeleton title="Weiterhören" /> : <Shelf title="Weiterhören" items={history} />}
+      {history === null ? <ShelfSkeleton title="Weiterhören" rows /> : <RowShelf title="Weiterhören" items={history} />}
 
       {profile && !yt && <ShelfSkeleton />}
       {ytOn && yt?.error && (
         <Message title="Deine Vorschläge fehlen gerade" action={<button type="button" onClick={refresh} disabled={busy} className="btn bg-fill-2">{busy && <Spinner />} Nochmal versuchen</button>}>YouTube Music hat nicht geantwortet.</Message>
       )}
       {ytOn && yt?.warning && <Message title={`${profile?.name} ist bei YouTube nicht angemeldet`}>Unter „YouTube Music“ kannst du dich neu anmelden. Bis dahin siehst du allgemeine Vorschläge.</Message>}
-      {ytOn && yt?.shelves?.slice(0, 4).map((s, i) => (
-        <Shelf key={s.title} title={s.title} items={s.items} action={i === 0 && <TextButton onClick={refresh} disabled={busy}>Neue Vorschläge</TextButton>} />
-      ))}
+      {ytOn && withForm(yt?.shelves?.slice(0, 4)).map(({ rows, ...s }, i) => {
+        const Form = rows ? RowShelf : Shelf;
+        return <Form key={s.title} title={s.title} items={s.items} action={i === 0 && <TextButton onClick={refresh} disabled={busy}>Neue Vorschläge</TextButton>} />;
+      })}
       {ytOn && profiles && !profiles.length && <Message title="Deine Mixe fehlen noch">Lege unter „YouTube Music“ ein Profil an, dann stehen hier deine Mixe und Playlists.</Message>}
       {spOn && <Shelf title="Deine Spotify-Playlists" items={spotify?.playlists} />}
       <Shelf title="Sonos-Favoriten" items={favorites} />

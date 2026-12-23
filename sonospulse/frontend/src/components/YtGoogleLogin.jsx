@@ -4,8 +4,8 @@ import { copyText } from '../lib/clipboard.js';
 import { Sheet } from './Controls.jsx';
 
 const CONSOLE = 'https://console.cloud.google.com/';
-const field = 'w-full select-text rounded-md bg-fill px-3 py-2.5 text-body outline-none focus:ring-fg';
-const primary = 'rounded-md bg-fill-2 px-4 py-2.5 text-body font-semibold text-page transition disabled:opacity-40';
+const field = 'field';
+const primary = 'btn btn-main';
 
 function Step({ n, children }) {
   return (
@@ -73,7 +73,7 @@ export default function YtGoogleSetup({ open, onClose, onChanged }) {
           </div>
           <div className="mt-4 flex gap-2">
             <button type="button" onClick={() => setRedo(true)} className="flex-1 rounded-md bg-fill py-2.5 text-body font-semibold">Ändern</button>
-            <button type="button" onClick={remove} className="flex-1 rounded-md bg-fill py-2.5 text-body font-semibold text-bad">Entfernen</button>
+            <button type="button" onClick={remove} className="btn flex-1 text-bad">Entfernen</button>
           </div>
         </div>
       ) : (

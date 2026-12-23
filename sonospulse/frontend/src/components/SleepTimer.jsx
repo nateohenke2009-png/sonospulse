@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTicker } from '../hooks/useSonosPulse.js';
 import { fmtTime } from '../lib/format.js';
 import { StepSlider } from './Controls.jsx';
+import { Digits } from './ui.jsx';
 
 const PRESETS = [10, 15, 30, 45, 60, 90];
 
@@ -30,7 +31,7 @@ export default function SleepTimer({ timer, clockOffset, command, onError, onDon
     <>
       {timer && (
         <div className="mb-5 flex items-center justify-between gap-4">
-          <span className="text-title font-bold tabular-nums">{fmtTime(remainingSeconds(timer, clockOffset))}</span>
+          <span className="text-title font-bold"><Digits>{fmtTime(remainingSeconds(timer, clockOffset))}</Digits></span>
           <button type="button" disabled={busy} onClick={() => run(() => command('sleep_cancel', {}))} className="btn">Weiterspielen lassen</button>
         </div>
       )}

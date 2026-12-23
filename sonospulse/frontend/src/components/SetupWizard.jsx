@@ -3,6 +3,7 @@ import { apiGet, apiPost } from '../lib/api.js';
 import { Sheet } from './Controls.jsx';
 import Diagnostics from './Diagnostics.jsx';
 import PhoneApp from './PhoneApp.jsx';
+import { Spinner } from './ui.jsx';
 
 // 2.14: first-start assistant. Shown once per installation (the server remembers it), can be skipped,
 // and can be opened again from ⚙ Einstellungen ("Einrichtung erneut zeigen").
@@ -26,25 +27,17 @@ export function useSetupWizard() {
   return [open, setOpen];
 }
 
-function Step({ title, children }) {
+/** One way to play music: name + how, as a plain list. */
+function Way({ title, children }) {
   return (
-    <div>
-      <h3 className="mb-2 text-head font-bold tracking-tight">{title}</h3>
-      <div className="space-y-3 text-body text-fg-2">{children}</div>
-    </div>
+    <li className="py-3.5">
+      <div className="text-row font-semibold">{title}</div>
+      <div className="mt-0.5 text-body text-fg-2">{children}</div>
+    </li>
   );
 }
 
-function Box({ title, children }) {
-  return (
-    <div className="rounded-md bg-fill p-4">
-      <div className="mb-1 font-semibold text-fg">{title}</div>
-      <div className="text-body text-fg-2">{children}</div>
-    </div>
-  );
-}
-
-const STEPS = 4;
+const TITLES = ['Deine Räume', 'Musik abspielen', 'Aufs Handy', 'Kurzer Test'];
 
 export default function SetupWizard({ open, onClose, state, onError }) {
   const [step, setStep] = useState(0);
@@ -58,85 +51,48 @@ export default function SetupWizard({ open, onClose, state, onError }) {
   const rooms = [...new Set((state?.speakers ?? []).map((s) => s.name))].sort((a, b) => a.localeCompare(b, 'de'));
   const deviceName = state?.bridges?.spotify?.device_name || 'SonosPulse';
   const code = state?.bridges?.youtube?.pairing_code;
+  const last = step === TITLES.length - 1;
 
   return (
-    <Sheet open={open} onClose={finish} title={`Einrichtung · ${step + 1} von ${STEPS}`}>
-      <div className="mb-5 flex gap-1.5" aria-hidden="true">
-        {Array.from({ length: STEPS }, (_, i) => (
-          <div key={i} className={`h-1 flex-1 rounded-full ${i <= step ? 'bg-fill-2' : 'bg-fill'}`} />
-        ))}
+    <Sheet open={open} onClose={finish} title={TITLES[step]}>
+      <div className="mb-5 flex gap-1.5" role="img" aria-label={`Schritt ${step + 1} von ${TITLES.length}`}>
+        {TITLES.map((t, i) => <span key={t} className={`h-1 flex-1 ${i <= step ? 'bg-fg' : 'bg-fill-2'}`} />)}
       </div>
 
-      {step === 0 && (
-        <Step title="Willkommen bei SonosPulse 👋">
-          <p>In vier kurzen Schritten ist alles bereit. Alles außer dem ersten Schritt ist freiwillig.</p>
-          {rooms.length > 0 ? (
-            <Box title={`✓ ${rooms.length} ${rooms.length === 1 ? 'Raum' : 'Räume'} gefunden`}>
-              {rooms.join(' · ')}
-            </Box>
-          ) : (
-            <Box title="⏳ Noch keine Lautsprecher gefunden">
-              Das dauert beim ersten Start bis zu einer Minute. Bleibt die Liste leer, blockiert das Netzwerk die
-              automatische Suche (z. B. Gäste-WLAN, getrennte Netze). Dann in Home Assistant beim Add-on unter
-              <b> Konfiguration</b> bei <b>static_speaker_ips</b> die IP-Adressen der Sonos eintragen
-              (stehen in der Sonos-App unter Einstellungen → System → Über mein System).
-            </Box>
-          )}
-          <p className="text-meta text-fg-2">Fehlt ein Raum? Neue Lautsprecher, Stereopaare und Subs richtest du einmal in der Sonos-S1-App ein – SonosPulse findet sie danach von selbst.</p>
-        </Step>
-      )}
+      {step === 0 && (rooms.length > 0 ? (
+        <>
+          <p className="text-body text-fg-2">{rooms.length === 1 ? 'Ein Lautsprecher' : `${rooms.length} Lautsprecher`} gefunden. Fehlt einer? Neue richtest du zuerst in der Sonos-App ein.</p>
+          <ul className="mt-3 divide-y divide-line">{rooms.map((r) => <li key={r} className="py-3 text-row font-semibold">{r}</li>)}</ul>
+        </>
+      ) : (
+        <>
+          <p className="flex items-center gap-3 text-row font-semibold"><Spinner /> Suche Lautsprecher …</p>
+          <p className="mt-3 text-body text-fg-2">
+            Beim ersten Start dauert das bis zu einer Minute. Bleibt es dabei, blockiert das Netzwerk die Suche. Trage dann in Home Assistant beim
+            Add-on unter <b>Konfiguration</b> bei <b>static_speaker_ips</b> die IP-Adressen ein. Sie stehen in der Sonos-App unter Einstellungen → System → Über mein System.
+          </p>
+        </>
+      ))}
 
       {step === 1 && (
-        <Step title="Musik abspielen">
-          <p>Das klappt sofort, ohne Anmeldung in SonosPulse:</p>
-          <Box title="Spotify (Premium)">
-            Spotify-App → Geräte-Symbol → <b>„{deviceName}“</b>. Auch jeder Raum erscheint dort einzeln.
-          </Box>
-          <Box title="YouTube & YouTube Music">
-            Cast-Symbol → <b>„{deviceName}“</b>. Taucht es nicht auf: YouTube → Einstellungen → Fernseher ansehen →
-            Mit TV-Code verknüpfen{code ? <> → <b className="whitespace-nowrap font-mono text-fg">{code}</b></> : ''}.
-          </Box>
-          <Box title="Radio & Sonos-Favoriten">
-            Alles, was du in der Sonos-App als Favorit gespeichert hast, steht unter <b>Musik → Favoriten</b>.
-          </Box>
-          <p className="text-meta text-fg-2">
-            Später, wenn du willst: <b>Musik → YouTube Music → ＋ Profil</b> zeigt deine eigenen Mixes und Playlists
-            direkt in SonosPulse. Eine eigene Spotify-Verbindung (⚙ Einstellungen → Musikdienste) brauchst du nur, wenn „Limit erreicht“ erscheint.
-          </p>
-        </Step>
+        <ul className="divide-y divide-line">
+          <Way title="Spotify">Geräte-Symbol antippen und <b>{deviceName}</b> oder einen Raum wählen.</Way>
+          <Way title="YouTube und YouTube Music">Cast-Symbol antippen und <b>{deviceName}</b> wählen.
+            {code && <> Nicht dabei? Einstellungen → Fernseher ansehen → Mit TV-Code verknüpfen: <b className="whitespace-nowrap font-mono text-fg">{code}</b></>}</Way>
+          <Way title="Radio und Sonos-Favoriten">Stehen in SonosPulse unter Musik.</Way>
+        </ul>
       )}
-
-      {step === 2 && (
-        <Step title="Aufs Handy">
-          <p>Code mit der Handy-Kamera scannen – keine Adresse abtippen.</p>
-          <PhoneApp />
-        </Step>
-      )}
-
+      {step === 2 && <PhoneApp />}
       {step === 3 && (
-        <Step title="Kurzer Test">
-          <p>Der Selbsttest prüft Lautsprecher, Stream, Spotify und YouTube. Alles grün? Dann viel Spaß!</p>
+        <>
+          <p className="text-body text-fg-2">Prüft Lautsprecher, Stream, Spotify und YouTube.</p>
           <Diagnostics state={state} onError={onError} />
-          <p className="text-meta text-fg-2">Diesen Assistenten findest du später wieder unter ⚙ <b>Einstellungen → App aufs Handy → Einrichtung erneut zeigen</b>.</p>
-        </Step>
+        </>
       )}
 
-      <div className="mt-6 flex gap-2 pb-2">
-        {step > 0 ? (
-          <button type="button" onClick={() => setStep(step - 1)}
-            className="rounded-md bg-fill px-5 py-3 text-body font-semibold transition ">
-            Zurück
-          </button>
-        ) : (
-          <button type="button" onClick={finish}
-            className="rounded-md bg-fill px-5 py-3 text-body font-semibold transition ">
-            Überspringen
-          </button>
-        )}
-        <button type="button" onClick={() => (step < STEPS - 1 ? setStep(step + 1) : finish())}
-          className="flex-1 rounded-md bg-fill-2 py-3 text-body font-semibold text-page transition ">
-          {step < STEPS - 1 ? 'Weiter' : 'Fertig'}
-        </button>
+      <div className="mt-8 flex gap-2">
+        <button type="button" onClick={() => (step ? setStep(step - 1) : finish())} className="btn">{step ? 'Zurück' : 'Überspringen'}</button>
+        <button type="button" onClick={() => (last ? finish() : setStep(step + 1))} className="btn btn-main flex-1">{last ? 'Fertig' : 'Weiter'}</button>
       </div>
     </Sheet>
   );

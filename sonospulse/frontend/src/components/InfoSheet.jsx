@@ -60,11 +60,11 @@ function DeviceSection({ tabletMode, setTabletMode }) {
       </div>
       <div className="mt-3 divide-y divide-line">
         <Toggle label="Tablet-Modus"
-          hint="Nach 3 Minuten ohne Berührung: großes Cover mit Uhr. In der Android-App bleibt das Display an."
+          hint="Nach 3 Minuten ohne Berührung großes Cover mit Uhr"
           checked={!!tabletMode} onChange={(v) => setTabletMode?.(v)} />
         {tabletMode && (
-          <Toggle label="Bilderrahmen zeigt das Haus"
-            hint="Statt des großen Covers: dein Haus mit den Räumen, in denen gerade Musik läuft."
+          <Toggle label="Haus statt Cover"
+            hint="Zeigt, in welchen Räumen Musik läuft"
             checked={frameHouse} onChange={setFrameHouse} />
         )}
       </div>
@@ -94,7 +94,7 @@ function FeaturesSection({ state, catalog, onError }) {
   };
   return (
     <>
-      <p className="text-meta text-fg-2">Gilt für alle Geräte im Haushalt. Was aus ist, verschwindet ganz aus der App. Räume, Player, Gruppen, Szenen und Haus sind immer da.</p>
+      <p className="text-meta text-fg-2">Was aus ist, verschwindet auf allen Geräten.</p>
       {[['sources', 'Musikquellen'], ['extras', 'Extras']].map(([g, title]) => {
         const items = catalog.filter((f) => f.group === g);
         if (!items.length) return null;
@@ -126,7 +126,7 @@ function ServicesSection({ state }) {
         <div className="min-w-0">
           <div className={label}>Spotify</div>
           <div className="mt-0.5 text-body">
-            {sp?.connected ? <>Eigene Verbindung{sp.user ? ` · ${sp.user}` : ''}</> : 'Läuft – einrichten nur, wenn „Limit erreicht“ erscheint'}
+            {sp?.connected ? <>Eigene Verbindung{sp.user ? ` · ${sp.user}` : ''}</> : 'Eigene Verbindung, falls „Limit erreicht“ erscheint'}
           </div>
         </div>
         <button type="button" onClick={() => setSpOpen(true)} className={btn}>{sp?.connected ? 'Verwalten' : 'Einrichten'}</button>
@@ -138,7 +138,7 @@ function ServicesSection({ state }) {
         <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
           <div className="min-w-0">
             <div className={label}>YouTube-Anmeldung</div>
-            <div className="mt-0.5 text-body">Eigene Google-App, Profile per Code anmelden</div>
+            <div className="mt-0.5 text-body">Eigene Google-App</div>
           </div>
           <button type="button" onClick={() => setYtOpen(true)} className={btn}>Verwalten</button>
         </div>
@@ -146,11 +146,10 @@ function ServicesSection({ state }) {
       <YtGoogleSetup open={ytOpen} onClose={() => setYtOpen(false)} onChanged={reloadYt} />
 
       <div className="mt-3 border-t border-line pt-3">
-        <div className={label}>YouTube „Mit TV-Code verknüpfen“</div>
-        <div className="mt-1 font-mono text-title font-bold tracking-[0.08em] text-fg">{yt.pairing_code || '— — —'}</div>
+        <div className={label}>TV-Code für die YouTube-App</div>
+        <div className="mt-1 text-title font-bold">{yt.pairing_code || '— — —'}</div>
         <p className="mt-1 text-meta text-fg-2">
-          YouTube-App → Einstellungen → Fernseher ansehen → Mit TV-Code verknüpfen. Im selben WLAN erscheint
-          „{yt.device_name || 'SonosPulse'}“ auch direkt im Cast-Menü.
+          YouTube-App → Einstellungen → Fernseher ansehen → Mit TV-Code verknüpfen
         </p>
       </div>
     </>
@@ -164,8 +163,7 @@ function ZonesSection({ zones, command, onError }) {
   return (
     <>
       <p className="text-meta text-fg-2">
-        Jedes eingeschaltete Gerät erscheint in Spotify und im YouTube-Cast-Menü. Wählt jemand z. B. „Bad“,
-        spielt nur das Bad seine Musik – die anderen Räume laufen weiter. Danach geht der Raum zurück.
+        Diese Räume kann man in Spotify und YouTube direkt auswählen. Die anderen spielen weiter.
       </p>
       <div className="mt-1 flex flex-col divide-y divide-line">
         {zones.map((z) => (
@@ -194,7 +192,7 @@ function SystemSection({ state, connected, onError }) {
   const sp = b.spotify ?? {};
   return (
     <>
-      <Row label="Live-Verbindung"><Dot ok={connected} />{connected ? 'WebSocket' : 'getrennt – REST-Fallback'}</Row>
+      <Row label="Live-Verbindung"><Dot ok={connected} />{connected ? 'steht' : 'getrennt'}</Row>
       <Row label={`Spotify „${sp.device_name ?? ''}“`}>
         <Dot ok={sp.online} />{sp.online ? (sp.playing ? 'spielt' : sp.active ? 'verbunden' : 'bereit') : 'offline'}
       </Row>
@@ -216,7 +214,6 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
   const [owner] = useOwner();
   const user = (state?.users ?? []).find((u) => u.id === owner);
   const catalog = useCatalog();
-  const [spApp] = useSpotifyApp([open]);
   const deviceSummary = useDeviceSummary(tabletMode);
   useEffect(() => { if (!open) setOpenIds(new Set()); }, [open]); // closed again next time – tidy
   const toggle = (id) => setOpenIds((s) => {
@@ -259,7 +256,7 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
       )}
 
       <Fold {...f('services')} icon={<Music size={18} />} title="Musikdienste"
-        summary={`Spotify${spApp?.connected ? ' (eigene Verbindung)' : ''} · YouTube-TV-Code ${b.youtube?.pairing_code || '—'}`}>
+        summary="Spotify, YouTube">
         <ServicesSection state={state} />
       </Fold>
 
@@ -270,10 +267,10 @@ export default function InfoSheet({ open, onClose, state, connected, command, on
         </Fold>
       )}
 
-      <Fold {...f('phone')} icon={<QrCode />} title="App aufs Handy" summary="QR-Code scannen, Einrichtung erneut zeigen">
+      <Fold {...f('phone')} icon={<QrCode />} title="Weiteres Handy" summary="QR-Code und Einrichtung">
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setQr(!qr)} className={btn}>{qr ? 'QR-Code ausblenden' : 'QR-Code zeigen'}</button>
-          <button type="button" onClick={openSetup} className={btn}>Einrichtung erneut zeigen</button>
+          <button type="button" onClick={() => setQr(!qr)} className={btn}>{qr ? 'Code ausblenden' : 'QR-Code'}</button>
+          <button type="button" onClick={openSetup} className={btn}>Einrichtung</button>
         </div>
         {qr && <div className="mt-4"><PhoneApp /></div>}
       </Fold>

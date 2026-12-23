@@ -71,10 +71,10 @@ export default function Screensaver({ enabled, np, lyrics, clockOffset, state, c
     <div className="dark-scope fixed inset-0 z-[60] flex cursor-pointer items-center justify-center overflow-hidden bg-pure-black p-[6vmin] text-fg" onPointerDown={() => setIdle(false)}>
       <div className="flex w-full max-w-6xl flex-col items-start justify-center gap-[5vmin] landscape:flex-row landscape:items-end landscape:justify-start" style={drift}>
         {frameHouse ? (
-          <div className="w-full min-w-0 flex-1"><HouseView state={state} command={command} onError={onError} readOnly maxH="70vh" /></div>
+          <div className="w-full min-w-0 landscape:w-[54%] landscape:shrink-0"><HouseView state={state} command={command} onError={onError} readOnly maxH="70vh" /></div>
         ) : cover && <Cover big src={np.cover} title={np.title} size="h-[52vmin] w-[52vmin] landscape:h-[66vmin] landscape:w-[66vmin]" />}
         <div className="min-w-0 landscape:flex-1">
-          <div className="text-clock font-bold tabular-nums tracking-tight">{time}</div>
+          <div className="text-clock flex font-bold tracking-tight"><span>{time.slice(0, 2)}</span><span className="mx-[0.04em] -translate-y-[0.06em]">:</span><span>{time.slice(3)}</span></div>
           <div className="text-head text-fg-2">{date}</div>
           {np?.title && (
             <div className="mt-[5vmin] max-w-md">

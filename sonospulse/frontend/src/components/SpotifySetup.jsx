@@ -84,20 +84,20 @@ export default function SpotifySetup({ open, onClose, onChanged }) {
     }
   };
 
-  const field = 'w-full select-text rounded-md bg-fill px-3 py-2.5 text-body outline-none focus:ring-fg';
-  const primary = 'rounded-md bg-fill-2 px-4 py-2.5 text-body font-semibold text-page transition disabled:opacity-40';
+  const field = 'field';
+  const primary = 'btn btn-main';
 
   return (
     <Sheet open={open} onClose={onClose} title="Eigene Spotify-Verbindung">
       {st?.connected && !redo ? (
         <div>
           <div className="rounded-md bg-fill p-4 text-body text-fg">
-            <b>Verbunden{st.user ? ` als ${st.user}` : ''} ✓</b> – Bibliothek, Suche und Playlists laufen über deine eigene
+            <b>Verbunden{st.user ? ` als ${st.user}` : ''}</b> – Bibliothek, Suche und Playlists laufen über deine eigene
             Spotify-App (Client-ID {st.client_id}). Kein „Spotify bremst“ mehr.
           </div>
           <div className="mt-4 flex gap-2">
-            <button type="button" onClick={() => setRedo(true)} className="flex-1 rounded-md bg-fill py-2.5 text-body font-semibold">Neu verbinden</button>
-            <button type="button" onClick={disconnect} className="flex-1 rounded-md bg-fill py-2.5 text-body font-semibold text-bad">Trennen</button>
+            <button type="button" onClick={() => setRedo(true)} className="btn flex-1">Neu verbinden</button>
+            <button type="button" onClick={disconnect} className="btn flex-1 text-bad">Trennen</button>
           </div>
         </div>
       ) : (
@@ -115,9 +115,9 @@ export default function SpotifySetup({ open, onClose, onChanged }) {
             <Step n={2}>
               Bei <b>„Redirect URIs“</b> genau diese Adresse eintragen und auf <b>„Add“</b> tippen:
               <div className="mt-2 flex items-center gap-2">
-                <code className="min-w-0 flex-1 select-all truncate rounded-md bg-page/80 px-2 py-1.5 font-mono text-meta">{redirect}</code>
-                <button type="button" onClick={copy} className="shrink-0 rounded-md bg-fill px-3 py-1.5 text-meta font-semibold">
-                  {copied ? 'Kopiert ✓' : 'Kopieren'}
+                <code className="min-w-0 flex-1 select-all truncate rounded-md bg-fill px-3 py-3 font-mono text-meta">{redirect}</code>
+                <button type="button" onClick={copy} className="btn shrink-0">
+                  {copied ? 'Kopiert' : 'Kopieren'}
                 </button>
               </div>
             </Step>
@@ -133,7 +133,7 @@ export default function SpotifySetup({ open, onClose, onChanged }) {
               <>
                 <Step n={5}>
                   <a href={auth.authorize_url} target="_blank" rel="noopener noreferrer"
-                    className="inline-block rounded-md bg-[#1db954] px-4 py-2.5 text-body font-semibold text-pure-black">
+                    className="btn btn-main">
                     Bei Spotify anmelden
                   </a>
                   <div className="mt-1">… und dort <b>„Agree“</b> tippen.</div>

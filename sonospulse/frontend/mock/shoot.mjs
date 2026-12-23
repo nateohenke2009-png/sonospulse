@@ -4,14 +4,14 @@
 // Shots of the same scene run side by side (the pretend house has ONE state), scenes one after the other.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { freemem, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const [outDir, base, file, filter] = process.argv.slice(2);
 const BROWSER = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/chromium'].find(existsSync);
 const SIZES = { phone: [390, 844, 2, true], small: [360, 640, 2, true], tablet: [1180, 820, 1, true], portrait: [800, 1180, 1, true], desktop: [1440, 900, 1, false] };
-const PARALLEL = 4;
+const PARALLEL = freemem() < 1.5e9 ? 3 : 4; // a small laptop stays usable
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 const all = (await import(pathToFileURL(file))).default.filter((s) => !filter || new RegExp(filter).test(s.name));
@@ -52,6 +52,7 @@ async function shoot(s) {
   await c('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: s.theme ?? 'light' }] });
   const store = { 'sonospulse.owner': 'nate', ...s.storage };
   await c('Page.addScriptToEvaluateOnNewDocument', { source: `try{for(const [k,v] of Object.entries(${JSON.stringify(store)})) if(localStorage.getItem(k)===null) v===null?0:localStorage.setItem(k,v);}catch{}` });
+  if (s.init) await c('Page.addScriptToEvaluateOnNewDocument', { source: `(${s.init})()` });
   await c('Page.navigate', { url: base + (s.path ?? '/') });
   const page = {
     w, h, wait: sleep,

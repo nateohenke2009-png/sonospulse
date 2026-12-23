@@ -190,7 +190,7 @@ function VideoRow({ item, np, busy, onPlay, onMenu, pos }) {
     <div className="group flex items-center py-1.5" {...press}>
       <button type="button" disabled={!!busy} onClick={() => onPlay(item)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <Thumb src={item.cover} className="aspect-video w-32 sm:w-36">
-          {item.duration > 0 && <span className="absolute bottom-1 right-1 rounded-sm bg-pure-black/75 px-1.5 py-0.5 text-meta font-semibold tabular-nums text-pure-white">{fmtLen(item.duration)}</span>}
+          {item.duration > 0 && <span className="absolute bottom-1 right-1 rounded-sm bg-pure-black/75 px-1.5 py-0.5 text-meta font-semibold text-pure-white">{fmtLen(item.duration)}</span>}
           {progress > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-fill"><span className="block h-full bg-fg" style={{ width: `${progress}%` }} /></span>}
           <span className={`absolute inset-0 flex items-center justify-center bg-pure-black/45 text-pure-white transition ${busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
             {busy ? <Spinner /> : <Play size={22} />}
@@ -305,15 +305,15 @@ function NowCard({ n, here, busy, onTake, onOpenPlayer }) {
         <div className="flex items-center gap-1.5 text-meta font-semibold text-fg-2">
           {n.playing ? <Eq className="text-fg" /> : null}
           {n.playing ? 'Läuft' : 'Pausiert'} {here ? 'hier' : <>in <b className="text-fg">{n.room}</b></>}
-          {n.pos ? <span className="font-normal tabular-nums text-fg-2">· {fmtLen(n.pos)}</span> : null}
+          {n.pos ? <span className="font-normal text-fg-2">· {fmtLen(n.pos)}</span> : null}
         </div>
         <div className="line-clamp-2 text-body font-semibold leading-snug">{n.item.title}</div>
       </div>
       {here ? (
-        <button type="button" onClick={onOpenPlayer} className="shrink-0 rounded-md bg-fill px-3 py-2 text-body font-semibold transition ">Player</button>
+        <button type="button" onClick={onOpenPlayer} className="btn shrink-0">Player</button>
       ) : (
         <button type="button" disabled={busy} onClick={onTake}
-          className="flex shrink-0 items-center gap-1.5 rounded-md bg-fill-2 px-3 py-2 text-body font-semibold text-page transition disabled:opacity-50">
+          className="btn btn-main shrink-0">
           {busy ? <Spinner /> : <Play size={16} />}
           Hier weiterhören
         </button>
@@ -624,7 +624,7 @@ export function VideoChannel({ item, users, np, onBack, onOpen, onPlayed, onErro
       </div>
       <div className="mb-5 flex gap-2">
         <button type="button" disabled={!videos.length || act.busy !== null} onClick={() => act.play(videos[0], { tracks: videos, key: 'all' })}
-          className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill-2 py-2.5 font-semibold text-page transition disabled:opacity-40">
+          className="btn btn-main flex-1">
           {act.busy === 'all' ? <Spinner /> : <Play size={18} />} Neueste abspielen
         </button>
         <SaveButton item={{ ...ch, service: 'video', kind: 'channel' }} me={me} act={act} />
@@ -681,7 +681,7 @@ export function VideoPlaylist({ item, users, np, onBack, onOpen, onPlayed, onErr
       </div>
       <div className="mb-5 flex gap-2">
         <button type="button" disabled={!videos.length || act.busy !== null} onClick={() => act.play(pl, { tracks: videos, key: 'all' })}
-          className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill-2 py-2.5 font-semibold text-page transition disabled:opacity-40">
+          className="btn btn-main flex-1">
           {act.busy === 'all' ? <Spinner /> : <Play size={18} />} Alle abspielen
         </button>
         <SaveButton item={{ ...pl, service: 'video', kind: 'playlist' }} me={me} act={act} />

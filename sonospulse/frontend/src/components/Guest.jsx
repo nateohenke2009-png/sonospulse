@@ -152,7 +152,7 @@ export default function Guest({ token }) {
       </div>
       {(free != null || info.approve) && (
         <p className="mb-2 text-meta text-fg-2">
-          {free != null && (free ? `Noch ${free} von ${info.max_wishes} Wünschen frei.` : 'Alle Wünsche vergeben. Sobald einer gespielt ist, geht der nächste.')}{info.approve ? ' Der Gastgeber gibt Wünsche frei.' : ''}
+          {free != null && (free ? free === 1 ? 'Noch ein Wunsch frei' : `Noch ${free} Wünsche frei` : 'Ist einer deiner Songs gelaufen, geht der nächste Wunsch')}
         </p>
       )}
 
