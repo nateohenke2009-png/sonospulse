@@ -1,271 +1,59 @@
-import { useContext, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState } from 'react';
 import { apiGet, apiPost, apiSend, getDeviceRoom } from '../lib/api.js';
-import { Sheet } from './Controls.jsx';
-import Home, { Eq, ItemMenu, isPlayingItem } from './Home.jsx';
-import { useLongPress } from '../lib/gestures.js';
-import { ownerProfileId } from '../lib/owner.js';
+import Home, { greeting } from './Home.jsx';
+import ItemMenu from './ItemMenu.jsx';
+import { ownerProfileId, ownerUser, useOwner } from '../lib/owner.js';
 import { featureOn } from '../lib/features.js';
 import { rememberSearch } from '../lib/search.js';
-import { BrowserCtx, Cover, KIND, ListSkeleton, SERVICE, useDebounced } from './MusicParts.jsx';
-import { ArtistPage, RecentSearches, SearchFilters, SearchResults, SearchSuggestions, useSearch } from './Search.jsx';
+import { BackButton, BrowserCtx, KIND, ListSkeleton, Message, Shelf, ShelfSkeleton, SongList, SongRow, useDebounced } from './MusicParts.jsx';
+import { ArtistPage, Head, RecentSearches, SearchResults, SearchSuggestions, searchTabs, useSearch } from './Search.jsx';
 import SpotifySetup from './SpotifySetup.jsx';
-import { GoogleLogin, useYtGoogle } from './YtGoogleLogin.jsx';
+import { Spinner, TextButton, TextTabs } from './ui.jsx';
 import { VideoChannel, VideoHome, VideoPlaylist, VideoSearch } from './VideoTab.jsx';
-import { Chevron, Close, Play, PlayNext, Plus, Search, Shuffle, Star } from './Icons.jsx';
+import YtProfileSheet from './YtProfileSheet.jsx';
+import { Close, Gear, Play, Plus, Search, Shuffle } from './Icons.jsx';
 
-const TABS = [
-  ['home', 'Für dich'], // 2.11: was "Start" – the bottom switch is called "Musik" now, no double "Start"
+export const SOURCES = [
+  ['home', 'Für dich'],
   ['spotify', 'Spotify'],
   ['youtube', 'YouTube Music'],
   ['video', 'YouTube'], // 2.23: normal YouTube videos as sound (stories, audio plays) – per person
 ];
-const CONTAINERS = new Set(['album', 'playlist', 'artist']);
-const isContainer = (it) => it.service !== 'sonos' && CONTAINERS.has(it.kind);
 
-/** One result row: tap = play now (songs) or open (playlists, albums, artists);
- *  buttons for "play", "play next" and "add to queue". */
-function Tile({ item, onAction, busy }) {
-  const { np, onMenu } = useContext(BrowserCtx);
-  const press = useLongPress(() => onMenu(item));
-  const queueable = item.service !== 'sonos';
-  const container = isContainer(item);
-  const playing = isPlayingItem(item, np);
-  return (
-    <div className="group flex items-center gap-3 rounded-md p-2 transition hover:bg-fill" {...press}>
-      <button type="button" disabled={!!busy} onClick={() => onAction(container ? 'open' : 'play', item)}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <div className="relative">
-          <Cover src={item.cover} />
-          <div className={`absolute inset-0 flex items-center justify-center rounded-md bg-page/80 transition ${busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-            {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-line border-t-white" /> : <Play size={20} />}
-          </div>
-        </div>
-        <div className="min-w-0">
-          <div className={`flex items-center gap-2 truncate font-medium ${playing ? 'text-fg' : ''}`}>
-            {playing && <Eq className="shrink-0" />}<span className="truncate">{item.title}</span>
-          </div>
-          <div className="truncate text-body text-fg-2">{KIND[item.kind] ?? item.kind}{item.subtitle ? ` · ${item.subtitle}` : ''}</div>
-        </div>
-        {container && <Chevron size={16} className="ml-auto shrink-0 -rotate-90 text-fg-2" />}
-      </button>
-      {queueable && (
-        <div className="flex shrink-0 gap-1">
-          {container && (
-            <button type="button" aria-label="Abspielen" title="Abspielen" disabled={!!busy} onClick={() => onAction('play', item)}
-              className="btn-icon h-10 w-10 text-fg-2 hover:text-fg"><Play size={18} /></button>
-          )}
-          <button type="button" aria-label="Als Nächstes" title="Als Nächstes" disabled={!!busy} onClick={() => onAction('next', item)}
-            className="btn-icon h-10 w-10 text-fg-2 hover:text-fg"><PlayNext /></button>
-          <button type="button" aria-label="Zur Warteschlange" title="Zur Warteschlange" disabled={!!busy} onClick={() => onAction('add', item)}
-            className="btn-icon h-10 w-10 text-fg-2 hover:text-fg"><Plus /></button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Section({ title, items, onAction, busy, error }) {
-  if (error) return <div className="bg-fill mb-4 rounded-md p-3 text-body text-fg-2"><b className="text-fg-2">{title}:</b> {error}</div>;
-  if (!items?.length) return null;
-  return (
-    <section className="mb-5">
-      <div className="mb-1 px-2 text-meta font-semibold text-fg-2">{title}</div>
-      <div className="grid grid-cols-1 gap-0.5">
-        {items.map((it) => <Tile key={`${it.service}:${it.kind}:${it.id}`} item={it} onAction={onAction} busy={busy === it.id && busy} />)}
-      </div>
-    </section>
-  );
-}
-
-/** 2.3: a playlist / album / artist opened – all songs, play all, shuffle, play from a song on. */
-function Detail({ item, onBack, onError, onPlayed, onNotice }) {
+/** 2.3: a playlist or album opened – all songs, play all, shuffle, play from a song on. */
+function Detail({ item, onBack, onError }) {
   const [tracks, setTracks] = useState(null);
   const [busy, setBusy] = useState(null);
   useEffect(() => {
     let alive = true;
+    setTracks(null);
     apiPost('music/open', { item }).then((r) => alive && setTracks(r.tracks ?? []))
       .catch((e) => alive && setTracks({ error: e.message }));
     return () => { alive = false; };
   }, [item]);
   const list = Array.isArray(tracks) ? tracks : [];
-
-  const send = async (key, action, body, notice) => {
+  const play = async (key, body) => {
     setBusy(key);
-    try {
-      await apiPost(`queue/${action}`, body);
-      if (action === 'play') onPlayed?.();
-      else onNotice(notice);
-    } catch (e) {
-      onError(e);
-    } finally {
-      setBusy(null);
-    }
+    try { await apiPost('queue/play', { ...body, from: item }); } catch (e) { onError(e); } finally { setBusy(null); }
   };
-
   return (
     <div>
-      <button type="button" onClick={onBack} className="mb-3 flex items-center gap-1 rounded-md px-1 py-1 text-body font-semibold text-fg-2 hover:text-fg">
-        <Chevron size={18} className="rotate-90" /> Zurück
-      </button>
-      <div className="mb-4 flex items-center gap-4">
-        <Cover src={item.cover} size="h-28 w-28" />
-        <div className="min-w-0">
-          <div className="text-meta font-semibold text-fg-2">{KIND[item.kind]} · {SERVICE[item.service]}</div>
-          <h3 className="line-clamp-2 text-title font-bold leading-tight">{item.title}</h3>
-          {item.subtitle && <div className="truncate text-body text-fg-2">{item.subtitle}</div>}
-          {list.length > 0 && <div className="mt-0.5 text-meta text-fg-2">{list.length} Songs</div>}
-        </div>
-      </div>
-      <div className="mb-4 flex gap-2">
-        <button type="button" disabled={!list.length || busy !== null} onClick={() => send('all', 'play', { tracks: list, from: item })}
-          className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill-2 py-2.5 font-semibold text-page transition disabled:opacity-40">
-          <Play size={18} /> Alle abspielen
-        </button>
-        <button type="button" disabled={!list.length || busy !== null} onClick={() => send('shuffle', 'play', { tracks: list, shuffle: true, from: item })}
-          className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill py-2.5 font-semibold transition disabled:opacity-40">
-          <Shuffle size={18} /> Zufällig
-        </button>
-      </div>
-      {tracks === null && <ListSkeleton />}
-      {tracks?.error && <div className="py-6 text-center text-body text-bad">{tracks.error}</div>}
-      {Array.isArray(tracks) && !list.length && <div className="py-6 text-center text-fg-2">Keine Songs gefunden.</div>}
-      <ol className="space-y-0.5">
-        {list.map((t, i) => (
-          <li key={`${t.ref}-${i}`} className="group flex items-center gap-2 rounded-md p-1.5 transition hover:bg-fill">
-            <button type="button" disabled={busy !== null} onClick={() => send(i, 'play', { tracks: list.slice(i), from: item })}
-              className="flex min-w-0 flex-1 items-center gap-3 text-left">
-              <span className="w-6 shrink-0 text-right text-body tabular-nums text-fg-2">
-                {busy === i ? <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-line border-t-white" /> : i + 1}
-              </span>
-              <Cover src={t.cover} size="h-10 w-10" />
-              <div className="min-w-0">
-                <div className="truncate text-body font-medium">{t.title}</div>
-                <div className="truncate text-meta text-fg-2">{t.subtitle}</div>
-              </div>
-            </button>
-            <button type="button" aria-label="Als Nächstes" title="Als Nächstes" disabled={busy !== null}
-              onClick={() => send(`n${i}`, 'next', { tracks: [t] }, `„${t.title}“ kommt als Nächstes`)}
-              className="btn-icon h-9 w-9 shrink-0 text-fg-2 hover:text-fg"><PlayNext size={16} /></button>
-            <button type="button" aria-label="Zur Warteschlange" title="Zur Warteschlange" disabled={busy !== null}
-              onClick={() => send(`a${i}`, 'add', { tracks: [t] }, `„${t.title}“ zur Warteschlange hinzugefügt`)}
-              className="btn-icon h-9 w-9 shrink-0 text-fg-2 hover:text-fg"><Plus size={16} /></button>
-          </li>
-        ))}
+      <BackButton onClick={onBack} />
+      <Head cover={item.cover} title={item.title} kind={KIND[item.kind]} service={item.service} sub={[item.subtitle, list.length ? `${list.length} Songs` : null].filter(Boolean).join(' · ')}>
+        <button type="button" disabled={!list.length || busy !== null} onClick={() => play('all', { tracks: list })} className="btn btn-main">{busy === 'all' ? <Spinner /> : <Play size={20} />} Abspielen</button>
+        <button type="button" disabled={!list.length || busy !== null} onClick={() => play('shuffle', { tracks: list, shuffle: true })} className="btn">{busy === 'shuffle' ? <Spinner /> : <Shuffle size={20} />} Zufällig</button>
+      </Head>
+      {tracks === null && <ListSkeleton n={8} />}
+      {tracks?.error && <Message title="Das hat nicht geklappt">{tracks.error}</Message>}
+      {Array.isArray(tracks) && !list.length && <Message title="Hier sind keine Songs drin" />}
+      <ol>
+        {list.map((t, i) => <SongRow key={`${t.ref}-${i}`} n={i + 1} item={{ ...t, id: t.ref, tracks: [t] }} onPlay={() => play(i, { tracks: list.slice(i) })} />)}
       </ol>
     </div>
   );
 }
 
-// ----------------------------------------------------------------- YouTube Music profiles
-function ProfileSheet({ open, onClose, onSaved, onError, profile }) {
-  const [name, setName] = useState('');
-  const [headers, setHeaders] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  // 2.14: cookies.txt file (easiest) or copied cookie; the Google login (2.9) only if it was set up –
-  // YouTube blocks it for own Google apps since 2025
-  const [mode, setMode] = useState('file');
-  const [google] = useYtGoogle([open]);
-  const [fileName, setFileName] = useState('');
-  useEffect(() => {
-    if (open) { setName(profile?.name ?? ''); setHeaders(''); setError(null); setMode('file'); setFileName(''); }
-  }, [open, profile]);
-  const readFile = (e) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    setError(null);
-    f.text().then((t) => { setHeaders(t); setFileName(f.name); }).catch((err) => setError(String(err)));
-  };
-  const modes = [['file', 'Datei (einfach)'], ['cookie', 'Cookie kopieren'], ...(google?.configured ? [['google', 'Mit Google']] : [])];
-  const googleDone = (r) => {
-    onSaved();
-    onClose();
-    if (r?.test_mode_days) {
-      window.alert(`Angemeldet ✓ – aber deine Google-App steht noch auf „Testen“. Google meldet das Profil dann nach ${r.test_mode_days} Tagen ab.\n\nIn der Google Cloud Console unter „Google Auth Platform“ → „Zielgruppe“ → „App veröffentlichen“ und das Profil danach noch einmal anmelden.`);
-    }
-  };
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await apiPost('music/youtube/profiles', { name, headers, id: profile?.id });
-      onSaved();
-      onClose();
-    } catch (e) {
-      setError(e?.message || String(e)); // shown inside the dialog – a toast would hide behind it
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Sheet open={open} onClose={onClose} title={profile ? `„${profile.name}“ neu anmelden` : 'YouTube-Music-Profil hinzufügen'}>
-      <div className="bg-fill mb-4 flex gap-1 rounded-md p-1">
-        {modes.map(([id, label]) => (
-          <button key={id} type="button" onClick={() => setMode(id)}
-            className={`flex-1 rounded-md py-2 text-body font-semibold transition ${mode === id ? 'bg-fg text-page' : 'text-fg-2 hover:text-fg'}`}>
-            {label}
-          </button>
-        ))}
-      </div>
-      {mode === 'google' ? <GoogleLogin profile={profile} onDone={googleDone} /> : (<>
-      {mode === 'file' ? (<>
-      <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-body text-fg-2">
-        <li>Am <b>PC</b> in <b>Firefox</b> das Add-on <b>„cookies.txt“</b> installieren und bei der Frage <b>„In privaten Fenstern ausführen“</b> erlauben.</li>
-        <li><b>Privates Fenster</b> öffnen (Strg+Umschalt+P), <b>music.youtube.com</b> öffnen und mit dem gewünschten Konto anmelden.</li>
-        <li>Oben auf das <b>cookies.txt-Symbol</b> klicken → <b>„Current Site“</b> → die Datei wird gespeichert.</li>
-        <li>Die Datei unten auswählen und speichern.</li>
-        <li>Danach das private Fenster sofort <b>schließen – nicht abmelden</b>, die Anmeldung <b>nie wieder öffnen</b> und die Datei löschen.</li>
-      </ol>
-      <label className="mb-1 block text-meta font-semibold text-fg-2" htmlFor="yt-name">Name</label>
-      <input id="yt-name" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="z. B. Anna"
-        className="mb-3 w-full select-text rounded-md bg-fill px-3 py-2.5 outline-none focus:ring-fg" />
-      <label className="mb-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-fill px-3 py-3 text-body font-semibold transition ">
-        <input type="file" accept=".txt,text/plain" onChange={readFile} className="sr-only" />
-        {fileName ? `✓ ${fileName}` : 'cookies.txt auswählen …'}
-      </label>
-      </>) : (<>
-      <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-body text-fg-2">
-        <li>Am <b>PC</b> in <b>Firefox</b> ein <b>privates Fenster</b> öffnen (Strg+Umschalt+P), dort <b>music.youtube.com</b> öffnen und mit dem gewünschten Konto anmelden.</li>
-        <li><b>F12</b> drücken → Reiter <b>„Netzwerk“</b> → ins Filterfeld <b>browse</b> tippen.</li>
-        <li>Auf der Seite links <b>„Startseite“</b> klicken → einen Eintrag <b>browse?…</b> anklicken → <b>„Kopfzeilen“</b>.</li>
-        <li>Unter <b>„Anfrage-Kopfzeilen“</b> bei <b>Cookie</b> den <b>ganzen langen Wert</b> markieren und kopieren.</li>
-        <li>Unten einfügen – nur den Wert genügt. (Alle Anfrage-Kopfzeilen gehen auch.)</li>
-        <li>Nach dem Speichern das private Fenster sofort <b>schließen – nicht abmelden</b>. Sonst macht Google den Cookie ungültig.</li>
-        <li>Diese Anmeldung danach <b>nie wieder öffnen</b> und den Cookie <b>nirgends sonst</b> eintragen – dann hält er Wochen.</li>
-      </ol>
-      <label className="mb-1 block text-meta font-semibold text-fg-2" htmlFor="yt-name">Name</label>
-      <input id="yt-name" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="z. B. Anna"
-        className="mb-3 w-full select-text rounded-md bg-fill px-3 py-2.5 outline-none focus:ring-fg" />
-      <label className="mb-1 block text-meta font-semibold text-fg-2" htmlFor="yt-h">Cookie</label>
-      <textarea id="yt-h" value={headers} onChange={(e) => setHeaders(e.target.value)} rows={6}
-        placeholder="YSC=…; SAPISID=…; …"
-        className="mb-2 w-full select-text rounded-md bg-fill px-3 py-2.5 font-mono text-meta outline-none focus:ring-fg" />
-      </>)}
-      {error && <p className="mb-3 rounded-md bg-fill px-3 py-2 text-body text-bad">{error}</p>}
-      {mode === 'cookie' ? (
-      <p className="mb-3 rounded-md bg-fill px-3 py-2 text-meta text-fg">
-        <b>Warum Firefox?</b> Chrome (und Edge) binden die Google-Anmeldung inzwischen an den Computer – ein von dort
-        kopierter Cookie läuft oft schon nach Stunden ab. Geht es nur mit Chrome: gleiche Schritte im Inkognito-Fenster
-        (Strg+Umschalt+N), Reiter „Network“ → „Headers“ → „Request Headers“.
-      </p>
-      ) : (
-      <p className="mb-3 rounded-md bg-fill px-3 py-2 text-meta text-fg">
-        <b>Warum Firefox?</b> Chrome (und Edge) binden die Google-Anmeldung inzwischen an den Computer – eine von dort
-        exportierte Anmeldung läuft oft schon nach Stunden ab.
-      </p>
-      )}
-      <p className="mb-4 text-meta text-fg-2">Den Cookie nirgends sonst einfügen oder verschicken – er ist wie ein Schlüssel zu deinem Konto. Die Daten bleiben auf deinem Home Assistant. Läuft die Anmeldung irgendwann ab, einfach neu einfügen.</p>
-      <button type="button" disabled={busy || !name.trim() || !headers.trim()} onClick={save}
-        className="w-full rounded-md bg-fill-2 py-3 font-semibold text-page transition disabled:opacity-40">
-        {busy ? 'Prüfe Anmeldung …' : 'Speichern'}
-      </button>
-      </>)}
-    </Sheet>
-  );
-}
-
-function YouTubeHome({ onAction, busy, onError, users }) {
+function YouTubeHome({ onError, users }) {
   const [profiles, setProfiles] = useState(null);
   const [active, setActive] = useState(() => ownerProfileId(users));
   const [home, setHome] = useState(null);
@@ -287,129 +75,128 @@ function YouTubeHome({ onAction, busy, onError, users }) {
     if (!window.confirm(`Profil „${p.name}“ entfernen?`)) return;
     try { await apiSend('DELETE', `music/youtube/profiles/${encodeURIComponent(p.id)}`); load(); } catch (e) { onError(e); }
   };
+  const login = current && <button type="button" onClick={() => setSheet(current)} className="btn bg-fill-2">{current.name} neu anmelden</button>;
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        {(profiles ?? []).map((p) => (
-          <button key={p.id} type="button" onClick={() => setActive(p.id)}
-            onContextMenu={(e) => { e.preventDefault(); remove(p); }}
-            className={`chip px-4 py-2 text-body transition ${current?.id === p.id ? 'bg-fg text-page' : 'bg-fill'}`}>
-            {p.name}{p.account && p.account !== p.name ? <span className="opacity-60"> · {p.account}</span> : null}
-          </button>
-        ))}
-        <button type="button" onClick={() => setSheet('new')}
-          className="chip border border-dashed border-line px-3 py-2 text-body text-fg-2"><Plus size={14} /> Profil</button>
-      </div>
-
+      {profiles?.length > 0 && (
+        <div className="mb-6 flex flex-wrap gap-2">
+          {profiles.length > 1 && profiles.map((p) => (
+            <button key={p.id} type="button" aria-pressed={current?.id === p.id} onClick={() => setActive(p.id)} className={`btn ${current?.id === p.id ? 'btn-main' : ''}`}>{p.name}</button>
+          ))}
+          <button type="button" aria-label="Profil hinzufügen" onClick={() => setSheet('new')} className="btn w-11 px-0"><Plus /></button>
+        </div>
+      )}
       {profiles && !profiles.length && (
-        <div className="bg-fill rounded-md p-5 text-center text-body text-fg-2">
-          Lege ein Profil an (z. B. „Nate“ und „Dad“), um eure Startseite, Mixes, Lieblingssongs und Playlists hier zu sehen.
-          Die Suche oben funktioniert auch ohne Profil.
-        </div>
+        <Message title="Deine eigene YouTube-Music-Startseite" action={<button type="button" onClick={() => setSheet('new')} className="btn btn-main">Profil anlegen</button>}>
+          Mit einem Profil siehst du hier deine Mixe, Lieblingssongs und Playlists. Die Suche geht auch ohne.
+        </Message>
       )}
-      {current && !home && <ListSkeleton />}
-      {home?.error && (
-        <div className="bg-fill rounded-md p-4 text-center text-body text-bad">
-          {home.error}
-          <button type="button" onClick={() => setSheet(current)} className="mt-3 block w-full rounded-md bg-fill py-2 font-semibold text-fg">
-            {current.name} neu anmelden
-          </button>
-        </div>
-      )}
-      {home?.warning && (
-        <div className="mb-4 rounded-md bg-fill p-4 text-body text-fg">
-          <b>{current?.name} ist bei YouTube nicht angemeldet</b> – darum siehst du hier allgemeine Vorschläge statt deiner Musik.
-          <div className="mt-1 text-fg">{home.warning}</div>
-          <button type="button" onClick={() => setSheet(current)} className="mt-3 block w-full rounded-md bg-fill py-2 font-semibold text-fg">
-            {current?.name} neu anmelden
-          </button>
-        </div>
-      )}
-      {home?.account && <div className="mb-1 px-2 text-meta text-fg-2">Angemeldet als <b className="text-fg-2">{home.account}</b></div>}
-      {home?.shelves?.map((s) => <Section key={s.title} title={s.title} items={s.items} onAction={onAction} busy={busy} />)}
+      {((current && !home) || !profiles) && <><ShelfSkeleton /><ShelfSkeleton /></>}
+      {home?.error && <Message title="YouTube Music antwortet nicht" action={login}>{home.error}</Message>}
+      {home?.warning && <Message title={`${current?.name} ist nicht angemeldet`} action={login}>Du siehst allgemeine Vorschläge statt deiner Musik. {home.warning}</Message>}
+      {home?.shelves?.map((s) => <Shelf key={s.title} title={s.title} items={s.items} />)}
       {current && home && !home.error && (
-        <button type="button" onClick={() => remove(current)} className="mt-2 text-meta text-fg-2 hover:text-fg-2">
-          Profil „{current.name}“ entfernen
-        </button>
+        <p className="flex flex-wrap items-center gap-x-4 text-meta text-fg-2">
+          {home.account && <span>Angemeldet als {home.account}</span>}
+          <TextButton className="text-meta" onClick={() => remove(current)}>Profil „{current.name}“ entfernen</TextButton>
+        </p>
       )}
-
-      <ProfileSheet open={!!sheet} profile={sheet && sheet !== 'new' ? sheet : null} onClose={() => setSheet(null)}
+      <YtProfileSheet open={!!sheet} profile={sheet && sheet !== 'new' ? sheet : null} onClose={() => setSheet(null)}
         onSaved={() => { load(); setTick((t) => t + 1); }} onError={onError} />
     </>
   );
 }
 
+function SpotifyHome({ status, onError }) {
+  const [library, setLibrary] = useState(null);
+  const [setup, setSetup] = useState(false); // 2.7: own Spotify connection
+  const [own, setOwn] = useState(null); // status after the setup changed it
+  const sp = (own ?? status)?.spotify;
+  const load = () => apiGet('music/spotify/library').then(setLibrary).catch((e) => setLibrary({ error: e.message }));
+  useEffect(() => { if (sp?.available) load(); }, [sp?.available]);
+  const empty = library && !library.error && !library.recent?.length && !library.playlists?.length && !library.liked?.length;
+  const connect = sp && sp.via !== 'app' && <button type="button" onClick={() => setSetup(true)} className="btn bg-fill-2">Eigene Verbindung einrichten</button>;
+  return (
+    <>
+      {sp && !sp.available && <Message title="Spotify ist nicht verbunden" action={connect}>{sp.reason}</Message>}
+      {library?.error && <Message title="Spotify antwortet nicht" action={connect}>{library.error}</Message>}
+      {empty && <Message title="Deine Bibliothek ist noch leer" action={connect}>Was du bei Spotify hörst und speicherst, steht dann hier.</Message>}
+      {(!sp || (sp.available && !library)) && <><ShelfSkeleton /><ShelfSkeleton /></>}
+      <Shelf title="Zuletzt gehört" items={library?.recent} />
+      <Shelf title="Deine Playlists" items={library?.playlists} />
+      <SongList title="Lieblingssongs" items={library?.liked} columns />
+      {library && !library.error && !empty && connect && <TextButton onClick={() => setSetup(true)}>Eigene Spotify-Verbindung einrichten</TextButton>}
+      <SpotifySetup open={setup} onClose={() => setSetup(false)} onError={onError}
+        onChanged={() => { setLibrary(null); apiGet('music/status').then(setOwn).then(load).catch(() => {}); }} />
+    </>
+  );
+}
+
+/** The person this device belongs to; the way to everything rare (settings). */
+function Avatar({ name, onClick }) {
+  return (
+    <button type="button" aria-label="Einstellungen" onClick={onClick} className="-mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-fill text-row font-bold transition hover:bg-fill-2">
+      {name ? name.trim()[0].toUpperCase() : <Gear size={22} />}
+    </button>
+  );
+}
+
 /**
- * Browse & search Spotify / YouTube Music / Sonos favorites and play in the active group –
- * made for a living-room tablet, no phone needed.
+ * Music page and search page. Both stay in place while the other (or the house) is shown;
+ * each has its own stack of opened albums, playlists and artists.
  */
-export default function MusicBrowser({ state, np, command, onError, onPlayed, topSlot, wide = true, searchOpen = false, onSearchClose }) {
-  const [pickedTab, setTab] = useState('home');
-  // 2.18: a source switched off under ⚙ → Funktionen loses its tab (and its search results)
-  const tabs = TABS.filter(([id]) => id === 'home' || featureOn(state, id));
-  const tab = tabs.some(([id]) => id === pickedTab) ? pickedTab : 'home';
+export default function MusicBrowser({ state, np, command, onError, onNotice, wide, page, source, setSource, sources, searchTick, quiet, onSettings }) {
   const [menu, setMenu] = useState(null); // 2.4: long-press menu
-  const [spSetup, setSpSetup] = useState(false); // 2.7: own Spotify connection
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState(null);
-  const [library, setLibrary] = useState(null);
   const [busy, setBusy] = useState(null);
-  const [notice, setNotice] = useState(null);
-  // 2.3: playlist / album / artist opened. 2.19: a stack – album from an artist page, "Zurück" goes to the artist
-  const [stack, setStack] = useState([]);
-  const opened = stack[stack.length - 1] ?? null;
-  const scrolls = useRef([]);
-  const [filter, setFilter] = useState('all'); // 2.19: Alle · Songs · Künstler …
-  const [focused, setFocused] = useState(false);
-  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [stacks, setStacks] = useState({ music: [], search: [] }); // 2.19: album from an artist page, "Zurück" goes to the artist
+  const [filter, setFilter] = useState('all');
+  const [typing, setTyping] = useState(false); // suggestions only while writing
+  const [owner] = useOwner();
   const input = useRef(null);
-  // 2.23: four sources no longer fit on a phone – keep the chosen pill in view (the row scrolls sideways)
-  const activePill = useRef(null);
   const q = useDebounced(query.trim(), 260);
-  useEffect(() => { activePill.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [tab, q, opened]);
-  // 2.23: in the YouTube tab the search looks for videos and channels instead of music
-  const videoMode = tab === 'video';
-  const search = useSearch(videoMode ? '' : q, state, status);
-  const activeName = state?.groups?.find((g) => g.id === state?.active_group)?.name;
+  const videoOn = featureOn(state, 'video');
+  const search = useSearch(filter === 'video' ? '' : q, state, status);
+  const where = page === 'search' ? 'search' : 'music';
+  const opened = { music: stacks.music[stacks.music.length - 1], search: stacks.search[stacks.search.length - 1] };
 
   useEffect(() => { apiGet('music/status').then(setStatus).catch(() => setStatus({})); }, []);
 
-  useEffect(() => {
-    if (tab === 'spotify' && status?.spotify?.available && !library) {
-      apiGet('music/spotify/library').then(setLibrary).catch((e) => setLibrary({ error: e.message }));
-    }
-  }, [tab, status, library]);
-
-  // a new search closes what was opened
-  useEffect(() => { if (q) setStack([]); }, [q]);
-
+  // ---- open / back: "Zurück" returns to where you were (2.19)
+  const scrolls = useRef({ music: [], search: [] });
+  const jump = (y) => requestAnimationFrame(() => window.scrollTo({ top: y }));
   const openItem = (item) => {
-    scrolls.current = [...scrolls.current.slice(0, stack.length), window.scrollY];
-    setStack((s) => [...s, item]);
+    const depth = stacks[where].length;
+    scrolls.current[where] = [...scrolls.current[where].slice(0, depth), window.scrollY];
+    setStacks((s) => ({ ...s, [where]: [...s[where], item] }));
+    jump(0);
   };
-  const back = () => setStack((s) => s.slice(0, -1));
+  const back = () => {
+    jump(scrolls.current[where][stacks[where].length - 1] ?? 0);
+    setStacks((s) => ({ ...s, [where]: s[where].slice(0, -1) }));
+  };
+  const first = useRef(true);
+  useEffect(() => { // another source or a new search starts at the top, with nothing opened
+    if (first.current) { first.current = false; return; }
+    setStacks((s) => (s.music.length ? { ...s, music: [] } : s));
+    jump(0);
+  }, [source]);
+  useEffect(() => { if (q) { setStacks((s) => (s.search.length ? { ...s, search: [] } : s)); jump(0); } }, [q, filter]);
+  useEffect(() => { if (searchTick) { setStacks((s) => (s.search.length ? { ...s, search: [] } : s)); input.current?.focus(); } }, [searchTick]);
 
   const onAction = async (action, item) => {
-    if (q && !opened) rememberSearch(q); // 2.19: a search that was used is worth remembering
-    if (action === 'open') {
-      openItem(item);
-      return;
-    }
-    if (item.folder) {
-      onError(new Error(`„${item.title}“ ist ein Ordner – Sonos kann ihn nur öffnen, nicht abspielen. Speichere in der Sonos-App ein Album oder eine Playlist daraus als Favorit.`));
-      return;
-    }
+    if (page === 'search' && q) rememberSearch(q); // 2.19: a search that was used is worth remembering
+    if (action === 'open') { openItem(item); return; }
+    if (item.folder) { setMenu(item); return; } // explains why a folder cannot play
     setBusy(item.id);
     try {
-      if (item.service === 'sonos') {
-        await command('play_favorite', { id: item.id });
-        onPlayed?.();
-      } else {
-        const r = await apiPost(`queue/${action}`, { item });
+      if (item.service === 'sonos') await command('play_favorite', { id: item.id });
+      else {
+        const r = await apiPost(`queue/${action}`, item.tracks ? { tracks: item.tracks } : { item });
         const n = r?.result ?? 1;
-        if (action === 'play') onPlayed?.();
-        else setNotice(`${n > 1 ? `${n} Songs` : `„${item.title}“`} ${action === 'next' ? 'kommt als Nächstes' : 'zur Warteschlange hinzugefügt'}`);
+        if (action !== 'play') onNotice(`${n > 1 ? `${n} Songs ` : ''}${n > 1 ? (action === 'next' ? 'kommen' : 'stehen') : action === 'next' ? 'Kommt' : 'Steht'} ${action === 'next' ? 'als Nächstes' : 'am Ende der Liste'}`);
       }
     } catch (e) {
       onError(e);
@@ -417,165 +204,83 @@ export default function MusicBrowser({ state, np, command, onError, onPlayed, to
       setBusy(null);
     }
   };
-  useEffect(() => {
-    if (!notice) return undefined;
-    const t = setTimeout(() => setNotice(null), 2500);
-    return () => clearTimeout(t);
-  }, [notice]);
-
-  const svc = tab === 'home' || tab === 'video' ? null : status?.[tab];
   const playIn = async (uid, item) => {
     try {
       await command('activate_group', { uid });
       await onAction('play', item);
-    } catch (e) {
-      onError(e);
-    }
+    } catch (e) { onError(e); }
   };
-  const unavailable = svc && !svc.available;
   // 2.23.1: the group this device controls – "Läuft gerade" offers "Hier weiterhören" for the OTHER rooms
   const deviceGroup = state?.groups?.find((g) => g.members?.includes(getDeviceRoom()))?.id ?? state?.active_group;
+  const pick = (text) => { setQuery(text); rememberSearch(text); setTyping(false); input.current?.blur(); };
   const videoProps = {
-    users: state?.users, np, deviceGroup, onOpen: openItem, onPlayed, onError, onNotice: setNotice, onOpenPlayer: onPlayed,
-    onSearch: (text) => { setQuery(text); rememberSearch(text); setSuggestOpen(false); },
+    users: state?.users, np, deviceGroup, onOpen: openItem, onError, onNotice,
+    onSearch: (text) => { setFilter('video'); pick(text); },
   };
+  const openedPage = (item) => (item.service === 'video'
+    ? (item.kind === 'channel' ? <VideoChannel key={item.id} item={item} {...videoProps} onBack={back} /> : <VideoPlaylist key={item.id} item={item} {...videoProps} onBack={back} />)
+    : item.kind === 'artist' && item.service !== 'sonos'
+      ? <ArtistPage key={item.id} item={item} onBack={back} onError={onError} onNotice={onNotice} />
+      : <Detail key={item.id} item={item} onBack={back} onError={onError} />);
 
-  // 2.10.4: the page scrolls as a whole now – a new list starts at the top.
-  // 2.19: "Zurück" returns to where you were (search results, artist page).
-  const depth = useRef(0);
-  useEffect(() => { window.scrollTo({ top: 0 }); }, [tab, q, filter]);
-  useEffect(() => {
-    const was = depth.current;
-    depth.current = stack.length;
-    const y = stack.length < was ? scrolls.current[stack.length] ?? 0 : 0;
-    requestAnimationFrame(() => window.scrollTo({ top: y }));
-  }, [stack]);
-
-  // 2.10.4: search + tabs live in the floating glass bar at the top (topSlot), the list scrolls behind it.
-  // 2.11: PC – search field and source pills share one row. Phone – only the pills; the 🔍 in the top row
-  // opens the search field in place of that row ("Abbrechen" closes it again).
-  const closeSearch = () => { setQuery(''); setFilter('all'); onSearchClose?.(); };
-  const pickSearch = (text) => { setQuery(text); rememberSearch(text); setSuggestOpen(false); input.current?.blur(); };
-  const fillSearch = (text) => { setQuery(`${text} `); setSuggestOpen(true); input.current?.focus(); };
-  const showInput = wide || searchOpen || Boolean(query);
-  const showPills = !q && !opened && tabs.length > 1;
-  const showRecent = showInput && focused && !query.trim() && !opened;
-  const showSuggest = showInput && focused && suggestOpen && Boolean(query.trim()) && featureOn(state, 'youtube') && !videoMode;
-  const showFilters = Boolean(q) && !opened && !showSuggest && !videoMode;
-  const bar = (showInput || showPills) ? (
-    <div className="pb-2.5">
-    <div className={`flex gap-2 ${wide ? 'items-center' : 'flex-col'}`}>
-      {showInput && (
-        <div className={`flex items-center gap-1 ${wide ? 'min-w-0 flex-1' : ''}`}>
-          <div className="relative min-w-0 flex-1">
-            <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-2" />
-            <input ref={input} value={query} placeholder={videoMode ? 'YouTube-Videos, Kanäle suchen' : 'Songs, Künstler, Alben suchen'} aria-label="Suchen"
-              onChange={(e) => { setQuery(e.target.value); setSuggestOpen(true); }}
-              onFocus={() => setFocused(true)} onBlur={() => setTimeout(() => setFocused(false), 150)}
-              autoFocus={!wide} enterKeyHint="search" type="text" inputMode="search" autoComplete="off" spellCheck={false}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') { rememberSearch(query); setSuggestOpen(false); e.currentTarget.blur(); }
-                if (e.key === 'Escape') { if (suggestOpen && query) setSuggestOpen(false); else if (!wide) closeSearch(); }
-              }}
-              className="w-full select-text rounded-md bg-fill py-2.5 pl-11 pr-10 outline-none transition placeholder:text-fg-2 focus:bg-fill f focus:ring-fg" />
-            {query && (
-              <button type="button" aria-label="Suche leeren" onMouseDown={(e) => e.preventDefault()}
-                onClick={() => { setQuery(''); input.current?.focus(); }}
-                className="btn-icon absolute right-1.5 top-1/2 h-9 w-9 -translate-y-1/2 text-fg-2"><Close size={16} /></button>
-            )}
-          </div>
-          {!wide && (
-            <button type="button" onClick={closeSearch}
-              className="shrink-0 rounded-full px-3 py-2.5 text-body font-semibold text-fg transition ">Abbrechen</button>
-          )}
-        </div>
-      )}
-      {showPills && (
-        <div className={`flex gap-1.5 ${wide ? 'shrink-0' : 'scroll-row -mx-1 overflow-x-auto px-1'}`}>
-          {tabs.map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
-              ref={tab === id ? activePill : undefined}
-              className={`chip shrink-0 whitespace-nowrap px-3.5 py-2 text-body transition duration-300 ${tab === id ? 'bg-fg text-page' : 'bg-fill text-fg-2 hover:text-fg'}`}>
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      {showFilters && <SearchFilters merged={search.stale ? null : search.merged} filter={filter} onFilter={setFilter} wide={wide} />}
-    </div>
-    {showRecent && <RecentSearches onPick={pickSearch} />}
-    {showSuggest && <SearchSuggestions query={query} onPick={pickSearch} onFill={fillSearch} />}
-    </div>
-  ) : null;
+  const name = owner === '' ? null : ownerUser(state?.users ?? [], owner)?.name ?? null;
+  const tabs = searchTabs(q && !search.stale ? search.merged : null, filter, videoOn && Boolean(q));
+  const header = (
+    <>
+      <div className={`flex items-center justify-between gap-4 ${wide ? 'pb-6 pt-9' : 'pb-1 pt-5'}`}>
+        <h1 className="min-w-0 truncate text-title font-bold tracking-tight">{source === 'home' ? `${greeting()}${name ? `, ${name}` : ''}` : sources.find(([id]) => id === source)?.[1]}</h1>
+        {!wide && <Avatar name={name} onClick={onSettings} />}
+      </div>
+    </>
+  );
+  const sourceTabs = !wide && sources.length > 1 && (
+    <TextTabs tabs={sources} value={source} onChange={setSource} label="Woher die Musik kommt" className="sticky top-0 z-10 -mx-page mb-4 bg-page px-page" />
+  );
 
   return (
-    <BrowserCtx.Provider value={{ np, onMenu: setMenu, wide }}>
-    <div>
-      {topSlot ? createPortal(bar, topSlot) : bar}
-
-      {activeName && (tab !== 'home' || q || opened) && <div className="mb-2 px-1 text-meta text-fg-2">Spielt in: <b className="text-fg-2">{activeName}</b> (oben wechseln)</div>}
-      {notice && (
-        <div role="status" className="animate-in pointer-events-none fixed left-1/2 z-50 max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-fill px-5 py-2.5 text-body font-medium text-pure-white"
-          style={{ bottom: 'calc(var(--bottom-h, 9rem) + 0.75rem)' }}>{notice}</div>
-      )}
-
-      <div className="overflow-x-hidden pb-2">
-        {opened?.service === 'video' ? (
-          opened.kind === 'channel'
-            ? <VideoChannel key={opened.id} item={opened} {...videoProps} onBack={back} />
-            : <VideoPlaylist key={opened.id} item={opened} {...videoProps} onBack={back} />
-        ) : opened ? (
-          opened.kind === 'artist' && opened.service !== 'sonos'
-            ? <ArtistPage item={opened} onBack={back} onAction={onAction} busy={busy} onError={onError} onPlayed={onPlayed} onNotice={setNotice} />
-            : <Detail item={opened} onBack={back} onError={onError} onPlayed={onPlayed} onNotice={setNotice} />
-        ) : q && videoMode ? (
-          <VideoSearch q={q} {...videoProps} />
-        ) : q ? (
-          <SearchResults q={q} search={search} filter={filter} onFilter={setFilter} onAction={onAction} busy={busy} />
-        ) : (
-          <>
-            {tab === 'home' && (
-              <Home state={state} np={np} command={command} onAction={onAction} onMenu={setMenu} onError={onError} status={status} />
-            )}
-            {tab === 'spotify' && status && status.spotify?.via !== 'app' && (
-              <div className="mb-4 flex items-center gap-3 rounded-md bg-[#1db954]/10 p-3 ring-[#1db954]/25">
-                <div className="min-w-0 flex-1 text-meta text-fg-2">
-                  <b className="text-fg">Eigene Spotify-Verbindung</b> – nie mehr „Spotify bremst“. Einmalig ca. 5 Minuten.
-                </div>
-                <button type="button" onClick={() => setSpSetup(true)}
-                  className="shrink-0 rounded-md bg-[#1db954] px-3 py-2 text-meta font-semibold text-pure-black transition ">Einrichten</button>
-              </div>
-            )}
-            {unavailable && (
-              <div className="bg-fill rounded-md p-5 text-center text-body text-fg-2">
-                <Star className="mx-auto mb-2 text-fg-2" size={28} />
-                {svc.reason}
-              </div>
-            )}
-            {tab === 'spotify' && !unavailable && (
-              library?.error ? <div className="py-6 text-center text-bad">{library.error}</div>
-                : !library ? <ListSkeleton />
-                  : (
-                    <>
-                      <Section title="Zuletzt gehört" items={library.recent} onAction={onAction} busy={busy} />
-                      <Section title="Deine Playlists" items={library.playlists} onAction={onAction} busy={busy} />
-                      <Section title="Lieblingssongs" items={library.liked} onAction={onAction} busy={busy} />
-                      {!library.recent?.length && !library.playlists?.length && !library.liked?.length && (
-                        <div className="py-6 text-center text-body text-fg-2">Noch nichts in deiner Bibliothek – nutze die Suche oben.</div>
-                      )}
-                    </>
-                  )
-            )}
-            {tab === 'video' && <VideoHome {...videoProps} />}
-            {tab === 'youtube' && !unavailable && <YouTubeHome onAction={onAction} busy={busy} onError={onError} users={state?.users} />}
-          </>
-        )}
+    <BrowserCtx.Provider value={{ np, onMenu: setMenu, onAction, busy, wide }}>
+      <div hidden={where !== 'music'}>
+        <div hidden={Boolean(opened.music)}>
+          <Home active={source === 'home'} state={state} np={np} command={command} onError={onError} status={status} quiet={quiet} header={<>{header}{sourceTabs}</>} />
+          {source !== 'home' && <>{header}{sourceTabs}</>}
+          {source === 'spotify' && <SpotifyHome status={status} onError={onError} />}
+          {source === 'youtube' && <YouTubeHome onError={onError} users={state?.users} />}
+          {source === 'video' && <VideoHome {...videoProps} />}
+        </div>
+        {opened.music && openedPage(opened.music)}
       </div>
-      <SpotifySetup open={spSetup} onClose={() => setSpSetup(false)}
-        onChanged={() => { setLibrary(null); apiGet('music/status').then(setStatus).catch(() => {}); }} />
-      <ItemMenu item={menu} groups={state?.groups ?? []} activeId={state?.active_group} onClose={() => setMenu(null)}
-        onAction={onAction} onPlayIn={playIn} />
-    </div>
+
+      <div hidden={where !== 'search'}>
+        <div hidden={Boolean(opened.search)}>
+          <div className={`sticky top-0 z-10 -mx-page bg-page px-page pb-1 ${wide ? 'pt-8' : 'pt-4'}`}>
+            <div className="relative">
+              <Search size={20} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-2" />
+              <input ref={input} value={query} placeholder="Songs, Künstler, Alben" aria-label="Suchen" enterKeyHint="search" type="text" inputMode="search" autoComplete="off" spellCheck={false}
+                onChange={(e) => { setQuery(e.target.value); setTyping(true); }} onBlur={() => setTimeout(() => setTyping(false), 150)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') { rememberSearch(query); setTyping(false); e.currentTarget.blur(); }
+                  if (e.key === 'Escape') { if (typing && query) setTyping(false); else setQuery(''); }
+                }} className="field px-11" />
+              {query && (
+                <button type="button" aria-label="Suche leeren" onMouseDown={(e) => e.preventDefault()} onClick={() => { setQuery(''); setFilter('all'); input.current?.focus(); }}
+                  className="btn-icon absolute right-1 top-1/2 h-11 w-11 -translate-y-1/2 text-fg-2"><Close size={20} /></button>
+              )}
+            </div>
+            {q && tabs.length > 0 ? <TextTabs tabs={tabs} value={filter} onChange={setFilter} label="Ergebnisse filtern" className="mt-1" /> : <div className="h-3" />}
+          </div>
+          <div className="pt-3">
+            {typing && query.trim() && filter !== 'video' && featureOn(state, 'youtube') && (
+              <SearchSuggestions query={query} onPick={pick} onFill={(t) => { setQuery(`${t} `); setTyping(true); input.current?.focus(); }} />
+            )}
+            {!q ? <RecentSearches onPick={pick} tick={page} />
+              : filter === 'video' ? <VideoSearch q={q} {...videoProps} />
+                : <SearchResults q={q} search={search} filter={filter} onFilter={setFilter} />}
+          </div>
+        </div>
+        {opened.search && openedPage(opened.search)}
+      </div>
+
+      <ItemMenu item={menu} state={state} onClose={() => setMenu(null)} onAction={onAction} onPlayIn={playIn} />
     </BrowserCtx.Provider>
   );
 }

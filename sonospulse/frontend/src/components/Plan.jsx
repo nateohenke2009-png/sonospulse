@@ -6,29 +6,14 @@ import { centroid, gridStep, hasPlan, newAreaId, roomInfo, snapPoint, toPoints }
 
 const WALL = 'rgb(var(--fg) / .6)';
 
-function AreaShape({ area, state, selected, onSelect, onToggleGroup, readOnly }) {
+/** A drawn room: only its outline and the touch area – the light itself is painted by House.jsx. */
+function AreaShape({ area, state, onSelect, onToggleGroup, readOnly, picture }) {
   const info = area.uid ? roomInfo(state, area.uid) : null;
   const press = useLongPress(() => area.uid && onToggleGroup?.(area.uid));
-  const vol = info?.sp?.volume ?? 0;
-  const grouped = info?.g?.members?.length > 1;
-  let fill = 'rgb(var(--fg) / .03)';
-  let stroke = 'rgb(var(--fg) / .16)';
-  let width = 1.5;
-  if (info?.playing) {
-    // the room glows in the cover colour, brighter when louder; a playing group shares one outline
-    fill = `rgb(var(--accent) / ${(0.16 + (0.34 * vol) / 100).toFixed(2)})`;
-    stroke = 'rgb(var(--accent) / .9)';
-    width = 2;
-  } else if (info?.sp) {
-    fill = 'rgb(var(--fg) / .06)';
-    stroke = 'rgb(var(--fg) / .3)';
-  }
-  if (selected) { stroke = 'rgb(var(--fg))'; width = 2.5; }
   const clickable = Boolean(info?.sp) && !readOnly;
   return (
-    <polygon points={toPoints(area.pts)} vectorEffect="non-scaling-stroke" strokeWidth={width} strokeLinejoin="round"
-      strokeDasharray={grouped && !info.playing ? '5 5' : undefined} className={info?.playing ? 'house-glow' : ''}
-      style={{ fill, stroke, pointerEvents: clickable ? 'auto' : 'none', cursor: clickable ? 'pointer' : undefined, transition: 'fill .6s, stroke .6s' }}
+    <polygon points={toPoints(area.pts)} vectorEffect="non-scaling-stroke" strokeWidth={1.5} strokeLinejoin="round"
+      style={{ fill: picture || info?.playing ? 'transparent' : 'rgb(var(--fg) / .06)', stroke: picture ? 'none' : 'rgb(var(--fg) / .3)', pointerEvents: clickable ? 'all' : 'none', cursor: clickable ? 'pointer' : undefined }}
       onClick={clickable ? () => onSelect?.(area.uid) : undefined} {...(clickable ? press : {})} />
   );
 }
@@ -46,13 +31,14 @@ function AreaNames({ floor }) {
   });
 }
 
-export function PlanLayer({ floor, state, selected, onSelect, onToggleGroup, readOnly }) {
+export function PlanLayer({ floor, state, onSelect, onToggleGroup, readOnly }) {
   if (!hasPlan(floor)) return null;
+  const picture = Boolean(floor.image && !floor.hide_image);
   return (
     <>
       <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
         {(floor.areas ?? []).map((a) => (
-          <AreaShape key={a.id} area={a} state={state} selected={selected && selected === a.uid} readOnly={readOnly}
+          <AreaShape key={a.id} area={a} state={state} readOnly={readOnly} picture={picture}
             onSelect={onSelect} onToggleGroup={onToggleGroup} />
         ))}
         {(floor.walls ?? []).map((w, i) => (

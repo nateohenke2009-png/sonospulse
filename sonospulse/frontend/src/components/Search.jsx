@@ -1,24 +1,18 @@
-// 2.19: the new search – top hit, results by kind (not by service), filters, suggestions while typing,
+// 2.19: the search – top hit, results by kind (not by service), filters, suggestions while typing,
 // recent searches, results as soon as the first service answers, artist pages with "Mix starten".
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { apiGet, apiPost } from '../lib/api.js';
 import { useLongPress } from '../lib/gestures.js';
 import { featureOn } from '../lib/features.js';
-import { fmtDuration, forgetSearch, mergeResults, norm, recentSearches } from '../lib/search.js';
-import { Eq, isContainer, isPlayingItem } from './Home.jsx';
-import { BrowserCtx, Cover, KIND, ListSkeleton, SERVICE, SourceBadge, mergeHandlers, useDebounced, useSwipeNext } from './MusicParts.jsx';
-import { Chevron, Clock, Close, FillUp, More, Play, PlayNext, Plus, Radio, Search as SearchIcon, Shuffle } from './Icons.jsx';
+import { forgetSearch, mergeResults, norm, recentSearches } from '../lib/search.js';
+import { BackButton, BrowserCtx, Grid, KIND, ListSkeleton, Message, SERVICE, Shelf, SongList, SongRow, SourceBadge, isContainer, useDebounced } from './MusicParts.jsx';
+import { Clock, Close, FillUp, Play, Radio, Search as SearchIcon, Shuffle } from './Icons.jsx';
+import { Cover, SectionHead, Spinner, TextButton } from './ui.jsx';
 
 const SOURCES = ['spotify', 'youtube'];
 const EMPTY = { q: '', spotify: [], youtube: [], errors: {} };
 export const FILTERS = [['all', 'Alle'], ['song', 'Songs'], ['artist', 'Künstler'], ['album', 'Alben'], ['playlist', 'Playlists'], ['favorite', 'Favoriten']];
 const TITLES = { song: 'Songs', artist: 'Künstler', album: 'Alben', playlist: 'Playlists', favorite: 'Sonos-Favoriten' };
-const kindLabel = (it) => (it.video === 'ugc' ? 'Video' : it.video === 'music' ? 'Musikvideo' : KIND[it.kind] ?? it.kind);
-
-const Spinner = ({ className = 'h-5 w-5', dark = false }) => (
-  <span className={`inline-block animate-spin rounded-full border-2 ${dark ? 'border-black/25 border-t-black' : 'border-line border-t-white'} ${className}`} />
-);
-
 // ------------------------------------------------------------------------------------- data
 function localFavorites(state, q) {
   const words = norm(q).split(' ').filter(Boolean);
@@ -68,8 +62,7 @@ export function useSearch(q, state, status) {
   return { merged, stale, pending, errors: res.errors, q: res.q };
 }
 
-// ------------------------------------------------------------------------------------- bar parts
-/** Suggestions while typing (YouTube Music's autocomplete). Tap = search for it, ↖ = put it in the field. */
+/** Suggestions while typing (YouTube Music's autocomplete). Tap = search for it, the arrow = put it in the field. */
 export function SearchSuggestions({ query, onPick, onFill }) {
   const [list, setList] = useState([]);
   const dq = useDebounced(query.trim(), 160);
@@ -80,23 +73,22 @@ export function SearchSuggestions({ query, onPick, onFill }) {
     return () => { alive = false; };
   }, [dq]);
   const typed = query.trim().toLowerCase();
-  const shown = list.filter((s) => s.toLowerCase() !== typed).slice(0, 5);
+  const shown = list.filter((s) => s.toLowerCase() !== typed).slice(0, 4);
   if (!shown.length) return null;
+  return <Words items={shown} icon={SearchIcon} onPick={onPick} side={(s) => ({ label: `„${s}“ ins Suchfeld`, Icon: FillUp, run: () => onFill(s) })} />;
+}
+
+function Words({ items, icon: Icon, onPick, side }) {
   return (
-    <ul className="mt-1.5 overflow-hidden rounded-md bg-fill py-1" role="listbox" aria-label="Vorschläge">
-      {shown.map((s) => {
-        const starts = s.toLowerCase().startsWith(typed);
+    <ul className="mb-4">
+      {items.map((s) => {
+        const r = side(s);
         return (
           <li key={s} className="flex items-center">
-            <button type="button" role="option" aria-selected="false" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(s)}
-              className="flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left transition hover:bg-fill">
-              <SearchIcon size={16} className="shrink-0 text-fg-2" />
-              <span className="truncate">
-                {starts ? <><span className="text-fg-2">{s.slice(0, typed.length)}</span><b className="font-semibold">{s.slice(typed.length)}</b></> : s}
-              </span>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(s)} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-3 text-left text-row">
+              <Icon size={20} className="shrink-0 text-fg-2" /><span className="truncate">{s}</span>
             </button>
-            <button type="button" aria-label={`„${s}“ ins Suchfeld`} onMouseDown={(e) => e.preventDefault()} onClick={() => onFill(s)}
-              className="btn-icon mr-1.5 h-9 w-9 shrink-0 text-fg-2 hover:text-fg"><FillUp size={16} /></button>
+            <button type="button" aria-label={r.label} onMouseDown={(e) => e.preventDefault()} onClick={r.run} className="btn-icon -mr-3 h-11 w-11 text-fg-2"><r.Icon size={18} /></button>
           </li>
         );
       })}
@@ -105,313 +97,102 @@ export function SearchSuggestions({ query, onPick, onFill }) {
 }
 
 /** Empty field: the last searches on this device. */
-export function RecentSearches({ onPick }) {
+export function RecentSearches({ onPick, tick }) {
   const [list, setList] = useState(recentSearches);
+  useEffect(() => { setList(recentSearches()); }, [tick]);
   if (!list.length) return null;
   const forget = (q) => { forgetSearch(q); setList(recentSearches()); };
   return (
-    <div className="mt-1.5 overflow-hidden rounded-md bg-fill py-1">
-      <div className="flex items-center justify-between px-4 pb-0.5 pt-1.5">
-        <span className="text-meta font-semibold text-fg-2">Letzte Suchen</span>
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => forget(null)}
-          className="rounded-full px-2 py-1 text-meta font-semibold text-fg-2 hover:text-fg">Alle löschen</button>
-      </div>
-      <ul>
-        {list.map((s) => (
-          <li key={s} className="flex items-center">
-            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(s)}
-              className="flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left transition hover:bg-fill">
-              <Clock size={16} className="shrink-0 text-fg-2" /><span className="truncate">{s}</span>
-            </button>
-            <button type="button" aria-label={`„${s}“ entfernen`} onMouseDown={(e) => e.preventDefault()} onClick={() => forget(s)}
-              className="btn-icon mr-1.5 h-9 w-9 shrink-0 text-fg-2 hover:text-fg"><Close size={14} /></button>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <section className="pt-2">
+      <SectionHead title="Zuletzt gesucht" action={<TextButton onClick={() => forget(null)}>Löschen</TextButton>} />
+      <Words items={list} icon={Clock} onPick={onPick} side={(s) => ({ label: `„${s}“ entfernen`, Icon: Close, run: () => forget(s) })} />
+    </section>
   );
 }
 
-/** Alle · Songs · Künstler … – only kinds that have results. */
-export function SearchFilters({ merged, filter, onFilter, wide }) {
-  if (!merged) return null;
-  const have = FILTERS.filter(([id]) => id === 'all' || merged[id]?.length || id === filter);
-  if (have.length < 3) return null; // "Alle" + one kind: nothing to filter
-  return (
-    <div className={`flex gap-1.5 ${wide ? 'shrink-0 flex-wrap' : 'scroll-row -mx-1 overflow-x-auto px-1'}`} role="tablist" aria-label="Ergebnisse filtern">
-      {have.map(([id, label]) => (
-        <button key={id} type="button" role="tab" aria-selected={filter === id} onClick={() => onFilter(id)}
-          className={`chip shrink-0 whitespace-nowrap px-3.5 py-2 text-body transition duration-300 ${filter === id ? 'bg-fg text-page' : 'bg-fill text-fg-2 hover:text-fg'}`}>
-          {label}
-        </button>
-      ))}
-    </div>
-  );
+/** Alle · Songs · Künstler … – only kinds that have results. `video`: YouTube videos can be searched, too. */
+export function searchTabs(merged, filter, video) {
+  const have = FILTERS.filter(([id]) => id === 'all' || merged?.[id]?.length || id === filter);
+  const all = video ? [...have, ['video', 'Videos']] : have;
+  return all.length < 3 && !video ? [] : all;
 }
 
 // ------------------------------------------------------------------------------------- results
-/** One result row (songs, favourites): tap = play / open, swipe right = next, ⋯ or hold = menu. */
-function Row({ item, onAction, busy, showKind = false }) {
-  const { np, onMenu, wide } = useContext(BrowserCtx);
-  const press = useLongPress(() => onMenu(item));
-  const queueable = item.service !== 'sonos';
-  const swipe = useSwipeNext(() => onAction('next', item));
-  const playing = isPlayingItem(item, np);
-  const container = isContainer(item);
-  const meta = [showKind ? kindLabel(item) : item.video === 'ugc' ? 'Video' : null, item.subtitle, fmtDuration(item.duration)].filter(Boolean).join(' · ');
-  return (
-    <div className="relative overflow-hidden rounded-md">
-      {swipe.dx > 0 && (
-        <div className={`absolute inset-y-0 left-0 flex items-center gap-2 overflow-hidden whitespace-nowrap rounded-md pl-4 text-body font-semibold transition-colors ${swipe.armed ? 'bg-fg text-page' : 'bg-fill text-fg-2'}`}
-          style={{ width: swipe.dx + 16 }}>
-          <PlayNext size={18} className="shrink-0" /> Als Nächstes
-        </div>
-      )}
-      <div className="group relative flex items-center gap-1 rounded-md p-1.5 hover:bg-fill"
-        style={{ transform: swipe.dx ? `translateX(${swipe.dx}px)` : undefined, transition: swipe.dx ? 'none' : 'transform .25s cubic-bezier(.22,.61,.36,1)', touchAction: 'pan-y' }}
-        {...mergeHandlers(press, queueable ? swipe.handlers : {})}>
-        <button type="button" disabled={!!busy} onClick={() => onAction(container ? 'open' : 'play', item)}
-          className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <div className="relative">
-            <Cover src={item.cover} size="h-12 w-12" round={item.kind === 'artist'} />
-            <div className={`absolute inset-0 flex items-center justify-center rounded-md bg-page/80 transition ${busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-              {busy ? <Spinner /> : <Play size={18} />}
-            </div>
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className={`flex items-center gap-2 font-medium ${playing ? 'text-fg' : ''}`}>
-              {playing && <Eq className="shrink-0" />}<span className="truncate">{item.title}</span>
-            </div>
-            <div className="flex items-center gap-1.5 text-body text-fg-2">
-              <SourceBadge service={item.service} also={item.also} /><span className="truncate">{meta}</span>
-            </div>
-          </div>
-        </button>
-        {queueable && wide && (
-          <>
-            <button type="button" aria-label="Als Nächstes" title="Als Nächstes" disabled={!!busy} onClick={() => onAction('next', item)}
-              className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><PlayNext /></button>
-            <button type="button" aria-label="Zur Warteschlange" title="Zur Warteschlange" disabled={!!busy} onClick={() => onAction('add', item)}
-              className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><Plus /></button>
-          </>
-        )}
-        <button type="button" aria-label="Mehr" title="Mehr" onClick={() => onMenu(item)}
-          className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><More size={18} /></button>
-      </div>
-    </div>
-  );
-}
-
-/** Card for artists (round), albums and playlists: tap = open, round button = play, hold = menu. */
-function Card({ item, onAction, busy, className = 'w-32 sm:w-36' }) {
-  const { onMenu } = useContext(BrowserCtx);
-  const press = useLongPress(() => onMenu(item));
-  const round = item.kind === 'artist';
-  const main = () => onAction(isContainer(item) ? 'open' : 'play', item);
-  return (
-    <div className={`group shrink-0 ${className}`} {...press}>
-      <div className="relative">
-        <button type="button" onClick={main} aria-label={item.title} className="block w-full transition active:scale-[0.97]">
-          <Cover src={item.cover} size="aspect-square w-full" round={round} className={` ${round ? '' : '!rounded-md'}`} />
-        </button>
-        {!item.folder && (
-          <button type="button" aria-label={`${item.title} abspielen`} onClick={() => onAction('play', item)}
-            className={`absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-full bg-fg text-page transition ${busy ? 'opacity-100' : 'translate-y-2 opacity-0 focus-visible:translate-y-0 focus-visible:opacity-100 group-hover:translate-y-0 group-hover:opacity-100'}`}>
-            {busy ? <Spinner className="h-4 w-4" dark /> : <Play size={18} className="translate-x-[1px]" />}
-          </button>
-        )}
-      </div>
-      <button type="button" tabIndex={-1} onClick={main} className={`block w-full ${round ? 'text-center' : 'text-left'}`}>
-        <div className="mt-2 truncate text-body font-semibold">{item.title}</div>
-        <div className={`flex items-center gap-1 text-meta text-fg-2 ${round ? 'justify-center' : ''}`}>
-          <SourceBadge service={item.service} also={item.also} /><span className="truncate">{round ? 'Künstler' : item.subtitle || KIND[item.kind]}</span>
-        </div>
-      </button>
-    </div>
-  );
-}
-
-function TopHit({ item, onAction, busy }) {
-  const { onMenu } = useContext(BrowserCtx);
+function TopHit({ item }) {
+  const { onMenu, onAction, busy } = useContext(BrowserCtx);
   const press = useLongPress(() => onMenu(item));
   const artist = item.kind === 'artist';
-  const container = isContainer(item);
   return (
-    <section className="mb-6">
-      <h3 className="mb-2 px-1 text-head font-bold tracking-tight">Top-Treffer</h3>
-      <div className="bg-fill relative flex items-center gap-3 rounded-md p-4" {...press}>
-        <button type="button" onClick={() => onAction(container ? 'open' : 'play', item)} className="flex min-w-0 flex-1 items-center gap-4 text-left">
-          <Cover src={item.cover} size="h-24 w-24 sm:h-28 sm:w-28" round={artist} className="" />
-          <div className="min-w-0">
-            <div className="line-clamp-2 text-title font-bold leading-tight tracking-tight">{item.title}</div>
-            <div className="mt-1.5 flex items-center gap-1.5 text-body text-fg-2">
+    <section className="mb-9">
+      <SectionHead title="Bester Treffer" />
+      <div className="flex items-center gap-4" {...press}>
+        <button type="button" onClick={() => onAction(isContainer(item) ? 'open' : 'play', item)} className="flex min-w-0 flex-1 items-center gap-4 text-left">
+          <Cover big src={item.cover} round={artist} size="h-28 w-28" />
+          <span className="min-w-0">
+            <span className="line-clamp-2 text-title font-bold tracking-tight">{item.title}</span>
+            <span className="mt-1 flex items-center gap-1.5 text-body text-fg-2">
               <SourceBadge service={item.service} also={item.also} />
-              <span className="truncate">{kindLabel(item)}{item.subtitle && !artist ? ` · ${item.subtitle}` : ''}</span>
-            </div>
-          </div>
+              <span className="truncate">{item.video === 'ugc' ? 'Video' : KIND[item.kind]}{item.subtitle && !artist ? ` · ${item.subtitle}` : ''}</span>
+            </span>
+          </span>
         </button>
         {!item.folder && (
-          <button type="button" aria-label={artist ? `${item.title} abspielen` : 'Abspielen'} disabled={!!busy} onClick={() => onAction('play', item)}
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-fg text-page transition ">
-            {busy ? <Spinner dark /> : <Play size={24} className="translate-x-[1px]" />}
-          </button>
+          <button type="button" aria-label={`${item.title} abspielen`} disabled={busy === item.id} onClick={() => onAction('play', item)}
+            className="btn-icon h-14 w-14 bg-fg text-page hover:bg-fg/85">{busy === item.id ? <Spinner size={22} /> : <Play size={26} />}</button>
         )}
       </div>
     </section>
   );
 }
 
-function Head({ title, onAll }) {
-  return (
-    <div className="mb-2 flex items-baseline justify-between px-1">
-      <h3 className="text-head font-bold tracking-tight">{title}</h3>
-      {onAll && <button type="button" onClick={onAll} className="rounded-full px-2 py-1 text-body font-semibold text-fg-2 hover:text-fg">Alle anzeigen</button>}
-    </div>
-  );
-}
-
-function Shelf({ title, items, onAll, onAction, busy }) {
-  if (!items.length) return null;
-  return (
-    <section className="mb-6">
-      <Head title={title} onAll={items.length > 6 ? onAll : null} />
-      <div className="scroll-row -mx-3 flex gap-4 overflow-x-auto px-3 pb-2 pt-1">
-        {items.slice(0, 12).map((it) => <Card key={`${it.service}:${it.id}`} item={it} onAction={onAction} busy={busy === it.id} />)}
-      </div>
-    </section>
-  );
-}
-
-function TopSkeleton() {
-  return (
-    <div className="md:grid md:grid-cols-2 md:gap-6">
-      <div className="mb-6">
-        <div className="skeleton mb-3 h-5 w-28 rounded-sm" />
-        <div className="bg-fill flex items-center gap-4 rounded-md p-4">
-          <div className="skeleton h-24 w-24 rounded-md" />
-          <div className="flex-1"><div className="skeleton h-6 w-2/3 rounded-sm" /><div className="skeleton mt-3 h-3.5 w-1/3 rounded-sm opacity-60" /></div>
-        </div>
-      </div>
-      <div><div className="skeleton mb-1 h-5 w-20 rounded-sm" /><ListSkeleton n={4} size="h-12 w-12" /></div>
-    </div>
-  );
-}
-
-export function SearchResults({ q, search, filter, onFilter, onAction, busy }) {
+export function SearchResults({ q, search, filter, onFilter }) {
   const { merged, stale, pending, errors, q: shownQ } = search;
-  if (!merged) return <TopSkeleton />;
+  if (!merged || (!merged.top && pending.length)) return <ListSkeleton n={7} />;
   const { top } = merged;
-  const empty = !top;
-  const notes = Object.entries(errors ?? {})
-    .filter(([src]) => !merged.song.some((s) => s.service === src) && !merged.album.some((s) => s.service === src));
-  const loadingNote = pending.length > 0 && !stale && (
-    <div className="flex items-center justify-center gap-2 py-3 text-body text-fg-2">
-      <Spinner className="h-4 w-4" /> {pending.map((s) => SERVICE[s]).join(' und ')} {pending.length > 1 ? 'laden' : 'lädt'} noch …
-    </div>
-  );
-
+  const notes = pending.length ? [] : Object.entries(errors ?? {}).filter(([src]) => !merged.song.some((s) => s.service === src) && !merged.album.some((s) => s.service === src));
   let body;
-  if (empty) {
-    body = pending.length ? <TopSkeleton /> : (
-      <div className="py-10 text-center">
-        <SearchIcon size={30} className="mx-auto mb-3 text-fg-2" />
-        <div className="font-semibold">Nichts gefunden für „{shownQ || q}“</div>
-        <div className="mt-1 text-body text-fg-2">Prüfe die Schreibweise oder versuche es mit weniger Wörtern.</div>
-      </div>
+  if (!top) {
+    body = (
+      <Message title={`Nichts gefunden für „${shownQ || q}“`}>
+        Prüfe die Schreibweise oder nimm weniger Wörter. Apple Music lässt sich nicht durchsuchen, solche Playlists kannst du in der Sonos-App als Favorit speichern.
+      </Message>
     );
   } else if (filter !== 'all') {
     const list = merged[filter] ?? [];
-    body = !list.length ? <div className="py-8 text-center text-fg-2">Keine {TITLES[filter]} für diese Suche.</div>
-      : filter === 'song' || filter === 'favorite' ? (
-        <div className="space-y-0.5">{list.map((it) => <Row key={`${it.service}:${it.id}`} item={it} onAction={onAction} busy={busy === it.id && busy} />)}</div>
-      ) : (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-5 min-[480px]:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-          {list.map((it) => <Card key={`${it.service}:${it.id}`} item={it} onAction={onAction} busy={busy === it.id} className="w-full" />)}
-        </div>
-      );
+    body = !list.length ? <Message title={`Keine ${TITLES[filter]} für diese Suche`} />
+      : filter === 'song' || filter === 'favorite' ? <SongList items={list} showKind columns /> : <Grid items={list} />;
   } else {
-    const songs = merged.song.filter((s) => s !== top);
     const without = (k) => merged[k].filter((x) => x !== top);
+    const songs = without('song');
     body = (
       <>
-        <div className="md:grid md:grid-cols-2 md:gap-6">
-          <TopHit item={top} onAction={onAction} busy={busy === top.id && busy} />
-          {songs.length > 0 && (
-            <section className="mb-6">
-              <Head title="Songs" onAll={songs.length > 4 ? () => onFilter('song') : null} />
-              <div className="space-y-0.5">{songs.slice(0, 4).map((it) => <Row key={`${it.service}:${it.id}`} item={it} onAction={onAction} busy={busy === it.id && busy} />)}</div>
-            </section>
-          )}
+        <div className="md:grid md:grid-cols-2 md:gap-10">
+          <TopHit item={top} />
+          <SongList title="Songs" items={songs.slice(0, 4)} showKind onAll={songs.length > 4 ? () => onFilter('song') : null} />
         </div>
-        <Shelf title="Künstler" items={without('artist')} onAll={() => onFilter('artist')} onAction={onAction} busy={busy} />
-        <Shelf title="Alben" items={without('album')} onAll={() => onFilter('album')} onAction={onAction} busy={busy} />
-        <Shelf title="Playlists" items={without('playlist')} onAll={() => onFilter('playlist')} onAction={onAction} busy={busy} />
-        {without('favorite').length > 0 && (
-          <section className="mb-6">
-            <Head title="Sonos-Favoriten" />
-            <div className="space-y-0.5">{without('favorite').map((it) => <Row key={it.id} item={it} onAction={onAction} busy={busy === it.id && busy} />)}</div>
-          </section>
-        )}
+        {['artist', 'album', 'playlist'].map((k) => (
+          <Shelf key={k} title={TITLES[k]} items={without(k).slice(0, 12)} onAll={without(k).length > 6 ? () => onFilter(k) : null} />
+        ))}
+        <SongList title="Sonos-Favoriten" items={without('favorite')} />
       </>
     );
   }
-
   return (
     <div className={`transition-opacity duration-200 ${stale ? 'opacity-50' : ''}`} aria-busy={stale || pending.length > 0}>
       {body}
-      {!empty && loadingNote}
-      {notes.length > 0 && !pending.length && (
-        <div className="mt-2 space-y-1">
-          {notes.map(([src, msg]) => (
-            <div key={src} className="bg-fill rounded-md px-3 py-2 text-body text-fg-2"><b className="text-fg">{SERVICE[src]}:</b> {msg}</div>
-          ))}
-        </div>
+      {top && pending.length > 0 && !stale && (
+        <p className="flex items-center gap-2 py-3 text-body text-fg-2"><Spinner /> {pending.map((s) => SERVICE[s]).join(' und ')} {pending.length > 1 ? 'suchen' : 'sucht'} noch …</p>
       )}
-      <p className="px-1 pt-3 text-meta text-fg-2">Apple Music lässt sich nicht durchsuchen – Apple-Music-Playlists als Sonos-Favorit speichern.</p>
+      {notes.map(([src, msg]) => <p key={src} className="py-1 text-meta text-fg-2">{SERVICE[src]} hat nicht geantwortet: {msg}</p>)}
     </div>
   );
 }
 
 // ------------------------------------------------------------------------------------- artist page
-/** A song of the artist page (a ready queue item): tap = play from here, swipe right = next. */
-function TrackRow({ t, i, busy, onPlay, onNext, onAdd }) {
-  const { np, wide } = useContext(BrowserCtx);
-  const swipe = useSwipeNext(onNext);
-  const playing = isPlayingItem(t, np);
-  return (
-    <li className="relative overflow-hidden rounded-md">
-      {swipe.dx > 0 && (
-        <div className={`absolute inset-y-0 left-0 flex items-center gap-2 overflow-hidden whitespace-nowrap rounded-md pl-4 text-body font-semibold ${swipe.armed ? 'bg-fg text-page' : 'bg-fill text-fg-2'}`}
-          style={{ width: swipe.dx + 16 }}><PlayNext size={18} className="shrink-0" /> Als Nächstes</div>
-      )}
-      <div className="group relative flex items-center gap-1 rounded-md p-1.5 hover:bg-fill"
-        style={{ transform: swipe.dx ? `translateX(${swipe.dx}px)` : undefined, transition: swipe.dx ? 'none' : 'transform .25s', touchAction: 'pan-y' }}
-        {...swipe.handlers}>
-        <button type="button" disabled={busy !== null} onClick={onPlay} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <span className="w-6 shrink-0 text-right text-body tabular-nums text-fg-2">
-            {busy === i ? <Spinner className="h-3.5 w-3.5" /> : playing ? <Eq className="ml-auto text-fg" /> : i + 1}
-          </span>
-          <Cover src={t.cover} size="h-11 w-11" />
-          <div className="min-w-0">
-            <div className={`truncate font-medium ${playing ? 'text-fg' : ''}`}>{t.title}</div>
-            <div className="truncate text-body text-fg-2">{[t.subtitle, fmtDuration(t.duration)].filter(Boolean).join(' · ')}</div>
-          </div>
-        </button>
-        <button type="button" aria-label="Als Nächstes" title="Als Nächstes" disabled={busy !== null} onClick={onNext}
-          className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><PlayNext size={17} /></button>
-        {wide && (
-          <button type="button" aria-label="Zur Warteschlange" title="Zur Warteschlange" disabled={busy !== null} onClick={onAdd}
-            className="btn-icon h-10 w-10 shrink-0 text-fg-2 hover:text-fg"><Plus size={17} /></button>
-        )}
-      </div>
-    </li>
-  );
-}
-
 // "Zurück" from an album lands on the artist page at once (and at the same spot), without loading again
 const artistCache = new Map();
 
-export function ArtistPage({ item, onBack, onAction, busy, onError, onPlayed, onNotice }) {
+export function ArtistPage({ item, onBack, onError, onNotice }) {
   const key = `${item.service}:${item.id}`;
   const [page, setPage] = useState(() => artistCache.get(key) ?? null);
   const [more, setMore] = useState(false);
@@ -431,84 +212,50 @@ export function ArtistPage({ item, onBack, onAction, busy, onError, onPlayed, on
   const songs = page?.songs ?? [];
   const name = page?.name || item.title;
 
-  const run = async (key, fn) => {
-    setWorking(key);
+  const run = async (k, fn) => {
+    setWorking(k);
     try { await fn(); } catch (e) { onError(e); } finally { setWorking(null); }
   };
-  const play = (key, tracks, shuffle = false) => run(key, async () => {
-    await apiPost('queue/play', { tracks, shuffle, from: item });
-    onPlayed?.();
-  });
+  const play = (k, tracks, shuffle = false) => run(k, () => apiPost('queue/play', { tracks, shuffle, from: item }));
   const mix = () => run('mix', async () => {
     const r = await apiPost('music/artist/mix', { item });
     if (!r?.tracks?.length) throw new Error(`Für ${name} gibt es gerade keinen Mix.`);
     await apiPost('queue/play', { tracks: r.tracks, from: { ...item, title: `${name} Mix` } });
-    onPlayed?.();
-  });
-  const queue = (key, action, t) => run(key, async () => {
-    await apiPost(`queue/${action}`, { tracks: [t] });
-    onNotice(`„${t.title}“ ${action === 'next' ? 'kommt als Nächstes' : 'zur Warteschlange hinzugefügt'}`);
+    onNotice(`${name} Mix startet`);
   });
 
   return (
     <div>
-      <button type="button" onClick={onBack} className="mb-3 flex items-center gap-1 rounded-md px-1 py-1 text-body font-semibold text-fg-2 hover:text-fg">
-        <Chevron size={18} className="rotate-90" /> Zurück
-      </button>
-      <div className="mb-5 flex flex-col items-center gap-4 text-center sm:flex-row sm:items-end sm:text-left">
-        <Cover src={page?.cover || item.cover} size="h-40 w-40 sm:h-44 sm:w-44" round className="" />
-        <div className="min-w-0">
-          <div className="flex items-center justify-center gap-1.5 text-meta font-semibold text-fg-2 sm:justify-start">
-            <SourceBadge service={item.service} /> Künstler
-          </div>
-          <h2 className="mt-1 line-clamp-2 text-title font-bold leading-tight tracking-tight sm:text-title">{name}</h2>
-          {page && !page.error && (
-            <div className="mt-1 text-body text-fg-2">
-              {[songs.length && `${songs.length} beliebte Songs`, page.albums?.length && `${page.albums.length} Alben`, page.singles?.length && `${page.singles.length} Singles`].filter(Boolean).join(' · ')}
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="mb-6 flex gap-2 sm:max-w-md">
-        <button type="button" disabled={working !== null || !page || page.error} onClick={mix}
-          className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill-2 py-2.5 font-semibold text-page transition disabled:opacity-40">
-          {working === 'mix' ? <Spinner className="h-4 w-4" dark /> : <Radio size={18} />} Mix starten
-        </button>
-        <button type="button" disabled={working !== null || !songs.length} onClick={() => play('all', songs)}
-          className="flex flex-1 items-center justify-center gap-2 rounded-md bg-fill py-2.5 font-semibold transition disabled:opacity-40">
-          {working === 'all' ? <Spinner className="h-4 w-4" /> : <Play size={18} />} Alle abspielen
-        </button>
-        <button type="button" aria-label="Zufällig" title="Zufällig" disabled={working !== null || !songs.length} onClick={() => play('shuffle', songs, true)}
-          className="flex w-12 items-center justify-center rounded-md bg-fill transition disabled:opacity-40">
-          <Shuffle size={18} />
-        </button>
-      </div>
-
-      {!page && <ListSkeleton n={5} size="h-11 w-11" />}
-      {page?.error && <div className="py-6 text-center text-body text-bad">{page.error}</div>}
+      <BackButton onClick={onBack} />
+      <Head cover={page?.cover || item.cover} round title={name} kind="Künstler" service={item.service}>
+        <button type="button" disabled={working !== null || !songs.length} onClick={() => play('all', songs)} className="btn btn-main">{working === 'all' ? <Spinner /> : <Play size={20} />} Abspielen</button>
+        <button type="button" disabled={working !== null || !page || Boolean(page.error)} onClick={mix} className="btn">{working === 'mix' ? <Spinner /> : <Radio size={20} />} Mix</button>
+        <button type="button" disabled={working !== null || !songs.length} onClick={() => play('shuffle', songs, true)} className="btn">{working === 'shuffle' ? <Spinner /> : <Shuffle size={20} />} Zufällig</button>
+      </Head>
+      {!page && <ListSkeleton n={5} />}
+      {page?.error && <Message title="Das hat nicht geklappt">{page.error}</Message>}
       {songs.length > 0 && (
-        <section className="mb-6">
-          <Head title="Beliebt" />
-          <ol className="space-y-0.5">
-            {songs.slice(0, more ? 20 : 5).map((t, i) => (
-              <TrackRow key={`${t.ref}-${i}`} t={t} i={i} busy={working}
-                onPlay={() => play(i, songs.slice(i))} onNext={() => queue(`n${i}`, 'next', t)} onAdd={() => queue(`a${i}`, 'add', t)} />
-            ))}
-          </ol>
-          {songs.length > 5 && (
-            <button type="button" onClick={() => setMore((m) => !m)} className="mt-1 rounded-full px-3 py-1.5 text-body font-semibold text-fg-2 hover:text-fg">
-              {more ? 'Weniger anzeigen' : 'Mehr anzeigen'}
-            </button>
-          )}
+        <section className="mb-9">
+          <SectionHead title="Beliebt" action={songs.length > 5 && <TextButton onClick={() => setMore((m) => !m)}>{more ? 'Weniger' : 'Mehr'}</TextButton>} />
+          <ol>{songs.slice(0, more ? 20 : 5).map((t, i) => <SongRow key={`${t.ref}-${i}`} n={i + 1} item={{ ...t, id: t.ref, tracks: [t] }} onPlay={() => play(i, songs.slice(i))} />)}</ol>
         </section>
       )}
-      {page && !page.error && (
-        <>
-          <Shelf title="Alben" items={page.albums ?? []} onAction={onAction} busy={busy} />
-          <Shelf title="Singles & EPs" items={page.singles ?? []} onAction={onAction} busy={busy} />
-        </>
-      )}
+      <Shelf title="Alben" items={page?.albums} />
+      <Shelf title="Singles und EPs" items={page?.singles} />
     </div>
   );
 }
 
+/** The head of an artist, album or playlist page: cover, name, what to do. */
+export function Head({ cover, round = false, title, kind, service, sub, children }) {
+  return (
+    <header className="mb-8 md:flex md:items-end md:gap-7">
+      <Cover big src={cover} title={title} round={round} size="h-44 w-44 md:h-52 md:w-52" />
+      <div className="mt-5 min-w-0 md:mt-0">
+        <h1 className="line-clamp-3 text-title font-bold tracking-tight">{title}</h1>
+        <p className="mt-1 flex items-center gap-1.5 text-body text-fg-2"><SourceBadge service={service} /><span className="truncate">{[kind, sub].filter(Boolean).join(' · ')}</span></p>
+        <div className="mt-4 flex flex-wrap gap-2">{children}</div>
+      </div>
+    </header>
+  );
+}

@@ -6,7 +6,7 @@ import { apiGet, apiPost, artUrl } from '../lib/api.js';
 import { ownerUser, useOwner } from '../lib/owner.js';
 import { useLongPress } from '../lib/gestures.js';
 import { Sheet } from './Controls.jsx';
-import { Eq } from './Home.jsx';
+import { Eq } from './ui.jsx';
 import { ListSkeleton } from './MusicParts.jsx';
 import { Check, Chevron, Close, More, Play, PlayNext, Plus, Refresh, Star } from './Icons.jsx';
 

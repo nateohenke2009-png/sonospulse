@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Crown, Link } from './Icons.jsx';
+import { Spinner } from './ui.jsx';
 import { dismissSuggestion, dismissedSuggestions, suggestVerbuende } from '../lib/verbundSuggest.js';
 
 const WHY = {
@@ -39,59 +39,15 @@ export default function VerbundSuggestions({ speakers, scenes, house, command, o
     setHidden(dismissedSuggestions());
   };
 
-  // one card for all suggestions: the explanation once on top, then one compact block per suggestion
-  return (
-    <div className="rounded-md bg-accent/[0.08] p-4">
-      <div className="flex items-center gap-2">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-fill-2 text-fg"><Link size={16} /></span>
-        <div className="min-w-0">
-          <div className="font-semibold">{list.length === 1 ? 'Vorschlag: Verbund' : `${list.length} Vorschläge: Verbund`}</div>
-          <div className="text-meta text-fg-2">Zählt wie ein Raum – eine Musik, ein Regler, spielt immer zusammen.</div>
-        </div>
-      </div>
-      <div className="mt-3 flex flex-col divide-y divide-line">
-        {list.map((s) => {
-          const why = s.reasons.map((r) => WHY[r]).filter(Boolean).join(' und ');
-          return (
-            <div key={s.key} className="py-3 first:pt-0 last:pb-0">
-              <div className="flex items-baseline justify-between gap-2">
-                <div className="truncate text-row font-semibold">
-                  {s.verbund ? <>+ zu „{s.name}“</> : <>„{s.name}“</>}
-                </div>
-                <div className="shrink-0 text-meta tabular-nums text-fg-2">
-                  {s.verbund ? `+${s.add.length}` : `${s.members.length} Räume`}
-                </div>
-              </div>
-              <div className="mt-0.5 text-meta text-fg-2">{why[0]?.toUpperCase() + why.slice(1)}</div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {s.members.map((uid) => {
-                  const isNew = s.add.includes(uid);
-                  return (
-                    <span key={uid} className={`chip px-2.5 py-1 text-meta ${isNew ? 'bg-fill text-fg' : 'bg-fill text-fg-2'}`}>
-                      {uid === s.coordinator && <Crown size={12} className="text-fg" />}
-                      {nameOf(uid)}
-                    </span>
-                  );
-                })}
-              </div>
-              <div className="mt-2.5 flex gap-2">
-                <button type="button" disabled={!!busy} onClick={() => accept(s)}
-                  className="flex-1 rounded-md bg-fill-2 px-3 py-2 text-body font-semibold text-page transition disabled:opacity-50">
-                  {busy === s.key ? 'Lege an …' : s.verbund ? 'Dazunehmen' : 'Anlegen'}
-                </button>
-                <button type="button" disabled={!!busy} onClick={() => onEdit(s)}
-                  className="rounded-md bg-fill px-3 py-2 text-body font-semibold transition hover:bg-fill ">
-                  Anpassen
-                </button>
-                <button type="button" disabled={!!busy} onClick={() => dismiss(s)} aria-label={`Vorschlag „${s.name}“ ausblenden`}
-                  className="rounded-md px-2.5 py-2 text-body font-medium text-fg-2 transition hover:text-fg">
-                  Nein danke
-                </button>
-              </div>
-            </div>
-          );
-        })}
+  return list.map((s) => (
+    <div key={s.key} className="mb-4 rounded-md bg-fill p-4">
+      <p className="text-row font-semibold">{s.verbund ? `${s.add.map(nameOf).join(' und ')} zu „${s.name}“ dazunehmen?` : `Aus ${s.members.length} Lautsprechern den Raum „${s.name}“ machen?`}</p>
+      <p className="mt-0.5 text-body text-fg-2">{s.members.map(nameOf).join(', ')} {s.reasons.map((r) => WHY[r]).filter(Boolean).join(' und ')}. Zusammen haben sie einen Regler und spielen immer dasselbe.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" disabled={Boolean(busy)} onClick={() => accept(s)} className="btn btn-main">{busy === s.key && <Spinner />} {s.verbund ? 'Dazunehmen' : 'Anlegen'}</button>
+        <button type="button" disabled={Boolean(busy)} onClick={() => onEdit(s)} className="btn bg-fill-2">Anpassen</button>
+        <button type="button" disabled={Boolean(busy)} onClick={() => dismiss(s)} className="btn bg-transparent text-fg-2">Nein danke</button>
       </div>
     </div>
-  );
+  ));
 }

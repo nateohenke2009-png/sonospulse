@@ -253,7 +253,7 @@ export default function App() {
       <InfoSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} connected={connected}
         command={command} onError={onError} tabletMode={tabletMode} setTabletMode={setTabletMode} />
       <SetupWizard open={setupOpen} onClose={() => setSetupOpen(false)} state={state} onError={onError} />
-      <Screensaver enabled={tabletMode} np={np} groupName={activeGroup?.name} lyrics={lyrics} clockOffset={clockOffset}
+      <Screensaver enabled={tabletMode} np={np} lyrics={lyrics} clockOffset={clockOffset}
         state={state} command={command} onError={onError} />
 
       {volHud && (

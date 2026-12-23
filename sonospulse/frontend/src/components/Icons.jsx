@@ -142,3 +142,4 @@ export const Walk = ({ size = 20, ...p }) => (
 );
 export const Grip = ({ size = 20, ...p }) => (<svg {...stroke(size, p)}><path d="M5 9h14M5 15h14" /></svg>);
 export const PersonIcon = ({ size = 20, ...p }) => (<svg {...stroke(size, p)}><circle cx="12" cy="8" r="3.6" /><path d="M5 20c.6-3.700 3.400-5.600 7-5.600s6.400 1.900 7 5.600" /></svg>);
+export const Pencil = ({ size = 20, ...p }) => (<svg {...stroke(size, p)}><path d="M4 20l1-4.500L16.500 4a1.800 1.800 0 0 1 2.600 0l.9.9a1.800 1.800 0 0 1 0 2.600L8.500 19 4 20zM14.500 6l3.500 3.500" /></svg>);
