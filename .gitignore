@@ -9,3 +9,6 @@ __pycache__/
 /android/app/build/
 /android/build/
 /android/.gradle/
+
+# Preview data (recorded from a real household) stays out of the repo
+mock-data/
