@@ -301,7 +301,9 @@ Passt ein Raum zu einem schon angelegten Verbund, heißt der Vorschlag **Dazuneh
   Das geht nur mit SonosPulse-Musik (Spotify, YouTube, YouTube Music, Warteschlange), nicht mit Sonos-Favoriten.
   Ein Verbund bleibt in einem System.
 - **Fernseher zuerst:** Läuft im Heimkino der Fernseher, schickt SonosPulse dort **nichts** hin – keine Musik,
-  kein Stopp, kein Pause/Weiter, keine automatische Lautstärke. Ist er aus, spielt das Heimkino von selbst wieder mit.
+  kein Stopp, kein Pause/Weiter, keine automatische Lautstärke. In der Raumliste steht dann „Fernseher läuft“, und
+  dazuschalten lässt sich der Raum erst wieder, wenn er aus ist (je nach Fernseher bis zu 10 Minuten später).
+  Spielte er vorher schon mit, macht er danach von selbst weiter.
   Den TV-Ton in die S1-Räume schicken geht nicht (das sperrt Sonos).
 - Das Hauptsystem ist das mit den meisten Lautsprechern; Sonos-Favoriten kommen von dort.
 - (2.28 hatte so einen Lautsprecher nur als „Mitspieler“ im Verbund – das braucht es seit 2.29 nicht mehr.)

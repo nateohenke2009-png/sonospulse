@@ -158,6 +158,8 @@ class PlaybackRouter:
             (u for u in v["members"] if u in speakers), None)
         if not vc:
             return
+        if self._tv_on(coord):
+            return  # 3.0.2: the TV plays there – nobody joins it
         g = self.sonos.groups.get(coord or "")
         foreign_rooms = bool(g and any(u not in v["members"] for u in g.members))
         # keep a mixed group's coordinator; otherwise prefer the Verbund's (wired) coordinator
@@ -302,7 +304,7 @@ class PlaybackRouter:
         if event == "volume" and self.settings.sync_source_volume and self.source == source and st.volume is not None:
             since = time.monotonic() - self._activated_at.get(source, time.monotonic())
             coord = self.active_group
-            if since > SOURCE_VOLUME_GRACE_S and coord:
+            if since > SOURCE_VOLUME_GRACE_S and coord and not self._tv_on(coord):
                 self.sonos.set_group_volume(coord, st.volume)
         self.notify()
 
@@ -558,6 +560,16 @@ class PlaybackRouter:
             await self._move_stream(self._streaming_on, new)
         self.notify()
 
+    def _tv_on(self, uid: str | None) -> bool:
+        check = getattr(self.sonos, "tv_on", None)
+        return bool(uid and check and check(uid))
+
+    async def _refuse_tv(self, uid: str) -> None:
+        """3.0.2: the TV plays in that room -> say so before anything changes."""
+        check = getattr(self.sonos, "refuse_tv", None)
+        if check:
+            await check(uid)
+
     async def set_member(self, coord: str, uid: str, member: bool | None = None) -> None:
         g = self.sonos.groups.get(coord)
         if not g:
@@ -572,6 +584,7 @@ class PlaybackRouter:
             same = getattr(self.sonos, "require_same_system", None)  # 2.29: S1 + S2 cannot be grouped
             if same:
                 same(uid, coord)  # checked before anything ends
+            await self._refuse_tv(uid)
             if self.zone_joins:  # 2.21.3: the room's own zone music ends, it plays along here now
                 await self.zone_joins(uid, coord)
             await self.sonos.join(uid, coord)
@@ -633,6 +646,8 @@ class PlaybackRouter:
         if not members:
             raise KeyError("keiner der Räume dieser Szene ist erreichbar")
         coord = sc["coordinator"] if sc["coordinator"] in speakers else members[0]
+        if speakers[coord].group == coord:
+            await self._refuse_tv(coord)  # 3.0.2: the scene would be built around a running TV
         if sc["verbund"]:
             # Verbund: assemble (rooms added on top stay), then control it
             await self._join_verbund_members(sc, coord, exact=False)
@@ -640,7 +655,7 @@ class PlaybackRouter:
             await self.sonos.set_group_members(coord, members, exact=True)
             await self.sonos.poll()
             for uid, vol in sc["volumes"].items():
-                if uid in speakers:
+                if uid in speakers and not self._tv_on(uid):
                     self.sonos.set_volume(uid, vol)
         for uid in members:
             self._manual_removed.pop(uid, None)
@@ -653,7 +668,9 @@ class PlaybackRouter:
 
     async def scene_volume(self, scene_id: str, volume: int, phase: str | None = None) -> dict:
         sc = self.scenes.get(scene_id)
-        return self.sonos.scale_volume(f"scene:{scene_id}", sc["members"], volume, phase)
+        # 3.0.2: a room whose TV plays keeps its volume (alone it is the room somebody is turning right now)
+        members = [u for u in sc["members"] if not self._tv_on(u)] or sc["members"]
+        return self.sonos.scale_volume(f"scene:{scene_id}", members, volume, phase)
 
     async def _set_link(self, coord: str, uid: str, member: bool | None) -> bool:
         """2.29: Sonos cannot group rooms of two systems (S1 + S2). Such a room plays along through SonosPulse
@@ -666,7 +683,8 @@ class PlaybackRouter:
         want = (at != coord) if member is None else bool(member)
         if cross:
             if want:
-                if self.zone_joins and not self.sonos.tv_on(uid):  # its own zone music ends, like a real join
+                await self._refuse_tv(uid)  # 3.0.2: its TV plays -> nothing happens
+                if self.zone_joins:  # its own zone music ends, like a real join
                     await self.zone_joins(uid, coord)
                 await links.link(uid, coord)
             elif at is not None:
@@ -688,6 +706,7 @@ class PlaybackRouter:
                 self.sonos.require_same_system(first, target)
             # 2.29: a Verbund of the other Sonos system: together in its own system, playing along through SonosPulse
             vc = sc["coordinator"] if sc["coordinator"] in self.sonos.speakers else first
+            await self._refuse_tv(vc)
             await self.sonos.set_group_members(vc, sc["members"], exact=False)
             await self.sonos.poll()
             await self.links.link(vc, target)
@@ -711,14 +730,15 @@ class PlaybackRouter:
 
     async def group_all(self, uid: str | None = None) -> None:
         coord = self.group_of(uid)
-        await self.sonos.group_all(coord)
+        tv = await self.sonos.group_all(coord) or ()  # 3.0.2: rooms left alone because their TV plays
         same = getattr(self.sonos, "same_system", None)
         # 2.6.4: "calibrate" – every room starts at the coordinator's volume, then free to adjust
-        self._align_volumes(coord, [u for u in self.sonos.speakers if same is None or same(u, coord)])
+        self._align_volumes(coord, [u for u in self.sonos.speakers if (same is None or same(u, coord)) and u not in tv])
         if self.links is not None and same is not None:  # 2.29: the other Sonos system plays along too
             for gid in list(self.sonos.groups):
-                if not same(gid, coord) and self.links.linked_to(gid) != coord:
-                    with contextlib.suppress(Exception):
+                # 3.0.2: also a room that plays along already – it starts at the group's volume like all others
+                if not same(gid, coord):
+                    with contextlib.suppress(Exception):  # e.g. its TV plays: it stays as it is
                         await self.links.link(gid, coord)
 
     def _align_volumes(self, coord: str, uids: list[str]) -> None:

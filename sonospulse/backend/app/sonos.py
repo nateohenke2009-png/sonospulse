@@ -214,6 +214,13 @@ def is_tv_uri(uri: str) -> bool:
     return (uri or "").lower().startswith("x-sonos-htastream")
 
 
+# 3.0.2: what a soundbar hears at its TV input (HTAudioIn). Seen on the Playbase over ten days: 0 / 21 = no signal at
+# all, the TV is off (the Sonos leaves the TV input about ten minutes later). "No audio" (22, 33554454) is not enough:
+# a film on pause was silent for seven minutes and went on – so that still counts as the TV.
+TV_NO_SIGNAL = (0, 21)
+TV_OFF_AFTER_S = 30.0  # right after the TV is switched on the signal may still be missing for some seconds
+
+
 class TvPlaying(ValueError):
     """2.29: the room's TV plays – SonosPulse sends it nothing (no music, no pause, no next)."""
 
@@ -349,6 +356,7 @@ class SonosManager:
         self._bonds_dirty = True
         self._models: dict[str, str] = {}
         self._drags: dict[str, _GroupDrag] = {}
+        self._tv_silent: dict[str, float] = {}  # 3.0.2: soundbar on its TV input -> without any signal since
         self.volume = VolumeCoalescer(self._send_volume)
         self.last_error: str | None = None
         self.last_poll_ok = 0.0
@@ -575,6 +583,51 @@ class SonosManager:
         g = self.groups.get(sp.group) if sp else None
         return bool(g and is_tv_uri(g.uri) and g.transport in ("PLAYING", "TRANSITIONING"))
 
+    def _tv_plays(self, uid: str, z, uri: str, state: str | None) -> bool:
+        """3.0.2 (blocking – runs in the executor): the soundbar `uid` plays its TV. The TV input alone is not enough:
+        without a signal for a while the TV is off and the room is free. Unreadable -> the TV plays (careful)."""
+        if not is_tv_uri(uri) or state not in ("PLAYING", "TRANSITIONING"):
+            self._tv_silent.pop(uid, None)
+            return False
+        try:
+            code = int(z.deviceProperties.GetZoneInfo()["HTAudioIn"])
+        except Exception as exc:  # noqa: BLE001
+            log.debug("TV signal of %s unreadable: %s", uid, exc)
+            code = None
+        if code not in TV_NO_SIGNAL:
+            self._tv_silent.pop(uid, None)
+            return True
+        now = time.monotonic()
+        return now - self._tv_silent.setdefault(uid, now) < TV_OFF_AFTER_S
+
+    async def tv_now(self, uid: str) -> bool:
+        """3.0.2: does the TV play in this room's group right now? Asked before anything changes there, so it is read
+        fresh – the last poll may be some seconds old. Only soundbars are asked, other rooms cost nothing."""
+        if self.tv_on(uid):
+            return True
+        sp = self.speakers.get(uid)
+        lead = (sp.group or uid) if sp else uid
+        g = self.groups.get(lead)
+        members = g.members if g else [uid]
+        if lead not in self.zones or not any(u in self.speakers and self.speakers[u].is_soundbar for u in members):
+            return False
+        z = self.zones[lead]
+
+        def _do() -> bool:
+            uri = z.get_current_track_info().get("uri") or z.get_current_media_info().get("uri") or ""
+            return self._tv_plays(lead, z, uri, z.get_current_transport_info().get("current_transport_state"))
+
+        try:
+            return await self.call(_do)
+        except Exception as exc:  # noqa: BLE001 – not reachable: the last poll counts
+            log.debug("TV check of %s failed: %s", uid, exc)
+            return False
+
+    async def refuse_tv(self, uid: str) -> None:
+        """3.0.2: the TV plays in this room -> it stays exactly as it is."""
+        if await self.tv_now(uid):
+            raise self._tv_error(uid)
+
     def _tv_error(self, uid: str) -> TvPlaying:
         sp = self.speakers.get(uid)
         return TvPlaying(f"In „{sp.name if sp else uid}“ läuft gerade der Fernseher – SonosPulse schickt dort "
@@ -669,8 +722,11 @@ class SonosManager:
                 "station": channel,
             }
             if is_tv_uri(gs.uri):  # 2.29.1: the TV input reports the soundbar's id as title – it is the TV
-                gs.track = {"title": "Fernseher", "artist": "", "album": "", "cover": "", "position": 0,
-                            "duration": 0, "station": "", "tv": True}
+                tv = await self.call(self._tv_plays, gs.id, z, gs.uri, gs.transport)
+                if not tv:  # 3.0.2: only the input is selected, the TV is off -> nothing plays here
+                    gs.transport = "STOPPED"
+                gs.track = {"title": "Fernseher" if tv else "", "artist": "", "album": "", "cover": "", "position": 0,
+                            "duration": 0, "station": "", "tv": tv}
 
         await asyncio.gather(
             *(read_speaker(uid) for uid in self.zones if uid in self.speakers),
@@ -855,7 +911,7 @@ class SonosManager:
             ti = z.get_current_track_info()
             uri = ti.get("uri") or z.get_current_media_info().get("uri") or ""
             state = z.get_current_transport_info().get("current_transport_state")
-            if is_tv_uri(uri) and state in ("PLAYING", "TRANSITIONING"):
+            if self._tv_plays(coord_uid, z, uri, state):
                 raise self._tv_error(coord_uid)  # 2.29: read fresh – never cut into the TV
             if marker in uri:
                 if state != "PLAYING":
@@ -878,7 +934,7 @@ class SonosManager:
         def _do() -> str:
             cur = z.get_current_track_info().get("uri") or z.get_current_media_info().get("uri") or ""
             state = z.get_current_transport_info().get("current_transport_state")
-            if is_tv_uri(cur) and state in ("PLAYING", "TRANSITIONING"):
+            if self._tv_plays(coord_uid, z, cur, state):
                 raise self._tv_error(coord_uid)
             if cur == uri and state == "PLAYING":
                 return "already"
@@ -1108,6 +1164,8 @@ class SonosManager:
         if uid == coord_uid:
             return
         self.require_same_system(uid, coord_uid)
+        if self.speakers[uid].group != coord_uid:
+            await self.refuse_tv(uid)
         await self.call(self.zone(uid).join, self.zone(coord_uid))
         await self._after_topology_change()
 
@@ -1281,18 +1339,24 @@ class SonosManager:
                  self.speakers.get(new, SpeakerState(new, new, "")).name, old)
         return snap
 
-    async def group_all(self, coord_uid: str) -> None:
+    async def _tv_rooms(self, uids) -> set[str]:
+        uids = list(uids)
+        return {u for u, tv in zip(uids, await asyncio.gather(*(self.tv_now(u) for u in uids))) if tv}
+
+    async def group_all(self, coord_uid: str) -> set[str]:
+        """Returns the rooms that stay as they are because their TV plays (3.0.2)."""
         coord = self.zone(coord_uid)
-        results = await asyncio.gather(
-            *(self.call(z.join, coord) for uid, z in self.zones.items()
-              if uid != coord_uid and self.speakers.get(uid) and self.speakers[uid].group != coord_uid
-              and self.same_system(uid, coord_uid)),  # 2.29: "alle Räume" = all rooms of that Sonos system
-            return_exceptions=True,
-        )
+        # 2.29: "alle Räume" = all rooms of that Sonos system
+        rooms = [u for u in self.zones if u != coord_uid and self.speakers.get(u)
+                 and self.speakers[u].group != coord_uid and self.same_system(u, coord_uid)]
+        tv = await self._tv_rooms(rooms)
+        results = await asyncio.gather(*(self.call(self.zones[u].join, coord) for u in rooms if u not in tv),
+                                       return_exceptions=True)
         for r in results:
             if isinstance(r, Exception):
                 log.warning("group all: %s", r)
         await self._after_topology_change()
+        return tv
 
     async def ungroup_all(self) -> None:
         tasks = []
@@ -1310,11 +1374,14 @@ class SonosManager:
 
         exact=True  -> rooms currently in that group but not in `members` are removed (scenes)
         exact=False -> only missing rooms are added (Verbund: keep rooms the user added on top)
+        3.0.2: a room of another group whose TV plays is left out – it stays as it is.
         Returns the uids that were newly joined.
         """
         coord = self.zone(coord_uid)
         wanted = {u for u in members if u in self.zones and self.same_system(u, coord_uid)} | {coord_uid}
         sp = self.speakers[coord_uid]
+        wanted -= await self._tv_rooms(u for u in wanted if u in self.speakers
+                                       and self.speakers[u].group != (sp.group or coord_uid))
         left = sp.group if sp.group and sp.group != coord_uid else None
         if left:
             await self.call(coord.unjoin)  # leave a foreign group first, become standalone

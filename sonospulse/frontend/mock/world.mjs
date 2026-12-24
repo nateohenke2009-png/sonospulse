@@ -33,6 +33,7 @@ export class World {
     this.spotify = false;
     this.recentVideos = copy(this.data['video/me?user=nate'] ?? { user: 'nate', resume: [], saved: [], now: [] });
     this.links = [];
+    this.tv = null; // a room whose TV plays
     s.party = { active: false };
     this.flags = { delay: 0, fail: false, offline: false };
     const uid = (n) => s.speakers.find((x) => x.name === n)?.uid;
@@ -69,6 +70,11 @@ export class World {
       start(uid('Bad'), 40, false, 0.5);
       const tv = uid('Media Room');
       if (tv) this.links = [{ guest: tv, host: this.my, group: this.my, rooms: [tv], status: 'playing', offset_ms: 100, ratio: 0.8 }];
+    }
+    if (name === 'fernseher' || name === 'fernseher-gruppe') {
+      start(this.my, 6);
+      this.tv = uid('Media Room');
+      if (name === 'fernseher-gruppe') this.links = [{ guest: this.tv, host: this.my, group: this.my, rooms: [this.tv], status: 'tv', offset_ms: 0, ratio: 1 }];
     }
     if (name === 'lang') {
       start(this.my, 0);
@@ -168,8 +174,8 @@ export class World {
       return {
         id: g.id, name: g.members.length > 1 ? `${lead?.name} + ${g.members.length - 1}` : lead?.name, members: [...g.members],
         volume: this.avg(g.members), muted: g.members.every((u) => this.sp(u)?.muted), uri: '', play_mode: '',
-        transport: np.playing ? 'PLAYING' : np.title ? 'PAUSED_PLAYBACK' : 'STOPPED',
-        track: { title: np.title, artist: np.artist, album: np.album, cover: np.cover, position: 0, duration: 0, station: '' },
+        transport: np.playing || g.id === this.tv ? 'PLAYING' : np.title ? 'PAUSED_PLAYBACK' : 'STOPPED',
+        track: g.id === this.tv ? { title: 'Fernseher', artist: '', album: '', cover: '', position: 0, duration: 0, station: '', tv: true } : { title: np.title, artist: np.artist, album: np.album, cover: np.cover, position: 0, duration: 0, station: '' },
         linked: this.links.filter((l) => l.group === g.id).flatMap((l) => l.rooms),
       };
     });
@@ -234,6 +240,7 @@ export class World {
       case 'speaker_mute': this.sp(a.uid).muted = a.mute; break;
       case 'group_mute': this.groupOf(a.coordinator)?.members.forEach((u) => { this.sp(u).muted = a.mute; }); break;
       case 'set_member': {
+        if (a.member && a.uid === this.tv) throw new Error('In „Media Room“ läuft gerade der Fernseher – SonosPulse schickt dort nichts hin, solange er an ist.');
         if (this.sp(a.uid)?.separate !== this.sp(a.coordinator)?.separate) {
           this.links = this.links.filter((l) => l.guest !== a.uid);
           if (a.member) this.links.push({ guest: a.uid, host: a.coordinator, group: a.coordinator, rooms: [a.uid], status: 'playing', offset_ms: 0, ratio: 1 });

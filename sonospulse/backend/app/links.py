@@ -9,6 +9,7 @@ Only SonosPulse music travels this way (Spotify, YouTube, YouTube Music, the que
 
 The TV comes first: while the guest's TV plays (Playbase / Beam / Arc TV input) SonosPulse sends it nothing at all –
 no music, no stop, no volume. Once the TV is off and the group plays, the guest joins again by itself.
+3.0.2: a room whose TV plays cannot be added at all (link refuses), it stays exactly as it is.
 """
 from __future__ import annotations
 
@@ -257,6 +258,7 @@ class SystemLinks:
         self._last_play[guest] = time.monotonic()
         name = self.sonos.speakers[guest].name
         try:
+            await self.sonos.refuse_tv(guest)  # 3.0.2: before the volume – the TV may have started since the last poll
             self._set_volume(guest, lead, self._target(guest, hg))
             # 2.29.4: muted on its own already -> it stays the guest's mute (not unmuted again when the music ends)
             if self._muted(hg) and not self._muted(self.sonos.groups.get(lead)):
@@ -296,6 +298,8 @@ class SystemLinks:
         else:
             target = self._target(guest, hg)
             if abs(gv - target) >= 1 and not (recent and sent and sent[0] == target):
+                if await self.sonos.tv_now(guest):  # 3.0.2: switched on since the last poll – hands off
+                    return
                 self._set_volume(guest, lead, target)
         gg = self.sonos.groups.get(lead)
         if self._muted(hg) and not self._muted(gg):
@@ -314,6 +318,7 @@ class SystemLinks:
             raise ValueError("same Sonos system – group normally")
         if self.guest_for(coord):
             raise ValueError(f"„{self.sonos.speakers[coord].name}“ spielt selbst schon bei einer anderen Gruppe mit.")
+        await self.sonos.refuse_tv(uid)  # 3.0.2: the TV plays there -> nothing happens
         async with self._lock:
             guest = self.guest_for(uid) or uid
             for other in self.guests_of(self._lead(guest)):  # it was a host itself: its guests now follow the new group

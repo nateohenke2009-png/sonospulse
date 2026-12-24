@@ -27,7 +27,7 @@ export function allRooms(state) {
     out.push({
       key, name, uid, verbund, speaker, group, members, link,
       now,
-      tv: Boolean(group?.track?.tv) && !linked,
+      tv: Boolean(group?.track?.tv), // its TV plays: the room stays as it is
       volume: verbund ? verbund.volume ?? 0 : speaker?.volume ?? 0,
       muted: members.length > 0 && members.every((m) => m.muted),
       inMine: mineKeys.has(key) || linked,

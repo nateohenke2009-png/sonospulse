@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.2 – Der Fernseher hat Vorrang
+- **Läuft in einem Raum der Fernseher, passiert dort nichts:** Er kommt nicht in die Gruppe, der TV-Ton läuft weiter
+  und die Lautstärke bleibt gleich. Das gilt beim Dazuschalten, bei „Überall spielen“, „Musik mitnehmen“, Szenen und
+  gemeinsamer Lautstärke. In der Raumliste steht dann „Fernseher läuft“ statt +.
+- **Sonst spielt der Raum gleich laut mit.** Auch „Überall spielen“ stellt einen Raum des anderen Sonos-Systems (S2)
+  jetzt wieder auf die Lautstärke der Gruppe, wenn er vorher leiser oder stumm mitlief.
+- **Fernseher aus, aber der TV-Eingang noch gewählt:** Meldet die Soundbar kein Signal mehr, ist der Raum nach
+  30 Sekunden frei. Meldet sie nur Stille (Film auf Pause oder Fernseher im Standby), wartet SonosPulse, bis die
+  Soundbar selbst umschaltet. Das dauert bis zu 10 Minuten.
+
 ## 3.0.1 – Musik mitnehmen landet im richtigen Raum
 - **Fix:** Verließen mehrere Räume kurz nacheinander die Gruppe und zuletzt der führende, konnte die Musik in einem
   Raum weiterspielen, der eben erst herausgenommen wurde. Das betraf vor allem „Musik mitnehmen“ aus einer großen

@@ -15,7 +15,7 @@ import { allRooms, canMoveHere, roomActions } from '../lib/rooms.js';
 function status(r) {
   if (r.offline) return 'Nicht erreichbar';
   if (r.linked) return linkText(r.link);
-  if (r.tv) return 'Fernseher';
+  if (r.tv) return 'Fernseher läuft';
   const { now } = r;
   if (now.title && (now.playing || now.paused)) return `${now.paused ? 'Pause · ' : ''}${now.title}${now.artist ? ` · ${now.artist}` : ''}`;
   return r.muted ? 'Stumm' : ''; // a dark window says it already
@@ -38,8 +38,12 @@ function TogetherRow({ r, busy, alone, onOpen, onLeave, onVolume }) {
         <span className={`min-w-0 truncate text-row font-semibold ${r.muted ? 'text-fg-2' : ''}`}>{r.name}</span>
         {r.muted && <Muted size={16} className="shrink-0 text-fg-2" />}
       </button>
-      <VolumeSlider value={r.volume} label={`Lautstärke ${r.name}`} disabled={r.link?.status === 'tv'} onChange={onVolume} />
-      <span className="w-7 shrink-0 text-right text-body tabular-nums text-fg-2">{r.volume}</span>
+      {r.tv ? <span className="min-w-0 flex-1 truncate text-body text-fg-2">Fernseher läuft</span> : (
+        <>
+          <VolumeSlider value={r.volume} label={`Lautstärke ${r.name}`} onChange={onVolume} />
+          <span className="w-7 shrink-0 text-right text-body tabular-nums text-fg-2">{r.volume}</span>
+        </>
+      )}
       {!alone && (
         <button type="button" aria-label={`${r.name} herausnehmen`} disabled={Boolean(busy)} onClick={onLeave}
           className="btn-icon -mr-3 h-11 w-11 text-fg-2">{busy === r.key ? <Spinner /> : <Close size={18} />}</button>
@@ -59,7 +63,7 @@ function OtherRow({ r, busy, onOpen, onJoin }) {
           {status(r) && <span className="block truncate text-meta text-fg-2">{status(r)}</span>}
         </span>
       </button>
-      {!r.offline && (
+      {!r.offline && !r.tv && (
         <button type="button" aria-label={`${r.name} dazuschalten`} disabled={Boolean(busy)} onClick={onJoin}
           className="btn-icon -mr-3 h-11 w-11">{busy === r.key ? <Spinner /> : <Plus size={22} />}</button>
       )}
@@ -76,13 +80,14 @@ function RoomDetail({ room, state, command, onError, onClose, onDone, onSettings
   const { now } = room;
   const myRoom = allRooms(state).find((x) => x.mine);
   const group = state.groups.find((g) => g.id === state.active_group);
-  const has = now.title && (now.playing || now.paused);
+  const has = !room.tv && now.title && (now.playing || now.paused);
   const go = (key, fn) => run(key, async () => { await fn(); onDone(); });
   const casts = room.verbund ? (state?.casts?.devices ?? []).filter((d) => d.verbund === room.verbund.id) : [];
   const chips = room.members.length === 1 ? bondChips(room.speaker) : [];
   const shiftLink = (d) => run('offset', () => command('link_offset', { uid: room.link.guest, offset_ms: (room.link.offset_ms ?? 0) + d }));
   return (
     <Sheet open onClose={onClose} title={room.name}>
+      {room.tv && <p className="mb-2 text-body text-fg-2">Fernseher läuft. Musik geht hier wieder, sobald er aus ist.</p>}
       {has && (
         <div className="mb-2 flex items-center gap-3">
           <Cover src={now.cover} size="h-14 w-14" />
@@ -109,7 +114,7 @@ function RoomDetail({ room, state, command, onError, onClose, onDone, onSettings
           <ActionRow icon={<Walk />} busy={busy === 'move'} disabled={Boolean(busy)} onClick={() => go('move', () => act.moveHere(room))}
             hint="Alle anderen Räume dieser Gruppe werden still">Musik hierher mitnehmen</ActionRow>
         )}
-        {!room.inMine && !room.offline && group && (
+        {!room.inMine && !room.offline && !room.tv && group && (
           <ActionRow icon={<Plus size={20} />} busy={busy === 'join'} disabled={Boolean(busy)} onClick={() => go('join', () => act.join(room))}>
             Mit {myRoom?.name ?? group.name} zusammen spielen
           </ActionRow>
@@ -238,7 +243,7 @@ export default function RoomList({ state, command, onError, solo = false, setSol
       ))}
 
       <div className="flex flex-wrap gap-2">
-        {others.some((r) => !r.offline) && (
+        {others.some((r) => !r.offline && !r.tv) && (
           <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => run('all', () => command('group_all'))}>{busy === 'all' ? <Spinner /> : <Plus />} Überall spielen</button>
         )}
         {together && (

@@ -2034,6 +2034,13 @@ async def _links():
             g = self.groups[self.speakers[uid].group]
             return is_tv_uri(g.uri) and g.transport == "PLAYING"
 
+        async def tv_now(self, uid):
+            return self.tv_on(uid)
+
+        async def refuse_tv(self, uid):
+            if self.tv_on(uid):
+                raise TvPlaying("tv")
+
         def group_volume(self, c):
             return max(self.speakers[u].volume for u in self.groups[c].members)
 
@@ -2221,6 +2228,225 @@ async def _links():
     st["groups"][0]["track"] = {"title": "Song"}
     assert group_listening(st)[0]["title"] == "Song"
     print("rooms of two Sonos systems play together, TV first (2.29) ok")
+
+
+async def _tv_room():
+    """3.0.2: a room whose TV plays stays exactly as it is, on every way – without the TV it joins as loud as the rest."""
+    import time
+    from types import SimpleNamespace
+
+    from app import sonos as sonos_mod
+    from app.links import SystemLinks
+    from app.router import PlaybackRouter
+    from app.sonos import TvPlaying
+
+    TV = "x-sonos-htastream:RINCON_X:spdif"
+    PCM, SILENT, SILENT2, NO_INPUT, NOT_CONNECTED = 33554434, 33554454, 22, 21, 0
+    topo, wrote = {}, []  # uid -> coordinator; everything SonosPulse changes at a speaker
+
+    class Zone:
+        ip_address = "ip"
+        play_mode = "NORMAL"
+
+        def __init__(self, uid):
+            self.uid, self.uri, self.state, self.code, self.vol = uid, "", "STOPPED", NO_INPUT, 10
+            self.deviceProperties = SimpleNamespace(GetZoneInfo=self._info)
+
+        def _info(self):
+            if self.code is None:
+                raise OSError("timeout")
+            return {"HTAudioIn": str(self.code)}
+
+        def join(self, master):
+            wrote.append(("join", self.uid, master.uid))
+            topo[self.uid] = topo[master.uid]
+
+        def unjoin(self):
+            wrote.append(("unjoin", self.uid))
+            topo[self.uid] = self.uid
+
+        def get_current_track_info(self):
+            return {"uri": self.uri, "title": "RINCON_X" if self.uri == TV else "Song"}
+
+        def get_current_media_info(self):
+            return {}
+
+        def get_current_transport_info(self):
+            return {"current_transport_state": self.state}
+
+        def play_uri(self, uri, title=""):
+            wrote.append(("play", self.uid, uri))
+            self.uri, self.state = uri, "PLAYING"
+
+        def stop(self):
+            wrote.append(("stop", self.uid))
+            self.state = "STOPPED"
+
+        volume = property(lambda self: self.vol)
+        mute = False
+
+        @property
+        def all_groups(self):
+            mine = [u for u in topo if hh[u] == hh[self.uid]]
+            return [SimpleNamespace(coordinator=zones[c], members=[zones[u] for u in mine if topo[u] == c])
+                    for c in mine if topo[c] == c]
+
+    hh = {"BAD": "S1", "KUECHE": "S1", "BAR": "S1", "HK": "S2"}  # BAR / HK: soundbars with a TV
+    zones = {u: Zone(u) for u in hh}
+    topo.update({u: u for u in hh})
+
+    with tempfile.TemporaryDirectory() as d:
+        st = Settings(data_dir=d, lan_ip="10.0.0.1")
+        mgr = SonosManager(st, on_change=lambda: None)
+        mgr.zones, mgr.household, mgr.household_of = dict(zones), "S1", dict(hh)
+        mgr.speakers = {u: SpeakerState(u, u.title(), "ip", volume=10, group=u, is_soundbar=u in ("BAR", "HK")) for u in hh}
+        mgr._after_topology_change = mgr.poll
+
+        def submit(uid, value):
+            wrote.append(("vol", uid, value))
+            zones[uid].vol = value
+
+        mgr.volume = SimpleNamespace(submit=submit, busy=lambda _u: False)
+        links = SystemLinks(st, mgr, None, lambda: None)
+        bridge = SimpleNamespace(state=SimpleNamespace(playing=False, loading=False), senders=[])
+        router = PlaybackRouter(st, mgr, FakeMuxer(), bridge, bridge, lambda: None)
+        router.links, router.active_speaker = links, "BAD"
+        ended = []
+
+        async def zone_joins(uid, _coord):
+            ended.append(uid)
+
+        router.zone_joins = zone_joins
+
+        def tv(uid, code=PCM):
+            zones[uid].uri, zones[uid].state, zones[uid].code = TV, "PLAYING", code
+
+        def touched(uid):
+            return [w for w in wrote if w[1] == uid]
+
+        async def refused(job):
+            try:
+                await job
+            except TvPlaying as e:
+                assert "Fernseher" in str(e)
+                return True
+            return False
+
+        def reset():
+            wrote.clear()
+            ended.clear()
+
+        try:
+            await mgr.poll()
+            # 1. what counts as "the TV plays": sound and silence (a film on pause) do, unreadable does too
+            for code in (PCM, SILENT, SILENT2, 59, None):
+                tv("HK", code)
+                mgr._tv_silent["HK"] = time.monotonic() - 9999
+                await mgr.poll()
+                assert mgr.tv_on("HK") and await mgr.tv_now("HK"), code
+                assert mgr.groups["HK"].track["tv"] is True and mgr.groups["HK"].track["title"] == "Fernseher"
+            # no signal at all: the TV is off – but only after a while (it may just be starting)
+            for code in (NO_INPUT, NOT_CONNECTED):
+                tv("HK", PCM)
+                await mgr.poll()
+                zones["HK"].code = code
+                await mgr.poll()
+                assert mgr.tv_on("HK"), "just now without a signal: still the TV"
+                mgr._tv_silent["HK"] -= sonos_mod.TV_OFF_AFTER_S + 1
+                await mgr.poll()
+                assert not mgr.tv_on("HK") and not await mgr.tv_now("HK")
+                g = mgr.groups["HK"]
+                assert g.transport == "STOPPED" and g.track["tv"] is False and not g.track["title"], g
+                zones["HK"].code = PCM  # the TV goes on again -> at once the TV
+                assert await mgr.tv_now("HK")
+
+            # 2. adding a room whose TV plays: nothing happens at all, the other rooms play on
+            URI = st.stream_uri("10.0.0.1")
+            zones["BAD"].uri, zones["BAD"].state, zones["BAD"].vol = URI, "PLAYING", 30
+            for uid in ("HK", "BAR"):  # the other Sonos system / the same one
+                tv(uid)
+                await mgr.poll()
+                reset()
+                assert await refused(router.set_member("BAD", uid, True))
+                assert not wrote and not ended and topo[uid] == uid and not links.links, (uid, wrote)
+                assert await refused(mgr.join("BAR", "BAD")) if uid == "BAR" else True
+                # the TV went on after the last poll: read fresh, still nothing happens
+                zones[uid].state = "STOPPED"
+                await mgr.poll()
+                tv(uid)
+                assert not mgr.tv_on(uid) and await refused(router.set_member("BAD", uid, True)) and not wrote and not ended
+            await mgr.poll()
+
+            # 3. "everywhere": everybody comes, only the two TVs stay as they are
+            reset()
+            await router.group_all("BAD")
+            assert topo == {"BAD": "BAD", "KUECHE": "BAD", "BAR": "BAR", "HK": "HK"} and not links.links, topo
+            assert ("vol", "KUECHE", 30) in wrote and not touched("HK") and not touched("BAR"), wrote
+
+            # 4. scenes: a TV room is left out, keeps its volume – and is no leader for others
+            sc = router.scenes.create({"name": "Abend", "members": ["BAD", "BAR"], "coordinator": "BAD",
+                                       "volumes": {"BAD": 12, "BAR": 12, "HK": 12}})
+            reset()
+            await router.apply_scene(sc["id"])
+            assert ("vol", "BAD", 12) in wrote and not touched("BAR") and not touched("HK") and topo["BAR"] == "BAR", wrote
+            await router.scene_volume(sc["id"], 24)
+            assert ("vol", "BAD", 24) in wrote and not touched("BAR"), wrote
+            led = router.scenes.create({"name": "Kino", "members": ["BAR", "BAD"], "coordinator": "BAR"})
+            reset()
+            assert await refused(router.apply_scene(led["id"])) and not wrote
+            # rooms that hear the TV together may still leave together
+            topo["KUECHE"] = "BAR"
+            await mgr.poll()
+            assert mgr.tv_on("KUECHE")
+            await mgr.set_group_members("BAR", ["BAR", "KUECHE"])
+            assert topo["KUECHE"] == "BAR"
+
+            # 5. the TV is off, only its input is still selected -> it joins, exactly as loud as the group
+            topo["KUECHE"] = "KUECHE"
+            links.ratios["HK"] = 0.0  # its old balance: silent
+            zones["HK"].code, zones["BAD"].vol = NOT_CONNECTED, 24
+            await mgr.poll()
+            mgr._tv_silent["HK"] -= sonos_mod.TV_OFF_AFTER_S + 1
+            await mgr.poll()
+            reset()
+            await router.set_member("BAD", "HK", True)
+            assert ended == ["HK"] and links.ratios["HK"] == 1.0 and zones["HK"].vol == 24, wrote
+            assert ("play", "HK", URI) in wrote
+            await mgr.poll()
+            await links.tick()
+            assert links.status["HK"] == "playing"
+            # "everywhere" brings a room back to the group's volume even if it plays along already
+            links.ratios["HK"], zones["HK"].vol = 0.0, 0
+            links._sent["HK"] = (0, time.monotonic())
+            await mgr.poll()
+            await router.group_all("BAD")
+            assert links.ratios["HK"] == 1.0 and zones["HK"].vol == 24
+
+            # 6. it plays along, then somebody switches the TV on: louder music does not reach it, not even
+            # in the seconds before the next poll
+            await mgr.poll()
+            await links.tick()
+            tv("HK")
+            zones["BAD"].vol = mgr.speakers["BAD"].volume = 50
+            links._sent.pop("HK", None)
+            reset()
+            await links.tick()
+            assert not touched("HK"), wrote
+            links._want.pop("HK", None)
+            mgr.groups["HK"].uri = ""  # our picture is old: it thinks the stream has to be started again
+            await links.tick()
+            assert not touched("HK"), wrote
+            await mgr.poll()
+            await links.tick()
+            assert links.status["HK"] == "tv"
+            assert await refused(router.set_member("BAD", "HK", True))
+            await router.group_all("BAD")
+            assert not touched("HK") and links.links == {"HK": "BAD"}
+            await router.set_member("BAD", "HK", False)  # taking it out is fine – the TV plays on
+            assert not touched("HK") and not links.links and zones["HK"].state == "PLAYING"
+        finally:
+            mgr.executor.shutdown(wait=False)
+    print("TV plays: the room stays as it is, else as loud as the rest (3.0.2) ok")
 
 
 def test_zone_ports():
@@ -2845,6 +3071,7 @@ if __name__ == "__main__":
     test_household()
     asyncio.run(_two_systems())
     asyncio.run(_links())
+    asyncio.run(_tv_room())
     test_play_mode()
     test_zone_ports()
     test_yt_search_items()
