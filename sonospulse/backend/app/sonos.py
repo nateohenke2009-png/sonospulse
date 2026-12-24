@@ -1116,11 +1116,22 @@ class SonosManager:
         2.12.1: `avoid` = rooms that leave too (a Verbund) – the Chef role goes to a room that stays.
         2.12.2: S1 does not answer DelegateGroupCoordinationTo (the speaker hangs ~4 s). A plain unjoin is
         enough there: Sonos picks the new Chef itself and the music keeps playing (tested live). We read
-        which room it picked; if that room leaves too (`avoid`), it leaves as well until a staying room leads."""
+        which room it picked; if that room leaves too (`avoid`), it leaves as well until a staying room leads.
+        3.0.1: rooms leaving one right after the other ("Musik mitnehmen"): we only return once the topology
+        shows it, and look again before the Chef goes. Before, a room that had left a second ago still counted
+        as a member and was taken for the new Chef – the music moved into the wrong room."""
         g = self.group_of(uid)
+        if g and g.id == uid and len(g.members) > 1:
+            self._invalidate_topology()
+            with contextlib.suppress(Exception):
+                await self.poll()
+            g = self.group_of(uid)
         if not (g and g.id == uid and len(g.members) > 1):
+            old = g.id if g and g.id != uid else None
             await self.call(self.zone(uid).unjoin)
             await self._after_topology_change()
+            if old:
+                await self._gone_from(old, [uid])
             return None
         others = [u for u in g.members if u != uid]
         stay = [u for u in others if u not in avoid]
@@ -1149,9 +1160,21 @@ class SonosManager:
                      self.speakers.get(uid, SpeakerState(uid, uid, "")).name)
             return True
 
+    async def _gone_from(self, old: str, uids, tries: int = 6) -> bool:
+        """3.0.1: wait until the topology shows that these rooms left the group led by `old`."""
+        for _ in range(tries):
+            self._invalidate_topology()
+            with contextlib.suppress(Exception):
+                await self.poll()
+            if all(self.speakers[u].group != old for u in uids if u in self.speakers):
+                return True
+            await asyncio.sleep(0.3)
+        return False
+
     async def _coordinator_after(self, probe: str, left: str, tries: int = 6) -> str:
         """Coordinator of `probe` once the topology shows that `left` is gone (the speakers need a moment)."""
         for _ in range(tries):
+            self._invalidate_topology()  # 3.0.1: SoCo keeps the topology for 5 s – without this we asked the memory
             await self.poll()
             sp = self.speakers.get(probe)
             if sp and sp.group and sp.group != left:
@@ -1292,7 +1315,8 @@ class SonosManager:
         coord = self.zone(coord_uid)
         wanted = {u for u in members if u in self.zones and self.same_system(u, coord_uid)} | {coord_uid}
         sp = self.speakers[coord_uid]
-        if sp.group and sp.group != coord_uid:
+        left = sp.group if sp.group and sp.group != coord_uid else None
+        if left:
             await self.call(coord.unjoin)  # leave a foreign group first, become standalone
             current: list[str] = []
         else:
@@ -1313,6 +1337,8 @@ class SonosManager:
         if failed:
             await self._rejoin_missing(coord_uid, failed)
         await self._after_topology_change()
+        if left:
+            await self._gone_from(left, wanted)  # 3.0.1: the next command must see the group without them
         return to_join
 
     REJOIN_WAIT = 2.0

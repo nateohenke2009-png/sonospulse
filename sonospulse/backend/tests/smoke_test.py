@@ -1683,6 +1683,48 @@ async def _unjoin_s1():
     # a room that only plays along: no Chef change
     assert await mgr.unjoin("ZIMMER") is None
     assert topo["ZIMMER"] == "ZIMMER" and topo["BAD"] == "BAD"
+    # 3.0.1 "Musik mitnehmen" (live 24.12.): ANBAU leaves, right after it the Chef – the speakers show the change
+    # late. ANBAU (the first room by name) must not be taken for the new Chef: the music stays with BAD.
+    for u in topo:
+        topo[u] = "KUECHE"
+    await poll()
+    late = {"polls": 0, "topo": None}
+    real_unjoin = mgr.zones["ANBAU"].unjoin
+
+    def unjoin_late():
+        late.update(polls=2, topo=dict(topo))
+        real_unjoin()
+
+    async def poll_late():
+        now = dict(topo)
+        if late["polls"] > 0:
+            late["polls"] -= 1
+            topo.update(late["topo"])
+        await poll()
+        topo.update(now)
+
+    mgr.zones["ANBAU"].unjoin = unjoin_late
+    mgr.poll = poll_late
+    assert await mgr.unjoin("ANBAU") is None
+    assert mgr.speakers["ANBAU"].group == "ANBAU" and "ANBAU" not in mgr.groups["KUECHE"].members
+    assert await mgr.unjoin("KUECHE") == "BAD"
+    assert topo == {"KUECHE": "KUECHE", "ANBAU": "ANBAU", "BAD": "BAD", "ZIMMER": "BAD"}
+    # somebody took ANBAU out with another app a moment ago: our own list still has it – look again first
+    mgr.poll = poll
+    for u in topo:
+        topo[u] = "KUECHE"
+    await poll()
+    topo["ANBAU"] = "ANBAU"
+    assert await mgr.unjoin("KUECHE") == "BAD"
+    # a whole Verbund leaves: the next command already sees the group without it
+    mgr.zones["ANBAU"] = Zone("ANBAU")
+    mgr.zones["ANBAU"].join = lambda z: topo.update(ANBAU=topo[z.uid])
+    mgr.zones["ZIMMER"].join = lambda z: topo.update(ZIMMER=topo[z.uid])
+    for u in topo:
+        topo[u] = "KUECHE"
+    await poll()
+    await mgr.set_group_members("ANBAU", ["ANBAU", "ZIMMER"])
+    assert mgr.groups["KUECHE"].members == ["KUECHE", "BAD"], mgr.groups
     # 2.26.3: the Chef hands the group over but answers after our 4 s timeout -> no error, the new Chef is read
     import requests
 

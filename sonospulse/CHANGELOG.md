@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.1 – Musik mitnehmen landet im richtigen Raum
+- **Fix:** Verließen mehrere Räume kurz nacheinander die Gruppe und zuletzt der führende, konnte die Musik in einem
+  Raum weiterspielen, der eben erst herausgenommen wurde. Das betraf vor allem „Musik mitnehmen“ aus einer großen
+  Gruppe. Jetzt wartet SonosPulse, bis Sonos die Änderung wirklich zeigt.
+
 ## 3.0.0 – Licht im Haus
 Die ganze Oberfläche ist neu. Alle Funktionen sind noch da, nur aufgeräumter.
 - **Ein Gedanke:** Räume mit Musik sind beleuchtet, stille Räume dunkel. Lampengelb heißt überall nur eines:
