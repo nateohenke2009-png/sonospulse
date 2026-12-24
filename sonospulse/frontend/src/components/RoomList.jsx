@@ -188,7 +188,7 @@ export default function RoomList({ state, command, onError, solo = false, setSol
   const sections = floors
     ? [...floors.map((f) => ({ name: f.name, rooms: others.filter((r) => left.has(r.key) && r.members.some((m) => f.uids.includes(m.uid)) && left.delete(r.key)) })),
       { name: 'Weitere Räume', rooms: others.filter((r) => left.has(r.key)) }].filter((s) => s.rooms.length)
-    : [{ name: together || others.length ? 'Andere Räume' : '', rooms: others }];
+    : others.length ? [{ name: 'Andere Räume', rooms: others }] : [];
   const openRoom = rooms.find((r) => r.key === detail);
 
   return (

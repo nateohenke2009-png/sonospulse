@@ -4,6 +4,7 @@
 - **Fix:** Verließen mehrere Räume kurz nacheinander die Gruppe und zuletzt der führende, konnte die Musik in einem
   Raum weiterspielen, der eben erst herausgenommen wurde. Das betraf vor allem „Musik mitnehmen“ aus einer großen
   Gruppe. Jetzt wartet SonosPulse, bis Sonos die Änderung wirklich zeigt.
+- **Fix:** Spielen alle Räume zusammen, steht im Raum-Blatt keine leere Überschrift „Andere Räume“ mehr.
 
 ## 3.0.0 – Licht im Haus
 Die ganze Oberfläche ist neu. Alle Funktionen sind noch da, nur aufgeräumter.
