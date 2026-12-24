@@ -290,6 +290,9 @@ class SystemLinks:
         sent = self._sent.get(guest)
         recent = bool(sent and now - sent[1] < OWN_VOLUME_GRACE_S)
         if sent and not recent and abs(gv - sent[0]) > 1 and hv > 0:
+            if await self.sonos.tv_now(guest):
+                # 3.0.3: the Playbase fades its TV in (10 -> 0 -> 10, seen live) – nobody turned the room down
+                return
             # turned up/down on its own (slider, Sonos app, TV remote) -> that is the new balance
             self.ratios[guest] = round(max(0.0, min(MAX_RATIO, gv / hv)), 3)
             self._sent[guest] = (gv, now)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.3 – Mitspielen bleibt gleich laut
+- **Fix:** Schaltete jemand den Fernseher ein, während der Raum gerade Musik mitspielte, konnte SonosPulse das kurze
+  Einblenden des TV-Tons (Lautstärke 0) für einen Dreh am Regler halten. Der Raum spielte danach stumm mit.
+
 ## 3.0.2 – Der Fernseher hat Vorrang
 - **Läuft in einem Raum der Fernseher, passiert dort nichts:** Er kommt nicht in die Gruppe, der TV-Ton läuft weiter
   und die Lautstärke bleibt gleich. Das gilt beim Dazuschalten, bei „Überall spielen“, „Musik mitnehmen“, Szenen und

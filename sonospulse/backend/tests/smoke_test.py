@@ -2432,6 +2432,10 @@ async def _tv_room():
             reset()
             await links.tick()
             assert not touched("HK"), wrote
+            # 3.0.3: the Playbase fades the TV in (10 -> 0 -> 10) and the poll catches the 0 – that is no new balance
+            mgr.speakers["HK"].volume, links._sent["HK"] = 0, (24, time.monotonic() - 60)
+            await links.tick()
+            assert links.ratios["HK"] == 1.0 and not touched("HK"), links.ratios
             links._want.pop("HK", None)
             mgr.groups["HK"].uri = ""  # our picture is old: it thinks the stream has to be started again
             await links.tick()
